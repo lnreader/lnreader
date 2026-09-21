@@ -26,6 +26,18 @@ import {
   TranslateProviderConfig,
 } from '@utils/translate';
 
+class Mutex {
+  private mutex = Promise.resolve();
+  lock(): Promise<() => void> {
+    let begin: (unlock: () => void) => void = () => {};
+    this.mutex = this.mutex.then(() => new Promise(begin));
+    return new Promise(res => {
+      begin = res;
+    });
+  }
+}
+const translationMutex = new Mutex();
+
 const createChapterFolder = async (
   path: string,
   data: {
@@ -130,13 +142,13 @@ export const downloadChapter = async (
       );
     }
 
-    // Skip pre-translation in fast-download mode: with up to 5 concurrent
-    // downloads each making 2 sequential GTX calls, that's 10 simultaneous
-    // API requests which reliably triggers HTTP 429 rate-limiting.
-    // The reader will translate on first open and cache the result as normal.
+    // Use a Mutex to serialize translation requests across concurrent fast-downloads.
+    // This allows up to 5 concurrent chapter text downloads but strictly sequential
+    // API calls to GTX, completely avoiding HTTP 429 rate-limiting.
     const appSettings = (getMMKVObject<AppSettings>(APP_SETTINGS) ||
       {}) as Partial<AppSettings>;
-    if (translateSettings.translateEnabled && !appSettings.fastDownload) {
+    if (translateSettings.translateEnabled) {
+      const release = await translationMutex.lock();
       try {
         // Build provider config
         const providerId = translateSettings.translateProvider ?? 'gtx';
@@ -181,7 +193,10 @@ export const downloadChapter = async (
             translatedHtml,
           );
         }
-      } catch {}
+      } catch {
+      } finally {
+        release();
+      }
     }
 
     await dbManager.write(async tx => {

@@ -8,7 +8,7 @@
     "dev:ios": "rock run:ios",
     "dev:start": "rock start",
     "dev:clean-start": "pnpm run dev:start -- --reset-cache",
-    "build:release:android": "pnpm run generate:env:release && rock build:android --variant \"release\"",
+    "build:release:android": "pnpm run generate:env:release && rock build:android --variant \"release\" --local",
     "build:open-apk": "open ./android/app/build/outputs/apk/release/",
     "generate:env:debug": "node scripts/generate-env-file.cjs --build-type Debug",
     "generate:env:release": "node scripts/generate-env-file.cjs --build-type Release",

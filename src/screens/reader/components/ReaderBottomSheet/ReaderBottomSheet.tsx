@@ -18,7 +18,7 @@ import Color from 'color';
 import { BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
 import BottomSheet from '@components/BottomSheet/BottomSheet';
 import { useChapterGeneralSettings, useTheme } from '@hooks/persisted';
-import { SceneMap, TabBar, TabView } from 'react-native-tab-view';
+import { TabBar, TabView } from 'react-native-tab-view';
 import { getString } from '@strings/translations';
 
 import ReaderSheetPreferenceItem from './ReaderSheetPreferenceItem';
@@ -128,6 +128,8 @@ const GeneralTab: React.FC = React.memo(() => {
 
 interface ReaderBottomSheetV2Props {
   bottomSheetRef: RefObject<BottomSheetModalMethods | null>;
+  chapterId?: number;
+  getChapter: () => void;
 }
 
 const routes = [
@@ -139,6 +141,8 @@ const routes = [
 
 const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
   bottomSheetRef,
+  chapterId,
+  getChapter,
 }) => {
   const theme = useTheme();
   const { bottom, left, right } = useSafeAreaInsets();
@@ -147,15 +151,22 @@ const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
   const tabHeaderColor = overlay(2, theme.surface);
   const backgroundColor = tabHeaderColor;
 
-  const renderScene = useMemo(
-    () =>
-      SceneMap({
-        readerTab: ReaderTab,
-        generalTab: GeneralTab,
-        ttsTab: TTSTab,
-        translateTab: TranslateTab,
-      }),
-    [],
+  const renderScene = useCallback(
+    ({ route }: any) => {
+      switch (route.key) {
+        case 'readerTab':
+          return <ReaderTab />;
+        case 'generalTab':
+          return <GeneralTab />;
+        case 'ttsTab':
+          return <TTSTab />;
+        case 'translateTab':
+          return <TranslateTab chapterId={chapterId} getChapter={getChapter} />;
+        default:
+          return null;
+      }
+    },
+    [chapterId, getChapter],
   );
 
   const [index, setIndex] = useState(0);

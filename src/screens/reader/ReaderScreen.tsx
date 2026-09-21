@@ -64,11 +64,13 @@ export const ChapterContent = ({
   openDrawer,
 }: ChapterContentProps) => {
   const { left, right } = useSafeAreaInsets();
-  const { novel, chapter } = useChapterContext();
+  const { novel, chapter, getChapter } = useChapterContext();
   const readerSheetRef = useRef<BottomSheetModalMethods>(null);
   const theme = useTheme();
   const { pageReader = false, keepScreenOn } = useChapterGeneralSettings();
-  const [bookmarked, setBookmarked] = useState<boolean>(chapter.bookmark ?? false);
+  const [bookmarked, setBookmarked] = useState<boolean>(
+    chapter.bookmark ?? false,
+  );
 
   useEffect(() => {
     setBookmarked(chapter.bookmark ?? false);
@@ -121,16 +123,18 @@ export const ChapterContent = ({
     );
   }
   return (
-    <View
-      style={[{ paddingStart: left, paddingEnd: right }, styles.container]}
-    >
+    <View style={[{ paddingStart: left, paddingEnd: right }, styles.container]}>
       {keepScreenOn ? <KeepScreenAwake /> : null}
       {loading ? (
         <ChapterLoadingScreen />
       ) : (
         <WebViewReader onPress={hideHeader} />
       )}
-      <ReaderBottomSheetV2 bottomSheetRef={readerSheetRef} />
+      <ReaderBottomSheetV2
+        bottomSheetRef={readerSheetRef}
+        chapterId={chapter?.id}
+        getChapter={getChapter}
+      />
       {!hidden ? (
         <>
           <ReaderAppbar

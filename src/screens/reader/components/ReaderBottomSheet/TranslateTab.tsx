@@ -18,7 +18,6 @@ import {
 } from '@utils/translate';
 import { getString } from '@strings/translations';
 import { showToast } from '@utils/showToast';
-import { useChapterContext } from '@screens/reader/ChapterContext';
 
 export const LANGUAGES = [
   { label: 'English', code: 'en' },
@@ -120,7 +119,15 @@ export const LanguagePickerModal: React.FC<LanguagePickerModalProps> = ({
   );
 };
 
-const TranslateTab: React.FC = () => {
+interface TranslateTabProps {
+  chapterId?: number;
+  getChapter: () => void;
+}
+
+const TranslateTab: React.FC<TranslateTabProps> = ({
+  chapterId,
+  getChapter,
+}) => {
   const theme = useTheme();
   const {
     translateEnabled,
@@ -132,10 +139,7 @@ const TranslateTab: React.FC = () => {
     translateTextAlign,
     setTranslateSettings,
   } = useTranslateSettings();
-  const { chapter, getChapter } = useChapterContext();
   // chapter can be undefined before the context fully populates (context default is {}).
-  // Guard every access to chapter.id to prevent a crash on first render of the tab.
-  const chapterId = chapter?.id;
 
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
 
