@@ -280,10 +280,11 @@ window.tts = new (function () {
       .replace(/\.{2,}/g, '…')
       // Drop decorative symbols engines pronounce literally (brackets,
       // asterisks, bullets, box-drawing, ...). Glyphs that carry meaning
-      // (% $ + / & = ° § · …, CJK punctuation) survive alongside prose
-      // punctuation, quotes, dashes, and word characters, so a [?] marker
-      // keeps its meaningful question mark while the brackets go.
-      .replace(/(?![%$+/&=°§·…×÷<>≤≥≈≠±‰€£¥₹₩¢。、！？；：「」『』（）【】，．･＋／＝％＆＜＞.,!?;:'"“”‘’\-‐‑‒–—―−⁓⸺⸻﹘﹣－])[\p{S}\p{P}\p{C}]/gu, ' ')
+      // (currencies, math relations, ° § · … ‰ ‱ ′ ″ ∞, CJK and fullwidth
+      // punctuation) survive alongside prose punctuation, quotes, dashes,
+      // and word characters, so a [?] marker keeps its meaningful
+      // question mark while the brackets go.
+      .replace(/(?![%$+/&=°§·…×÷<>≤≥≈≠±‰€£¥₹₩¢。、！？；：「」『』（）【】，．･＋／＝％＆＜＞￥＄〜～√⁄⋅‱′″∞.,!?;:'"“”‘’\-‐‑‒–—―−⁓⸺⸻﹘﹣－])[\p{S}\p{P}\p{C}]/gu, ' ')
       .replace(/\s*([.,!?;:])\s*/g, '$1 ')
       .replace(/\s+/g, ' ')
       .trim();
