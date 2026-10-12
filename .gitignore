@@ -9,7 +9,6 @@ npm-debug.*
 *.orig.*
 web-build/
 .*env
-.env.local
 reader_playground/index.html
 # macOS
 .DS_Store
@@ -79,7 +78,6 @@ web-build/
 
 # @end expo-cli
 
-.vscode/
 src/sources/en/generators/
 *.lockb
 *.lock
@@ -114,3 +112,4 @@ release-artifacts/
 !plugins/android/
 ios/
 !modules/**/ios/
+config.bat
