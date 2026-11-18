@@ -1,0 +1,38 @@
+src/screens/reader/utils/sanitizeChapterText.ts
+  human 17-24,28,122
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 10,
+          "added_lines": 10,
+          "deleted_lines": 9,
+          "hash": "human",
+          "lines": "17-24,28,122",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/utils/sanitizeChapterText.ts"
+    }
+  ],
+  "base_commit_sha": "6277494b4e1d747879bba71dd587acd4660033f5",
+  "branch": "master",
+  "commit_sha": "f2a08209d13dc27ca276dabe43faf0ffc157c918",
+  "commit_time": "2026-11-18T18:32:37+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 10,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 10,
+      "total_deletions": 9
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
