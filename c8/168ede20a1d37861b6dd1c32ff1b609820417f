@@ -1,0 +1,97 @@
+.github/workflows/testing.yml
+  s_0df52c7ef95cda::t_ffda62da5e3b81 73
+  s_0df52c7ef95cda::t_98e8cb19b301b8 22-23,53-72,74-94
+  01a1f968-8e96-7193-b62a-9a9bc54a778a
+  human 51
+jest.config.js
+  s_0df52c7ef95cda::t_98e8cb19b301b8 44-46
+  human 44-45
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_0df52c7ef95cda::t_ffda62da5e3b81",
+          "lines": "73",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 43,
+          "added_lines": 43,
+          "deleted_lines": 0,
+          "hash": "s_0df52c7ef95cda::t_98e8cb19b301b8",
+          "lines": "22-23,53-72,74-94",
+          "overridden_lines": 0
+        },
+        {
+          "hash": "01a1f968-8e96-7193-b62a-9a9bc54a778a",
+          "lines": ""
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "51",
+          "overridden_lines": 0
+        }
+      ],
+      "file": ".github/workflows/testing.yml"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_0df52c7ef95cda::t_98e8cb19b301b8",
+          "lines": "44-46",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "44-45",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "jest.config.js"
+    }
+  ],
+  "base_commit_sha": "d2b6be36d08a0a897c7d63742bc42d6e488abb20",
+  "branch": "master",
+  "commit_sha": "c8168ede20a1d37861b6dd1c32ff1b609820417f",
+  "commit_time": "2026-11-20T20:20:09+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "01a1f968-8e96-7193-b62a-9a9bc54a778a": {
+      "accepted_lines": 0,
+      "agent_id": {
+        "id": "01a1f968-8e96-7193-b62a-9a9bc54a778a",
+        "model": "gpt-6.2-sol",
+        "tool": "codex"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 2,
+      "total_deletions": 0
+    },
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 3
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
