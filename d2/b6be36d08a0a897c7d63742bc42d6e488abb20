@@ -1,0 +1,143 @@
+src/screens/reader/components/WebViewReader.tsx
+  s_8d67e84f664f5c::t_b7231e6f693e70 186,189-190,193,625-626,629-630,634-640,643-667,670-676,680
+  s_8d67e84f664f5c::t_da8131669a1fa3 631-633,677-679
+  human 186-188,191-192,626-627,630,633-649,652-653
+src/screens/reader/components/Hooks/__tests__/useTextModifications.test.ts
+  s_8d67e84f664f5c::t_19ccf85d752817 1-12,16-17,19-22,24-92
+  s_8d67e84f664f5c::t_477cac15aeb562 13-15,18,23
+src/i18n/languages/en/strings.json
+  s_8d67e84f664f5c::t_9adf90cff7e0a8 716
+src/screens/reader/components/Hooks/useTextModifications.ts
+  s_8d67e84f664f5c::t_a2316b9ef81cc0 3,5-8,11,13-15,36-39,41-42,44-56,61-63,67,69-70,73-79,84,87-88
+  s_8d67e84f664f5c::t_da8131669a1fa3 57-60,64-66
+  human 3,5,8,10-12,33-62,64-65,67-70,72-90,93-98,103-106,109-110
+src/i18n/types/index.ts
+  s_8d67e84f664f5c::t_b349ec4d3a565c 609
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 48,
+          "added_lines": 48,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_b7231e6f693e70",
+          "lines": "186,189-190,193,625-626,629-630,634-640,643-667,670-676,680",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_da8131669a1fa3",
+          "lines": "631-633,677-679",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 27,
+          "hash": "human",
+          "lines": "186-188,191-192,626-627,630,633-649,652-653",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/components/WebViewReader.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 87,
+          "added_lines": 87,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_19ccf85d752817",
+          "lines": "1-12,16-17,19-22,24-92",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_477cac15aeb562",
+          "lines": "13-15,18,23",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/components/Hooks/__tests__/useTextModifications.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_9adf90cff7e0a8",
+          "lines": "716",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/languages/en/strings.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 44,
+          "added_lines": 44,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_a2316b9ef81cc0",
+          "lines": "3,5-8,11,13-15,36-39,41-42,44-56,61-63,67,69-70,73-79,84,87-88",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_da8131669a1fa3",
+          "lines": "57-60,64-66",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 73,
+          "hash": "human",
+          "lines": "3,5,8,10-12,33-62,64-65,67-70,72-90,93-98,103-106,109-110",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/components/Hooks/useTextModifications.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_8d67e84f664f5c::t_b349ec4d3a565c",
+          "lines": "609",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/types/index.ts"
+    }
+  ],
+  "base_commit_sha": "e0a9af1325ebc63bd8c175af6fa5cc65bc960491",
+  "branch": "master",
+  "commit_sha": "d2b6be36d08a0a897c7d63742bc42d6e488abb20",
+  "commit_time": "2026-11-20T20:18:22+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 100
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
