@@ -1,0 +1,233 @@
+modules/native-background-tasks/src/NativeBackgroundTasksModule.ts
+  s_b2c6e2e2759c2c::t_6383d7ca81fc24 42
+modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/BackgroundTaskDao.kt
+  s_b2c6e2e2759c2c::t_6383d7ca81fc24 47-49
+modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskNotificationFactory.kt
+  s_b2c6e2e2759c2c::t_8baf207761f623 54,57,115,120-134,137-141,143,150-166
+  human 135-136,167-168
+src/services/download/__tests__/downloadChapter.test.ts
+  s_b2c6e2e2759c2c::t_1cd7d5c8cac128 1-82
+src/i18n/languages/en/strings.json
+  s_b2c6e2e2759c2c::t_6383d7ca81fc24 831
+src/services/backgroundTasks/contracts.ts
+  s_b2c6e2e2759c2c::t_6383d7ca81fc24 117
+src/i18n/types/index.ts
+  s_b2c6e2e2759c2c::t_94dcf2b5cddc0b 710
+src/services/backgroundTasks/BackgroundTaskQueue.ts
+  s_b2c6e2e2759c2c::t_8e8f7f67ffd69d 186-192
+src/services/backgroundTasks/__tests__/BackgroundTaskQueue.test.ts
+  s_b2c6e2e2759c2c::t_8e8f7f67ffd69d 18,101-106,112-124
+  s_b2c6e2e2759c2c::t_1559cd3181b3bd 107-111
+  human 125-126
+modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/NativeBackgroundTasksModule.kt
+  s_b2c6e2e2759c2c::t_6383d7ca81fc24 6,137-144
+  human 145-147
+src/services/download/downloadChapter.ts
+  s_b2c6e2e2759c2c::t_6383d7ca81fc24 102,121,132-136,142-147
+  human 130-134
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_6383d7ca81fc24",
+          "lines": "42",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/native-background-tasks/src/NativeBackgroundTasksModule.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_6383d7ca81fc24",
+          "lines": "47-49",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/BackgroundTaskDao.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 41,
+          "added_lines": 41,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_8baf207761f623",
+          "lines": "54,57,115,120-134,137-141,143,150-166",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 16,
+          "hash": "human",
+          "lines": "135-136,167-168",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskNotificationFactory.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 82,
+          "added_lines": 82,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_1cd7d5c8cac128",
+          "lines": "1-82",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/download/__tests__/downloadChapter.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_6383d7ca81fc24",
+          "lines": "831",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/languages/en/strings.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_6383d7ca81fc24",
+          "lines": "117",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/backgroundTasks/contracts.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_94dcf2b5cddc0b",
+          "lines": "710",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/types/index.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_8e8f7f67ffd69d",
+          "lines": "186-192",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/backgroundTasks/BackgroundTaskQueue.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 20,
+          "added_lines": 20,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_8e8f7f67ffd69d",
+          "lines": "18,101-106,112-124",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_1559cd3181b3bd",
+          "lines": "107-111",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "125-126",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/backgroundTasks/__tests__/BackgroundTaskQueue.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 9,
+          "added_lines": 9,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_6383d7ca81fc24",
+          "lines": "6,137-144",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "145-147",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/NativeBackgroundTasksModule.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 13,
+          "added_lines": 13,
+          "deleted_lines": 0,
+          "hash": "s_b2c6e2e2759c2c::t_6383d7ca81fc24",
+          "lines": "102,121,132-136,142-147",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 5,
+          "hash": "human",
+          "lines": "130-134",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/download/downloadChapter.ts"
+    }
+  ],
+  "base_commit_sha": "6660d4dfe0725d75c5abdad85400f00facb97997",
+  "branch": "master",
+  "commit_sha": "c6653cec0173d1312921684bfd462df647f7d671",
+  "commit_time": "2026-11-21T12:11:03+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 9,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 9,
+      "total_deletions": 21
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
