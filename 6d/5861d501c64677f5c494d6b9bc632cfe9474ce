@@ -1,0 +1,179 @@
+src/screens/browse/settings/BrowseSettings.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 34
+src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 220
+src/screens/settings/SettingsAdvancedScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 95
+src/screens/settings/SettingsBackupScreen/index.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 153
+src/screens/settings/SettingsTrackerScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 174
+src/screens/settings/SettingsCustomCodeScreen/index.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 115
+src/screens/settings/SettingsRepositoryScreen/SettingsRepositoryScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 103
+src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 160
+src/screens/settings/SettingsScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 15
+src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 37
+src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx
+  s_dd2f9ad2a33569::t_2ad180edcc8a6a 253
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "34",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/browse/settings/BrowseSettings.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "220",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "95",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsAdvancedScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "153",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsBackupScreen/index.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "174",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsTrackerScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "115",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsCustomCodeScreen/index.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "103",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsRepositoryScreen/SettingsRepositoryScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "160",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "15",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "37",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_dd2f9ad2a33569::t_2ad180edcc8a6a",
+          "lines": "253",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx"
+    }
+  ],
+  "base_commit_sha": "aceff53d317192f627387083fe0e0933722caf52",
+  "branch": "master",
+  "commit_sha": "6d5861d501c64677f5c494d6b9bc632cfe9474ce",
+  "commit_time": "2026-11-21T17:21:44+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {},
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
