@@ -1,0 +1,318 @@
+src/i18n/types/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 159,621,651-652
+src/i18n/languages/ro_RO/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/uk_UA/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,250,278,446,456,458-459,491,498,588,596-597,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/components/__tests__/Menu.test.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 2,12-28,103-127
+  s_911f419cc94092::t_9f4908b2c39a49 128
+src/plugins/pluginManager.ts
+  s_911f419cc94092::t_e4e987610d5ebf 28-32,59-72,242-254,310
+src/i18n/languages/vi_VN/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 7,16-17,20,24-26,28-30,32,34,36-44,50,52-53,55,58-60,66-67,70-73,84-85,89-98,100-103,105-106,109-110,112-114,116-117,119-122,126-129,131-132,135-147,149-150,153-161,164,167,172,175-185,188,196,199,203-204,210,212,214,219,224,226-227,229-232,235,238-244,246-251,253,255-256,258-261,263,281,295-297,299,305,323-324,328,330,339,341,350-352,354-357,362,381,383,392-395,398-404,410-417,425-428,432-433,435-438,443,446,450-453,456,458-465,470-472,480-481,491,498,520,522,548,559-575,578,580-588,596-597,613,620-622,624,627-628,635,650-658,660,662,665-667,670,675-684,686-691,693-694,701,706-707,710-711,713-716,718-724,726-728,730,732-733,741,743-744,748-752,756-762,766,789,793-806,810-811,814-815,818-819,822-823,827-864,867,869-870,873-874,876-878,880-911
+src/i18n/languages/es_ES/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,250,278,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/en/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 182,728,762-763
+src/components/Menu/layout.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-43
+src/database/manager/manager.ts
+  s_911f419cc94092::t_e4e987610d5ebf 2-6,139-154
+  s_911f419cc94092::t_02622a143aab99 155-156
+src/services/backup/drive/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 7-8,24,27-28,86,102,118,161,164-166,189-198
+  s_911f419cc94092::t_5c9680b600dc35 199
+src/services/backup/local/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 2,4-6,8,11,24-25,28,63,103-136,149-150,152-155,157-161,163,165,167-171,173,175-176,179-182,184-185,188-212,214-218,220-229,236-237
+src/screens/novel/components/__tests__/NovelScreenList.test.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 1,10-20,46-51,60-75,77,80-84,86-88,90-101,170,469-545
+src/components/FastScrollbar/__tests__/fastScrollMath.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-68
+src/screens/more/TaskQueueScreen.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 28,33
+src/i18n/languages/de_DE/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/screens/reader/components/Hooks/__tests__/useTextModifications.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-92
+assets/reader/js/core.js
+  s_911f419cc94092::t_e4e987610d5ebf 743,1010,1017
+src/i18n/languages/it_IT/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 16,26,30,37-211,216,225,235-253,259,262-301,540-561,568,576,583-584,600,617-620,626,691-706,728-745
+src/screens/more/__tests__/TaskQueueScreen.test.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 44-47
+src/hooks/persisted/useCategories.ts
+  s_911f419cc94092::t_e4e987610d5ebf 21
+modules/native-zip-archive/android/src/main/java/expo/modules/nativeziparchive/SeekableZip.kt
+  s_911f419cc94092::t_e4e987610d5ebf 1-359
+src/hooks/persisted/useNovel/store/chapterActions.ts
+  s_911f419cc94092::t_e4e987610d5ebf 191-193
+assets/reader/js/index.js
+  s_911f419cc94092::t_e4e987610d5ebf 13-25,27-31
+src/i18n/languages/sv_SE/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/hooks/persisted/useNovel/store-helper/bootstrapService.ts
+  s_911f419cc94092::t_e4e987610d5ebf 24,32,123
+src/i18n/languages/ko_KR/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/components/FastScrollbar/PendingScrub.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-82
+.github/workflows/testing.yml
+  s_911f419cc94092::t_e4e987610d5ebf 22-23,53-94
+src/i18n/languages/tr_TR/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,250,278,446,456,458-459,491,498,588,596-597,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/hooks/persisted/useDownload.ts
+  s_911f419cc94092::t_e4e987610d5ebf 2-3,9-10
+src/screens/more/MoreScreen.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 11-14,18,124
+src/i18n/languages/no_NO/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/screens/novel/components/__tests__/NovelScreenButtonGroup.test.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 18
+src/i18n/languages/fr_FR/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,167,197,250,278,446,456,458-459,491,498,588,596-597,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/ca_ES/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/hi_IN/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/components/Context/__tests__/LibraryContext.test.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 1-63
+src/screens/novel/components/ChapterItem.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 35,54,106-112,214-216,221
+src/screens/reader/components/ChapterDrawer/RenderListChapter.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 6,22-23,37-38,84
+src/components/FastScrollbar/fastScrollMath.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-59
+src/components/BottomSheet/__tests__/layout.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 40,45-49
+  s_911f419cc94092::t_8c60883a04629f 50
+src/screens/BrowseSourceScreen/components/filterUtils.ts
+  s_911f419cc94092::t_e4e987610d5ebf 16-29
+src/screens/reader/components/ChapterDrawer/index.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 51-52,54-56,175-176,179
+  s_911f419cc94092::t_7d810d8d0029b6 53
+modules/native-zip-archive/android/src/test/java/expo/modules/nativeziparchive/SeekableZipTest.kt
+  s_911f419cc94092::t_e4e987610d5ebf 1-243
+src/i18n/languages/ja_JP/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/services/backup/selfhost/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 6-7,22,25-26,66-71,84,95,133,136-138,140,163-172
+  s_911f419cc94092::t_53acb1736444d6 173
+test/mocks/nativeModules.js
+  s_911f419cc94092::t_e4e987610d5ebf 33,86-93
+src/hooks/persisted/useNovel/types.ts
+  s_911f419cc94092::t_e4e987610d5ebf 15-16
+src/i18n/languages/ar_SA/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,169,250,278,446,456,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/zh_CN/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,169,178,180,250,278,446,456,458-459,491,498,588,596-597,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/screens/novel/hooks/useNovelRefresh.ts
+  s_911f419cc94092::t_e4e987610d5ebf 7,25
+src/hooks/persisted/useBackgroundTasks.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-30
+src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 225
+src/screens/library/hooks/useLibrary.ts
+  s_911f419cc94092::t_e4e987610d5ebf 24-41,152-158,267,288
+src/components/FastScrollbar/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-7
+src/services/backup/__tests__/local.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 4-11,14,16-19,55-60,92-93,96-97,99-165,167-178,182-207,212-214,219-347
+src/database/queries/__tests__/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 130
+src/screens/novel/hooks/__tests__/useNovelScreenActions.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-91
+src/services/backup/__tests__/utils.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 2,13-22,26,62-63,88,93-103,105,153,339,343-351,355-792,841-1359
+src/i18n/languages/sr_SP/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+assets/reader/css/index.css
+  s_911f419cc94092::t_e4e987610d5ebf 89-92
+src/i18n/languages/as_IN/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/database/queries/__tests__/NovelQueries.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 10,24,40,42,466-528,538-542,563-894
+src/i18n/languages/hu_HU/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/database/queries/ChapterQueries.ts
+  s_911f419cc94092::t_e4e987610d5ebf 84-130,147-148,153,161,236,438
+src/i18n/languages/he_IL/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 5,16,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/database/queries/__tests__/CategoryQueries.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 90-113
+src/screens/novel/hooks/__tests__/useNovelRefresh.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 5,13,25-26,48,50
+src/i18n/languages/zh_TW/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 16,78
+src/screens/reader/components/ChapterDrawer/__tests__/RenderListChapter.test.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 62-80
+App.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 18,110
+plugins/withAndroidCustomizations.js
+  s_911f419cc94092::t_e4e987610d5ebf 8,186-227,230
+src/i18n/languages/da_DK/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/components/FastScrollbar/FastScrollbar.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 1-601
+src/components/Menu/index.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 22-23,46-49,58-90,92,107,110-111,115-120,122-124,127-129,132-134,136,138,147-182,184-192
+src/database/manager/manager.d.ts
+  s_911f419cc94092::t_e4e987610d5ebf 8,292-302
+src/screens/reader/components/WebViewReader.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 186,189-190,193,627-628,631-642,645-669,672-682
+src/services/backgroundTasks/__tests__/BackgroundTaskQueue.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 2,268-350
+  s_911f419cc94092::t_a5413263318791 351
+src/i18n/languages/el_GR/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/components/Menu/__tests__/layout.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-71
+src/plugins/types/filterTypes.ts
+  s_911f419cc94092::t_e4e987610d5ebf 12,24,36-41,49-50,93
+src/i18n/languages/af_ZA/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/pt_BR/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 16,41,188,199,203,250,278,446,456,458-459,491,498,588,596-597,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/hooks/persisted/useNovel/__tests__/bootstrapService.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 304-332
+src/services/backup/backupSource.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-34
+src/screens/novel/components/NovelScreenList.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 2,8,21-22,32-34,54-56,85,109-110,116-118,128-129,170-185,434,439,448-449,455-464
+src/plugins/helpers/hiddenWebview.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-192
+src/screens/BrowseSourceScreen/useFilterSuggestions.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-164
+src/components/Context/__mocks__/LibraryContext.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 39-43
+src/i18n/languages/ru_RU/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 26,28,30,34,41-44,58-60,66-67,89-98,101,103,105-106,109-110,114,116-117,119-122,129,131-132,135-136,138-141,143,145,147,149-150,153-154,157,159-161,169,175-185,188,199,203,212,214,219,224,226-227,229-232,235,238-244,246-249,251,255-256,258-261,263,278,281,295-297,299,305,323-324,328,330,339,341,351,353-357,362,383,392-395,398-404,410-417,425-428,435-438,443,446,450-453,458-465,470-472,480-481,491,498,520,548,561-564,566-567,570,574,583-584,613,620-622,624,628,635,650-653,656,658,660,662,665,667,670-674,676,679,681,683,686-689,691,694,701,706-707,716,733,740-741,743-744,746,748-752,756-762,766,794,799,804-806,810-811,814-815,818-819,822-823,827-864,867,869-870,873-874,876-878,880-911
+src/components/FastScrollbar/useFastScrollMetrics.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-92
+src/services/backup/utils.ts
+  s_911f419cc94092::t_e4e987610d5ebf 7,9,31,42,46-144,167-221,371-393,408-453,467-470,472,475-479,507,511,514-621,625,629-637,639-641,643-644,646-648,650-652,654,656,658,660-695,709,715,719,754,759,763,782-783,788
+src/screens/BrowseSourceScreen/__tests__/useFilterSuggestions.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-326
+modules/native-zip-archive/src/NativeZipArchiveModule.ts
+  s_911f419cc94092::t_e4e987610d5ebf 3-8,11-27
+src/plugins/__tests__/pluginManager.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 11,187-213
+  s_911f419cc94092::t_b54a1ec3fe4ef0 214
+src/screens/reader/utils/__tests__/sanitizeChapterText.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 35
+src/components/BottomSheet/BottomSheet.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 12,23,38,76-77,93,105-109,117-119
+src/components/BottomSheet/layout.ts
+  s_911f419cc94092::t_e4e987610d5ebf 31-32,36,41
+src/components/HiddenWebViewHost.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 1-283
+src/screens/novel/hooks/useNovelScreenActions.ts
+  s_911f419cc94092::t_e4e987610d5ebf 9,14-15,75-88
+modules/native-zip-archive/android/build.gradle
+  s_911f419cc94092::t_e4e987610d5ebf 19-22
+src/services/backup/fileSections.ts
+  s_911f419cc94092::t_e4e987610d5ebf 33-83
+src/screens/library/components/Banner.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 20-38
+src/components/Context/LibraryContext.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 1-8,24-33,36-38,53-77,80-84,98-101,105-107
+  s_911f419cc94092::t_d7a95480fe0841 108
+src/screens/library/hooks/__tests__/useLibrary.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 48-52
+src/database/queries/__tests__/ChapterQueries.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 294-313,519-624,845-877
+src/screens/reader/utils/sanitizeChapterText.ts
+  s_911f419cc94092::t_e4e987610d5ebf 17-24,28,122
+src/services/backgroundTasks/taskDefinitions.ts
+  s_911f419cc94092::t_e4e987610d5ebf 49-75
+modules/native-file/src/NativeFileModule.ts
+  s_911f419cc94092::t_e4e987610d5ebf 28
+jest.config.js
+  s_911f419cc94092::t_e4e987610d5ebf 44-46
+src/screens/novel/components/JumpToChapterModal.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 8,190
+  s_911f419cc94092::t_7d810d8d0029b6 51-55
+src/screens/novel/NovelContext.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 12,58
+src/i18n/languages/sq_AL/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/or_IN/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/screens/reader/components/Hooks/useTextModifications.ts
+  s_911f419cc94092::t_e4e987610d5ebf 3,5-8,11,13-15,36-39,41-42,44-67,69-70,73-79,84,87-88
+src/i18n/languages/fi_FI/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/database/queries/NovelQueries.ts
+  s_911f419cc94092::t_e4e987610d5ebf 2-4,32-35,484-578,580,583-676,678-688,690-716,718,720-761,763-780,782-787,790-792
+src/services/backgroundTasks/BackgroundTaskQueue.ts
+  s_911f419cc94092::t_e4e987610d5ebf 18,20,32-40,57-81,168-176,279,284-287,320-332
+modules/nitro-epub/cpp/export/EpubContentProcessor.cpp
+  s_911f419cc94092::t_e4e987610d5ebf 68
+src/hooks/persisted/useImport.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1,7-11,14-16,19,22-23
+modules/native-zip-archive/android/src/main/java/expo/modules/nativeziparchive/NativeZipArchiveModule.kt
+  s_911f419cc94092::t_e4e987610d5ebf 3-5,9,11-13,15,18-20,40-216,223,226-227,240-317,339,344-345,388-392,396-400
+src/hooks/persisted/__tests__/useImport.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 4,9-12,16,28-29,50,52
+src/plugins/types/index.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1,130-133
+src/database/queries/CategoryQueries.ts
+  s_911f419cc94092::t_e4e987610d5ebf 68-78,80-90,225-226,270-283
+src/screens/browse/components/PluginsTab.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 10-11,14,310-311,324-371,384-385
+  s_911f419cc94092::t_f3b6692930d8b7 386
+src/i18n/languages/pl_PL/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/id_ID/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 3-4,6-7,9,14,16-17,19-27,30-31,33,35-36,38-40,43-44,48,53,55-56,61,63,67,73,112-114,119-121,140,147,157-158,167,175,178-179,181-185,188,194,213,215-216,220-222,245,252,260,266-267,270,272-274,277-281,283-284,286-289,291-292,295-298,302,306,311,315,323,330,332,335,340,348-349,351,353-357,360,363,367,371-374,378-382,386-387,399,406,408-409,418-420,423,429-434,441-442,444,446,448-449,454-460,462-465,468-472,476-477,479-481,488-491,493-496,498-499,501,515,519,523,525,529,531,534-535,538,546,548,556-557,563,566-567,571-572,574,609,611-612,615-616,618-619,625-626,650-651,656,659-661,663,668,671-677,685,697,699,701,712,717-718,722,725,729,731,736,739-740,742-744,747-755,771,774-775,777,779,781,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/pt_PT/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/plugins/helpers/__tests__/hiddenWebview.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-190
+src/screens/StatsScreen/TimeTab.tsx
+  s_911f419cc94092::t_e4e987610d5ebf 7,163-175,187-188
+  s_911f419cc94092::t_99d84821479344 189
+src/components/FastScrollbar/__tests__/PendingScrub.test.ts
+  s_911f419cc94092::t_e4e987610d5ebf 1-96
+src/i18n/languages/nl_NL/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+src/i18n/languages/cs_CZ/strings.json
+  s_911f419cc94092::t_e4e987610d5ebf 250,446,458-459,491,498,671-674,743-744,748-752,827-839,854,860-863,883,888-897,906-907,910
+modules/native-file/android/src/main/java/expo/modules/nativefile/NativeFileModule.kt
+  s_911f419cc94092::t_e4e987610d5ebf 31-32,34,41,46,119-120,122-129,136-168,170-171,174,185-222,497-511,545-566
+.greptile/config.json
+  s_911f419cc94092::t_e4e987610d5ebf 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "73b4e12bdb313a063e2f6cb72e466c4b76bf5ef2",
+  "prompts": {
+    "911f419cc9409217": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d320-0e4a-7963-b408-6a7e03b48a6c",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 10676,
+      "total_deletions": 2159,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  },
+  "sessions": {
+    "s_911f419cc94092": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d320-0e4a-7963-b408-6a7e03b48a6c",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
