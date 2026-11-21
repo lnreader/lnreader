@@ -1,0 +1,182 @@
+src/screens/settings/SettingsBackupScreen/Components/BackupOptions.tsx
+  s_583f8db73896c3::t_fed12f31e5ca4d 123,130,144-150,152-156,164
+  human 142,144,152
+src/services/backgroundTasks/executeTask.ts
+  s_583f8db73896c3::t_fed12f31e5ca4d 10,39-41,43-50,52
+  human 38-46
+src/hooks/persisted/useSettings.ts
+  s_583f8db73896c3::t_fed12f31e5ca4d 12,95,384
+  s_583f8db73896c3::t_948ec18486f571 382-383,385
+  human 380
+src/screens/settings/SettingsBackupScreen/index.tsx
+  s_583f8db73896c3::t_b9013ecd129a90 43,98,104-105,233,237
+  s_583f8db73896c3::t_fed12f31e5ca4d 21,36,102-103,106-110,207-209,236,238-240
+  human 111-112,210-211
+src/services/backgroundTasks/__tests__/executeTask.test.ts
+  s_583f8db73896c3::t_948ec18486f571 1-93
+src/i18n/languages/en/strings.json
+  s_583f8db73896c3::t_fed12f31e5ca4d 107-108
+src/i18n/types/index.ts
+  s_583f8db73896c3::t_6fbd6c7b53cb93 100-101
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 15,
+          "added_lines": 15,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_fed12f31e5ca4d",
+          "lines": "123,130,144-150,152-156,164",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "142,144,152",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsBackupScreen/Components/BackupOptions.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 13,
+          "added_lines": 13,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_fed12f31e5ca4d",
+          "lines": "10,39-41,43-50,52",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 9,
+          "hash": "human",
+          "lines": "38-46",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/backgroundTasks/executeTask.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_fed12f31e5ca4d",
+          "lines": "12,95,384",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_948ec18486f571",
+          "lines": "382-383,385",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "380",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/hooks/persisted/useSettings.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_b9013ecd129a90",
+          "lines": "43,98,104-105,233,237",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 16,
+          "added_lines": 16,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_fed12f31e5ca4d",
+          "lines": "21,36,102-103,106-110,207-209,236,238-240",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "111-112,210-211",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsBackupScreen/index.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 93,
+          "added_lines": 93,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_948ec18486f571",
+          "lines": "1-93",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/services/backgroundTasks/__tests__/executeTask.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_fed12f31e5ca4d",
+          "lines": "107-108",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/languages/en/strings.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_583f8db73896c3::t_6fbd6c7b53cb93",
+          "lines": "100-101",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/types/index.ts"
+    }
+  ],
+  "base_commit_sha": "c6653cec0173d1312921684bfd462df647f7d671",
+  "branch": "master",
+  "commit_sha": "11b9fd8f18ef0e488a4f80bef3daf261d8751eda",
+  "commit_time": "2026-11-21T15:03:01+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 4,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 4,
+      "total_deletions": 14
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
