@@ -1,0 +1,80 @@
+assets/reader/js/van.js
+  s_4a89d2f6e36fe6::t_b0518d038a53d0 2-3
+  s_4a89d2f6e36fe6::t_e5f01940414eeb 4-27
+  human 1
+assets/reader/js/van.d.ts
+  s_4a89d2f6e36fe6::t_79a4741d9cfccb 26,60-63,69
+  human 59,65
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_4a89d2f6e36fe6::t_b0518d038a53d0",
+          "lines": "2-3",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 24,
+          "added_lines": 24,
+          "deleted_lines": 0,
+          "hash": "s_4a89d2f6e36fe6::t_e5f01940414eeb",
+          "lines": "4-27",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "1",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "assets/reader/js/van.js"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_4a89d2f6e36fe6::t_79a4741d9cfccb",
+          "lines": "26,60-63,69",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "59,65",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "assets/reader/js/van.d.ts"
+    }
+  ],
+  "base_commit_sha": "c14bd4f0e0cefc98e9976c67a049f715802e660b",
+  "branch": "codex/update-vanjs-1.6.2",
+  "commit_sha": "fb87568e0e90f5c8d338fdbfeba39c1b0d83d7f2",
+  "commit_time": "2026-11-23T00:10:37+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 1,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 1,
+      "total_deletions": 3
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
