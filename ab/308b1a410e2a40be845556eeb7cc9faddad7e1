@@ -1,0 +1,1655 @@
+modules/nitro-chapter-list/src/index.ts
+  s_46fb1143a40a38::t_9ef0b494302737 9-15
+  s_46fb1143a40a38::t_328f65932d1728 31-32
+src/components/NativeChapterList/NativeChapterList.tsx
+  s_46fb1143a40a38::t_9b58d232c0b1b6 24,65,122-123,217-220,239,242,244
+  s_46fb1143a40a38::t_ce1b7747f47fe9 25,68,125,241
+  s_46fb1143a40a38::t_328f65932d1728 26-27,66-67,124,240,243
+src/screens/reader/utils/__tests__/readerCore.test.ts
+  s_709179ae889349::t_f72c466ba31458 193-230
+src/screens/novel/hooks/useNovelScreenActions.ts
+  s_46fb1143a40a38::t_dc1c8962f362be 115,120
+  s_46fb1143a40a38::t_1d666e59827a44 1,86-114,116,118-119,121,123-133,135-136,142
+  human 134
+src/database/queries/ChapterQueries.ts
+  s_46fb1143a40a38::t_ce1b7747f47fe9 646,655,659,661
+  s_46fb1143a40a38::t_fef0e3275e1d2c 629,660,754
+  human 629,654,658,751
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsChrome.kt
+  s_46fb1143a40a38::t_831292bcce411f 5,26-29,45-48,50-58,68,70,83,85-90,92,157-158
+  s_46fb1143a40a38::t_e0c8a1f4068d1e 1-4,6-13,15-25,30-34,37-44,49,59-67,69,71-72,76-77,79-82,84,91,119,138-143,145,154-156,159-160
+  s_46fb1143a40a38::t_2ab5725d1344cf 35,146-151
+  s_46fb1143a40a38::t_a6929d09e6cd56 14,36,73-75,78,93-118,120-137,144,152-153
+src/screens/novel/NovelContext.tsx
+  s_46fb1143a40a38::t_ce1b7747f47fe9 118
+  human 118
+modules/nitro-chapter-list/src/NovelDetails.ts
+  s_46fb1143a40a38::t_f14f64da48f8b3 32
+  s_46fb1143a40a38::t_382934aba65bf1 34
+  s_46fb1143a40a38::t_3697a1c4f01bb5 37
+  s_46fb1143a40a38::t_328f65932d1728 40,42-43
+  s_46fb1143a40a38::t_84bc0fcb4f11f7 52
+  s_46fb1143a40a38::t_ce1b7747f47fe9 53-78
+  s_46fb1143a40a38::t_969232f8da8b78 1-15,19-26,29-31,33,35-36,38-39,41,44-51,79
+  s_46fb1143a40a38::t_fbcd213a4f7272 16-18,27-28
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListView.kt
+  s_46fb1143a40a38::t_228fa368281104 11,59,99,140-141,150-153,177,191,206-236,425-432,434-445,473,479,486-492
+  s_46fb1143a40a38::t_43610126f1210d 9,14,21-23,26,54-58,136-139,144-145,154-155,158,161-176,178-182,184-190,192-197,237,341,497-500,550,577,587
+  s_46fb1143a40a38::t_a6929d09e6cd56 53,93,352,354
+  s_46fb1143a40a38::t_2ab5725d1344cf 107,160
+  s_46fb1143a40a38::t_986accca7e0b4e 24-25,60-64,142-143,146-149,156-157,159,198-205,238-297,399-400
+  s_46fb1143a40a38::t_f14f64da48f8b3 183
+  s_46fb1143a40a38::t_6acd780a774ecf 31-32
+  human 22-23,84,235,237-238,281
+src/screens/novel/hooks/useNativeNovelDetails.ts
+  s_46fb1143a40a38::t_382934aba65bf1 65,94,311
+  s_46fb1143a40a38::t_b0fb2f607cda5e 13,28-38,294,317
+  s_46fb1143a40a38::t_84bc0fcb4f11f7 336
+  s_46fb1143a40a38::t_cba341027836c7 6-9,43-46,127-130,132-135,142-146,173-175,185-192,194-203,210-214,216-218,231-235,242-267,274-285,300-301,312-315,326-330,345-351
+  s_46fb1143a40a38::t_fbcd213a4f7272 21,39-42,56,292-293,299,304-305
+  s_46fb1143a40a38::t_f14f64da48f8b3 121-125,157,309
+  s_46fb1143a40a38::t_1d666e59827a44 70-72,99-101,321-323
+  s_46fb1143a40a38::t_9ef0b494302737 269
+  s_46fb1143a40a38::t_61d3feb9231e9d 1-5,10-12,14-20,22-27,47-55,57-64,66-69,73-93,95-98,102-120,126,131,136-141,147-156,163-172,176-184,193,204-209,215,219-230,236-241,268,270-273,286-291,295-298,302-303,306-308,310,316,318-320,324-325,331-335,337-344,352-363
+  s_46fb1143a40a38::t_ce9605cc703c65 158-162
+src/screens/novel/components/__tests__/NovelScreenList.test.tsx
+  s_46fb1143a40a38::t_fef0e3275e1d2c 433,678-733,735-743,745-749,751-760,763-773,775-790
+  s_46fb1143a40a38::t_0b4ed571b9bae3 11,90-95,101-109,380,383-386,388-389,391-393
+  s_46fb1143a40a38::t_f14f64da48f8b3 376-379,381
+  s_46fb1143a40a38::t_23f7da5869e56c 23-31,194,221
+  human 16-19,32,47-48,234-238,371,382,387,390,394,406,424,426,442,445,456,466-467,571,589,592,616-628,632-638,656-677,791-800,802-809,811-817
+src/screens/novel/__tests__/NovelScreen.test.tsx
+  s_46fb1143a40a38::t_8c68c398117c1d 128
+  s_46fb1143a40a38::t_f14f64da48f8b3 336
+  s_46fb1143a40a38::t_5fc0d02a14a34f 335
+  s_46fb1143a40a38::t_886fd007584d46 102,104-112
+  s_46fb1143a40a38::t_b4f7df185b7e10 160-161,163-173,175
+  human 1-6,10-11,16-19,51-63,88-93,96-101,115-116,123-127,129,133-144,146-151,316-320,322-325,327-329,331-334,337-338,340,349,351,363,385-386,388,421
+modules/nitro-chapter-list/android/src/test/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListModelTest.kt
+  s_46fb1143a40a38::t_365fd1f0a0f74f 155-198
+  human 154
+src/screens/novel/components/NovelScreenList.tsx
+  s_46fb1143a40a38::t_ec1d69fd3a9367 42-43,50,67,95-96,99,305-309,311-314,318-319,322-331,342
+  s_46fb1143a40a38::t_84bc0fcb4f11f7 35,113,332,334-341,346-348,374-380
+  s_46fb1143a40a38::t_cba341027836c7 25,37-39
+  s_46fb1143a40a38::t_382934aba65bf1 51,100
+  s_46fb1143a40a38::t_cd9c55ba9e4418 2,69-71,73-92,293-303,320-321,398-401
+  s_46fb1143a40a38::t_9dbf000854d023 183-188,315
+  s_46fb1143a40a38::t_21b1804c59ea3f 310
+  human 26-34,36,44-49,68,97-98,304,316-317,344-345,349-363,365,381-382,391
+src/screens/novel/components/ExportNovelAsEpubButton.tsx
+  s_46fb1143a40a38::t_2bc8427e740fc5 20,176-183
+  s_46fb1143a40a38::t_16ae62ef056db8 25
+  human 10,21,26,30-35,183-195
+src/components/NativeChapterList/useChapterListStore.ts
+  s_46fb1143a40a38::t_328f65932d1728 22,110
+  human 22,110
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/HeaderContainer.kt
+  s_46fb1143a40a38::t_6acd780a774ecf 9-10,13-14,22
+  s_46fb1143a40a38::t_0f8e19fef99b8d 20,55-62,71-77,82
+  human 9-10,13-15,22
+src/i18n/languages/en/strings.json
+  s_46fb1143a40a38::t_ec1d69fd3a9367 644-653
+src/screens/novel/NovelScreen.tsx
+  s_46fb1143a40a38::t_1d666e59827a44 24,77,190-194,196-199,237-241,243,254-255
+  s_46fb1143a40a38::t_cba341027836c7 2,12,22-23,25-34,59-63,65,111-189,200-219,223,225-226,248,272,291-295,297-314,324-327
+  s_46fb1143a40a38::t_2bc8427e740fc5 4,14,250-253,256-263,265
+  human 64,195,220-222,224,227-236,242,296
+assets/reader/js/core.js
+  s_709179ae889349::t_56290b3328be91 51-52
+  s_709179ae889349::t_d8d6e17cd5f44d 37-50,53-58
+src/screens/novel/hooks/useNativeChapterControls.ts
+  s_46fb1143a40a38::t_0048a0fe953ea4 1-9,16-33,35-52,55-57,63-70,74-87,89-101,108-111,117-123,127-131,136-138,143-144,151-159,165,185-189,203-205,209-214,233,240,244-246,255-262,268-270,278-281,294-306
+  s_46fb1143a40a38::t_9ef0b494302737 10-15,53-54,58-62,71-73,102-107,112-116,124-126,132-135,139-142,146-149,160-164,179-181,183,190-202,207,217-223,234-239,242,247-254,263-267,271-273,276-277,282-283,292-293
+  s_46fb1143a40a38::t_23f7da5869e56c 34,145,150,284-291
+  s_46fb1143a40a38::t_3ef34e1d98f6fe 88,166-178,182,184,206,208,215-216,224-232,241,243,274-275
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelCoverView.kt
+  s_46fb1143a40a38::t_fba20c283139f0 1-43
+src/i18n/types/index.ts
+  s_46fb1143a40a38::t_ec1d69fd3a9367 547-554
+test/mocks/database.js
+  s_46fb1143a40a38::t_365fd1f0a0f74f 32
+  s_46fb1143a40a38::t_23f7da5869e56c 33-34
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelChapterJumpDialog.kt
+  s_46fb1143a40a38::t_8eee56758da08a 1-234
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/ChapterListViewManager.kt
+  s_46fb1143a40a38::t_986accca7e0b4e 52-55
+  s_46fb1143a40a38::t_328f65932d1728 56-60
+  s_46fb1143a40a38::t_0f8e19fef99b8d 48-51
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsHeader.kt
+  s_46fb1143a40a38::t_5cd2cf90daf690 1-6,9-18,20-29,31-38,48,59-72,75-84,88-91,93,99-101,109-111,115,119-120,123-126,129-130,140-147,149-151,155-159,161-164,166-169,171-173,181-184,186-187,194-203,206,208,214-222,224-225,227-230,232-236,238-241,246-252,254-255,258,260-265,267-268,283-320,338-345
+  s_46fb1143a40a38::t_27cd7628c3c3cb 8,19,39-47,49,51-58,92,94-98,103-104,106-108,113-114,116,121-122,139,148,152-154,174-180,205,207,209-211,213,223,226,242-245,253,256-257,259,321-337
+  s_46fb1143a40a38::t_382934aba65bf1 30,73-74,85-87,117-118,127-128,131-138,160,165,170,185,204
+  s_46fb1143a40a38::t_3697a1c4f01bb5 7,50,102,105,112,188-193,212,237,266,280-282
+  s_46fb1143a40a38::t_831292bcce411f 231,269-279
+src/screens/reader/components/ReaderAppbar.tsx
+  s_709179ae889349::t_5fc5871b9a3973 1,7,17-18,36-37,62-67,71-72,78-81,127
+  human 1,7-11,37-38,64-101,105-106,157
+src/database/queries/__tests__/ChapterQueries.test.ts
+  s_46fb1143a40a38::t_3ef34e1d98f6fe 155-171
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListAdapter.kt
+  s_46fb1143a40a38::t_a6929d09e6cd56 64
+src/screens/reader/components/ReaderFooter.tsx
+  s_709179ae889349::t_5fc5871b9a3973 1,5,11-12,19-20,36-48
+  human 1,5-9,20-63,78-96,99-101
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsModel.kt
+  s_46fb1143a40a38::t_fba20c283139f0 1-34,38-47,50-54,56,58-59,61-62,64,67-74,79
+  s_46fb1143a40a38::t_382934aba65bf1 57
+  s_46fb1143a40a38::t_f14f64da48f8b3 55
+  s_46fb1143a40a38::t_3697a1c4f01bb5 60
+  s_46fb1143a40a38::t_328f65932d1728 63,65-66
+  s_46fb1143a40a38::t_fbcd213a4f7272 35-37,48-49
+  s_46fb1143a40a38::t_986accca7e0b4e 75-78
+modules/nitro-chapter-list/src/fabric/ChapterListViewNativeComponent.ts
+  s_46fb1143a40a38::t_9b58d232c0b1b6 97-98
+  s_46fb1143a40a38::t_6acd780a774ecf 102
+  s_46fb1143a40a38::t_328f65932d1728 72-74,76,80-84,99,127
+  s_46fb1143a40a38::t_72461e9ed04b53 75
+  s_46fb1143a40a38::t_ce1b7747f47fe9 77-79,100
+  human 85
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsWidgets.kt
+  s_46fb1143a40a38::t_fba20c283139f0 1-89
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListModel.kt
+  s_46fb1143a40a38::t_8d79100ef53ebb 18,37-40,62-134,157,206-212,216-218,222
+  human 36,128,132,136-138,154
+src/screens/reader/ReaderScreen.tsx
+  s_709179ae889349::t_998bed86d38c5b 144-145
+  s_709179ae889349::t_59b0a2817d4781 2-7,142-143,327-351
+  human 2,318-344
+modules/nitro-chapter-list/android/build.gradle
+  s_46fb1143a40a38::t_ff0a8d3ac1aa83 103
+  s_46fb1143a40a38::t_ce1b7747f47fe9 102
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelChapterSettingsSheet.kt
+  s_46fb1143a40a38::t_ff0a8d3ac1aa83 9,15-16,41-42,46-69,73,75,80-81,87,98-100,103-104,107,110,113,116,121-124,129,137,145,149,155,158
+  s_46fb1143a40a38::t_d3e2eb1e69201f 1-8,10-14,17-40,43-45,70-72,74,76-79,82-86,88-97,101-102,105-106,108-109,111-112,114-115,117-120,125-128,130-136,138-144,146-148,150-154,156-157,159-236
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterSelectionSummary.kt
+  s_46fb1143a40a38::t_ad19e741a53b48 1-12
+src/screens/novel/components/NovelSummary/NovelSummary.tsx
+  human 1-91
+src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx
+  human 1-190
+src/screens/novel/components/Info/ReadButton.tsx
+  human 1-55
+src/screens/novel/components/NovelAppbar.tsx
+  human 1-310
+src/screens/novel/components/NovelFloatingActions.tsx
+  human 1-85
+src/screens/novel/components/PagePaginationControl.tsx
+  human 1-256
+src/screens/novel/components/JumpToChapterModal.tsx
+  human 1-418
+src/screens/novel/hooks/__tests__/useNovelScreenActions.test.ts
+  human 45,47-48
+src/screens/novel/components/Info/NovelInfoSkeletons.tsx
+  human 1-199
+src/screens/novel/components/NovelBottomSheet.tsx
+  human 1-399
+src/screens/novel/hooks/useChapterSelection.ts
+  human 1-48
+src/screens/novel/components/Info/NovelInfoHeader.tsx
+  human 1-353
+src/screens/novel/components/__tests__/NovelScreenButtonGroup.test.tsx
+  human 1-155
+src/screens/reader/hooks/useChapter.ts
+  human 73-75,410-432
+src/screens/novel/components/Info/NovelInfoComponents.tsx
+  human 1-381
+src/screens/novel/hooks/__tests__/useChapterSelection.test.ts
+  human 1-48
+src/screens/novel/components/Info/__tests__/NovelInfoComponents.test.tsx
+  human 1-36
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_9ef0b494302737",
+          "lines": "9-15",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "31-32",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/index.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_9b58d232c0b1b6",
+          "lines": "24,65,122-123,217-220,239,242,244",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce1b7747f47fe9",
+          "lines": "25,68,125,241",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "26-27,66-67,124,240,243",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NativeChapterList/NativeChapterList.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 38,
+          "added_lines": 38,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_f72c466ba31458",
+          "lines": "193-230",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/utils/__tests__/readerCore.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_dc1c8962f362be",
+          "lines": "115,120",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 48,
+          "added_lines": 48,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_1d666e59827a44",
+          "lines": "1,86-114,116,118-119,121,123-133,135-136,142",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 118,
+          "hash": "human",
+          "lines": "134",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/hooks/useNovelScreenActions.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce1b7747f47fe9",
+          "lines": "646,655,659,661",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fef0e3275e1d2c",
+          "lines": "629,660,754",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 4,
+          "hash": "human",
+          "lines": "629,654,658,751",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/database/queries/ChapterQueries.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 30,
+          "added_lines": 30,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_831292bcce411f",
+          "lines": "5,26-29,45-48,50-58,68,70,83,85-90,92,157-158",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 70,
+          "added_lines": 70,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_e0c8a1f4068d1e",
+          "lines": "1-4,6-13,15-25,30-34,37-44,49,59-67,69,71-72,76-77,79-82,84,91,119,138-143,145,154-156,159-160",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_2ab5725d1344cf",
+          "lines": "35,146-151",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 53,
+          "added_lines": 53,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_a6929d09e6cd56",
+          "lines": "14,36,73-75,78,93-118,120-137,144,152-153",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsChrome.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce1b7747f47fe9",
+          "lines": "118",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "118",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/NovelContext.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_f14f64da48f8b3",
+          "lines": "32",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_382934aba65bf1",
+          "lines": "34",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_3697a1c4f01bb5",
+          "lines": "37",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "40,42-43",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_84bc0fcb4f11f7",
+          "lines": "52",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 26,
+          "added_lines": 26,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce1b7747f47fe9",
+          "lines": "53-78",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 41,
+          "added_lines": 41,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_969232f8da8b78",
+          "lines": "1-15,19-26,29-31,33,35-36,38-39,41,44-51,79",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fbcd213a4f7272",
+          "lines": "16-18,27-28",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/NovelDetails.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 71,
+          "added_lines": 71,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_228fa368281104",
+          "lines": "11,59,99,140-141,150-153,177,191,206-236,425-432,434-445,473,479,486-492",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 63,
+          "added_lines": 63,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_43610126f1210d",
+          "lines": "9,14,21-23,26,54-58,136-139,144-145,154-155,158,161-176,178-182,184-190,192-197,237,341,497-500,550,577,587",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_a6929d09e6cd56",
+          "lines": "53,93,352,354",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_2ab5725d1344cf",
+          "lines": "107,160",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 86,
+          "added_lines": 86,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_986accca7e0b4e",
+          "lines": "24-25,60-64,142-143,146-149,156-157,159,198-205,238-297,399-400",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_f14f64da48f8b3",
+          "lines": "183",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_6acd780a774ecf",
+          "lines": "31-32",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 7,
+          "hash": "human",
+          "lines": "22-23,84,235,237-238,281",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_382934aba65bf1",
+          "lines": "65,94,311",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 14,
+          "added_lines": 14,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_b0fb2f607cda5e",
+          "lines": "13,28-38,294,317",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_84bc0fcb4f11f7",
+          "lines": "336",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 111,
+          "added_lines": 111,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_cba341027836c7",
+          "lines": "6-9,43-46,127-130,132-135,142-146,173-175,185-192,194-203,210-214,216-218,231-235,242-267,274-285,300-301,312-315,326-330,345-351",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fbcd213a4f7272",
+          "lines": "21,39-42,56,292-293,299,304-305",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_f14f64da48f8b3",
+          "lines": "121-125,157,309",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 9,
+          "added_lines": 9,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_1d666e59827a44",
+          "lines": "70-72,99-101,321-323",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_9ef0b494302737",
+          "lines": "269",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 201,
+          "added_lines": 201,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_61d3feb9231e9d",
+          "lines": "1-5,10-12,14-20,22-27,47-55,57-64,66-69,73-93,95-98,102-120,126,131,136-141,147-156,163-172,176-184,193,204-209,215,219-230,236-241,268,270-273,286-291,295-298,302-303,306-308,310,316,318-320,324-325,331-335,337-344,352-363",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce9605cc703c65",
+          "lines": "158-162",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/hooks/useNativeNovelDetails.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 108,
+          "added_lines": 108,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fef0e3275e1d2c",
+          "lines": "433,678-733,735-743,745-749,751-760,763-773,775-790",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 26,
+          "added_lines": 26,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_0b4ed571b9bae3",
+          "lines": "11,90-95,101-109,380,383-386,388-389,391-393",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_f14f64da48f8b3",
+          "lines": "376-379,381",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_23f7da5869e56c",
+          "lines": "23-31,194,221",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 95,
+          "added_lines": 95,
+          "deleted_lines": 107,
+          "hash": "human",
+          "lines": "16-19,32,47-48,234-238,371,382,387,390,394,406,424,426,442,445,456,466-467,571,589,592,616-628,632-638,656-677,791-800,802-809,811-817",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/__tests__/NovelScreenList.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_8c68c398117c1d",
+          "lines": "128",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_f14f64da48f8b3",
+          "lines": "336",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_5fc0d02a14a34f",
+          "lines": "335",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 10,
+          "added_lines": 10,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_886fd007584d46",
+          "lines": "102,104-112",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 14,
+          "added_lines": 14,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_b4f7df185b7e10",
+          "lines": "160-161,163-173,175",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 89,
+          "added_lines": 89,
+          "deleted_lines": 145,
+          "hash": "human",
+          "lines": "1-6,10-11,16-19,51-63,88-93,96-101,115-116,123-127,129,133-144,146-151,316-320,322-325,327-329,331-334,337-338,340,349,351,363,385-386,388,421",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/__tests__/NovelScreen.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 44,
+          "added_lines": 44,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_365fd1f0a0f74f",
+          "lines": "155-198",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "154",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/test/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListModelTest.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 29,
+          "added_lines": 29,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ec1d69fd3a9367",
+          "lines": "42-43,50,67,95-96,99,305-309,311-314,318-319,322-331,342",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 21,
+          "added_lines": 21,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_84bc0fcb4f11f7",
+          "lines": "35,113,332,334-341,346-348,374-380",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_cba341027836c7",
+          "lines": "25,37-39",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_382934aba65bf1",
+          "lines": "51,100",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 41,
+          "added_lines": 41,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_cd9c55ba9e4418",
+          "lines": "2,69-71,73-92,293-303,320-321,398-401",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_9dbf000854d023",
+          "lines": "183-188,315",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_21b1804c59ea3f",
+          "lines": "310",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 43,
+          "added_lines": 43,
+          "deleted_lines": 241,
+          "hash": "human",
+          "lines": "26-34,36,44-49,68,97-98,304,316-317,344-345,349-363,365,381-382,391",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelScreenList.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 9,
+          "added_lines": 9,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_2bc8427e740fc5",
+          "lines": "20,176-183",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_16ae62ef056db8",
+          "lines": "25",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 22,
+          "hash": "human",
+          "lines": "10,21,26,30-35,183-195",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/ExportNovelAsEpubButton.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "22,110",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "22,110",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NativeChapterList/useChapterListStore.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_6acd780a774ecf",
+          "lines": "9-10,13-14,22",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 17,
+          "added_lines": 17,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_0f8e19fef99b8d",
+          "lines": "20,55-62,71-77,82",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 6,
+          "hash": "human",
+          "lines": "9-10,13-15,22",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/HeaderContainer.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 10,
+          "added_lines": 10,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ec1d69fd3a9367",
+          "lines": "644-653",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/languages/en/strings.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 19,
+          "added_lines": 19,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_1d666e59827a44",
+          "lines": "24,77,190-194,196-199,237-241,243,254-255",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 151,
+          "added_lines": 151,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_cba341027836c7",
+          "lines": "2,12,22-23,25-34,59-63,65,111-189,200-219,223,225-226,248,272,291-295,297-314,324-327",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 15,
+          "added_lines": 15,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_2bc8427e740fc5",
+          "lines": "4,14,250-253,256-263,265",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 18,
+          "added_lines": 18,
+          "deleted_lines": 173,
+          "hash": "human",
+          "lines": "64,195,220-222,224,227-236,242,296",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/NovelScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_56290b3328be91",
+          "lines": "51-52",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 20,
+          "added_lines": 20,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_d8d6e17cd5f44d",
+          "lines": "37-50,53-58",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "assets/reader/js/core.js"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 161,
+          "added_lines": 161,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_0048a0fe953ea4",
+          "lines": "1-9,16-33,35-52,55-57,63-70,74-87,89-101,108-111,117-123,127-131,136-138,143-144,151-159,165,185-189,203-205,209-214,233,240,244-246,255-262,268-270,278-281,294-306",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 101,
+          "added_lines": 101,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_9ef0b494302737",
+          "lines": "10-15,53-54,58-62,71-73,102-107,112-116,124-126,132-135,139-142,146-149,160-164,179-181,183,190-202,207,217-223,234-239,242,247-254,263-267,271-273,276-277,282-283,292-293",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_23f7da5869e56c",
+          "lines": "34,145,150,284-291",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 33,
+          "added_lines": 33,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_3ef34e1d98f6fe",
+          "lines": "88,166-178,182,184,206,208,215-216,224-232,241,243,274-275",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/hooks/useNativeChapterControls.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 43,
+          "added_lines": 43,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fba20c283139f0",
+          "lines": "1-43",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelCoverView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 8,
+          "added_lines": 8,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ec1d69fd3a9367",
+          "lines": "547-554",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/types/index.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_365fd1f0a0f74f",
+          "lines": "32",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_23f7da5869e56c",
+          "lines": "33-34",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "test/mocks/database.js"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 234,
+          "added_lines": 234,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_8eee56758da08a",
+          "lines": "1-234",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelChapterJumpDialog.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_986accca7e0b4e",
+          "lines": "52-55",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "56-60",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_0f8e19fef99b8d",
+          "lines": "48-51",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/ChapterListViewManager.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 212,
+          "added_lines": 212,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_5cd2cf90daf690",
+          "lines": "1-6,9-18,20-29,31-38,48,59-72,75-84,88-91,93,99-101,109-111,115,119-120,123-126,129-130,140-147,149-151,155-159,161-164,166-169,171-173,181-184,186-187,194-203,206,208,214-222,224-225,227-230,232-236,238-241,246-252,254-255,258,260-265,267-268,283-320,338-345",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 81,
+          "added_lines": 81,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_27cd7628c3c3cb",
+          "lines": "8,19,39-47,49,51-58,92,94-98,103-104,106-108,113-114,116,121-122,139,148,152-154,174-180,205,207,209-211,213,223,226,242-245,253,256-257,259,321-337",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 23,
+          "added_lines": 23,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_382934aba65bf1",
+          "lines": "30,73-74,85-87,117-118,127-128,131-138,160,165,170,185,204",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 17,
+          "added_lines": 17,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_3697a1c4f01bb5",
+          "lines": "7,50,102,105,112,188-193,212,237,266,280-282",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 12,
+          "added_lines": 12,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_831292bcce411f",
+          "lines": "231,269-279",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsHeader.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 19,
+          "added_lines": 19,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_5fc5871b9a3973",
+          "lines": "1,7,17-18,36-37,62-67,71-72,78-81,127",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 49,
+          "hash": "human",
+          "lines": "1,7-11,37-38,64-101,105-106,157",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/components/ReaderAppbar.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 17,
+          "added_lines": 17,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_3ef34e1d98f6fe",
+          "lines": "155-171",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/database/queries/__tests__/ChapterQueries.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_a6929d09e6cd56",
+          "lines": "64",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListAdapter.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 19,
+          "added_lines": 19,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_5fc5871b9a3973",
+          "lines": "1,5,11-12,19-20,36-48",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 72,
+          "hash": "human",
+          "lines": "1,5-9,20-63,78-96,99-101",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/components/ReaderFooter.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 64,
+          "added_lines": 64,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fba20c283139f0",
+          "lines": "1-34,38-47,50-54,56,58-59,61-62,64,67-74,79",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_382934aba65bf1",
+          "lines": "57",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_f14f64da48f8b3",
+          "lines": "55",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_3697a1c4f01bb5",
+          "lines": "60",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "63,65-66",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fbcd213a4f7272",
+          "lines": "35-37,48-49",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_986accca7e0b4e",
+          "lines": "75-78",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsModel.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_9b58d232c0b1b6",
+          "lines": "97-98",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_6acd780a774ecf",
+          "lines": "102",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_328f65932d1728",
+          "lines": "72-74,76,80-84,99,127",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_72461e9ed04b53",
+          "lines": "75",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce1b7747f47fe9",
+          "lines": "77-79,100",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "85",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/fabric/ChapterListViewNativeComponent.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 89,
+          "added_lines": 89,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_fba20c283139f0",
+          "lines": "1-89",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelDetailsWidgets.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 90,
+          "added_lines": 90,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_8d79100ef53ebb",
+          "lines": "18,37-40,62-134,157,206-212,216-218,222",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 7,
+          "hash": "human",
+          "lines": "36,128,132,136-138,154",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListModel.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_998bed86d38c5b",
+          "lines": "144-145",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 33,
+          "added_lines": 33,
+          "deleted_lines": 0,
+          "hash": "s_709179ae889349::t_59b0a2817d4781",
+          "lines": "2-7,142-143,327-351",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 28,
+          "hash": "human",
+          "lines": "2,318-344",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/ReaderScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ff0a8d3ac1aa83",
+          "lines": "103",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ce1b7747f47fe9",
+          "lines": "102",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/build.gradle"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 53,
+          "added_lines": 53,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ff0a8d3ac1aa83",
+          "lines": "9,15-16,41-42,46-69,73,75,80-81,87,98-100,103-104,107,110,113,116,121-124,129,137,145,149,155,158",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 183,
+          "added_lines": 183,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_d3e2eb1e69201f",
+          "lines": "1-8,10-14,17-40,43-45,70-72,74,76-79,82-86,88-97,101-102,105-106,108-109,111-112,114-115,117-120,125-128,130-136,138-144,146-148,150-154,156-157,159-236",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/novel/NovelChapterSettingsSheet.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 12,
+          "added_lines": 12,
+          "deleted_lines": 0,
+          "hash": "s_46fb1143a40a38::t_ad19e741a53b48",
+          "lines": "1-12",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterSelectionSummary.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 91,
+          "hash": "human",
+          "lines": "1-91",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelSummary/NovelSummary.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 190,
+          "hash": "human",
+          "lines": "1-190",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 55,
+          "hash": "human",
+          "lines": "1-55",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Info/ReadButton.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 310,
+          "hash": "human",
+          "lines": "1-310",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelAppbar.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 85,
+          "hash": "human",
+          "lines": "1-85",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelFloatingActions.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 256,
+          "hash": "human",
+          "lines": "1-256",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/PagePaginationControl.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 418,
+          "hash": "human",
+          "lines": "1-418",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/JumpToChapterModal.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "45,47-48",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/hooks/__tests__/useNovelScreenActions.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 199,
+          "hash": "human",
+          "lines": "1-199",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Info/NovelInfoSkeletons.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 399,
+          "hash": "human",
+          "lines": "1-399",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelBottomSheet.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 48,
+          "hash": "human",
+          "lines": "1-48",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/hooks/useChapterSelection.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 353,
+          "hash": "human",
+          "lines": "1-353",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Info/NovelInfoHeader.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 155,
+          "hash": "human",
+          "lines": "1-155",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/__tests__/NovelScreenButtonGroup.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 26,
+          "hash": "human",
+          "lines": "73-75,410-432",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/hooks/useChapter.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 381,
+          "hash": "human",
+          "lines": "1-381",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Info/NovelInfoComponents.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 48,
+          "hash": "human",
+          "lines": "1-48",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/hooks/__tests__/useChapterSelection.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 36,
+          "hash": "human",
+          "lines": "1-36",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Info/__tests__/NovelInfoComponents.test.tsx"
+    }
+  ],
+  "base_commit_sha": "c14bd4f0e0cefc98e9976c67a049f715802e660b",
+  "branch": "codex/profile-novel-screen-performance",
+  "commit_sha": "ab308b1a410e2a40be845556eeb7cc9faddad7e1",
+  "commit_time": "2026-11-22T22:17:11+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 247,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 247,
+      "total_deletions": 4036
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
