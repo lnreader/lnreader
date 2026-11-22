@@ -1,0 +1,908 @@
+modules/nitro-chapter-list/nitrogen/generated/android/NitroChapterList+autolinking.cmake
+  s_5b2063b70da22b::t_a61c60beb45c9a 37,40
+src/screens/updates/__tests__/UpdatesScreen.test.tsx
+  s_5b2063b70da22b::t_52328943c81e71 64-70
+  human 64
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/grouped/GroupedCoverView.kt
+  s_5b2063b70da22b::t_a238014f153efe 8,10-11,17-22,46-53
+  s_5b2063b70da22b::t_6030af302484d8 1-7,9,12-16,23-45,54-60
+modules/nitro-chapter-list/nitrogen/generated/android/NitroChapterListOnLoad.cpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 19,30-37,53,56-61
+modules/nitro-chapter-list/nitrogen/generated/shared/c++/GroupedChapterRowKind.hpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-84
+test/mocks/nitroChapterList.js
+  s_5b2063b70da22b::t_52328943c81e71 32-37
+modules/nitro-chapter-list/nitrogen/generated/android/c++/JGroupedChapterRow.hpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-92
+src/components/GroupedChapterList/__tests__/GroupedChapterList.test.tsx
+  s_5b2063b70da22b::t_a238014f153efe 20-22
+  s_5b2063b70da22b::t_52328943c81e71 1-12,23-82,84-85,87-95,98-120,122
+  human 13-19,83,86,96-97,121
+modules/nitro-chapter-list/README.md
+  s_5b2063b70da22b::t_52328943c81e71 3-5,20-25,27,55-57,98,101-102
+  human 26
+modules/nitro-chapter-list/src/specs/GroupedChapterListStore.nitro.ts
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-22
+modules/nitro-chapter-list/nitrogen/generated/android/kotlin/com/margelo/nitro/nitrochapterlist/GroupedChapterRowKind.kt
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-25
+src/components/GroupedChapterList/GroupedChapterList.tsx
+  s_5b2063b70da22b::t_501619500533fd 1-16,18-82,85-86,88-100,102-108,110-114,120-126,128-130,132-136,138-139,143-146,148-167,171-182,186-261
+  s_5b2063b70da22b::t_a238014f153efe 17
+  s_5b2063b70da22b::t_126588bd1bbbe8 116-119,183-185
+  human 83-84,87,101,109,115,127,131,137,140-142,147,168-170
+modules/nitro-chapter-list/src/fabric/GroupedChapterListViewNativeComponent.ts
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-22,24-40
+  human 23
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListHostView.kt
+  s_5b2063b70da22b::t_8156c051fce5a7 31,102-109,196
+  human 187
+modules/nitro-chapter-list/nitrogen/generated/android/kotlin/com/margelo/nitro/nitrochapterlist/GroupedChapterRow.kt
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-91
+modules/nitro-chapter-list/nitro.json
+  s_5b2063b70da22b::t_a61c60beb45c9a 12-17
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/GroupedChapterListViewManager.kt
+  s_5b2063b70da22b::t_8156c051fce5a7 1-49,51-80
+  human 50
+modules/nitro-chapter-list/src/index.ts
+  s_5b2063b70da22b::t_a61c60beb45c9a 2,28-33
+  s_5b2063b70da22b::t_126588bd1bbbe8 34-36
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListRecyclerView.kt
+  s_5b2063b70da22b::t_8156c051fce5a7 29-32,49,64,77-79,82,118-120
+  human 45,60,73,76,112-113
+src/screens/more/DownloadsScreen.tsx
+  s_5b2063b70da22b::t_501619500533fd 1,17-20,40-42,55,57-58,76-79,81,134-137,141-143,158
+  s_5b2063b70da22b::t_126588bd1bbbe8 30,43-54,56,73-75,84-100,138-140
+  human 101
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/NitroChapterListPackage.kt
+  s_5b2063b70da22b::t_8156c051fce5a7 19
+  human 19
+modules/nitro-chapter-list/nitrogen/generated/android/kotlin/com/margelo/nitro/nitrochapterlist/HybridGroupedChapterListStoreSpec.kt
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-56
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterRowView.kt
+  s_5b2063b70da22b::t_6030af302484d8 22,34,49-50,52-53,58-59,95,97-98,127,152-161,167-180,208,210,223-227,235,257-260,270,290-293,307-311,315,318
+  human 36,51,162-166,334-347
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/IconView.kt
+  s_5b2063b70da22b::t_6030af302484d8 66
+  s_5b2063b70da22b::t_8156c051fce5a7 67-68
+modules/nitro-chapter-list/nitrogen/generated/android/c++/JGroupedChapterRowKind.hpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-64
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/grouped/GroupedChapterListView.kt
+  s_5b2063b70da22b::t_8156c051fce5a7 1-92
+modules/nitro-chapter-list/nitrogen/generated/android/c++/JHybridGroupedChapterListStoreSpec.hpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-63
+modules/nitro-chapter-list/nitrogen/generated/shared/c++/HybridGroupedChapterListStoreSpec.cpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-22
+modules/nitro-chapter-list/nitrogen/generated/shared/c++/HybridGroupedChapterListStoreSpec.hpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-65
+src/database/queries/ChapterQueries.ts
+  s_5b2063b70da22b::t_52328943c81e71 1001-1018,1020-1023
+  s_5b2063b70da22b::t_0fbf401a1668d6 997-1000,1019,1024-1025
+modules/nitro-chapter-list/nitrogen/generated/shared/c++/GroupedChapterRow.hpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-118
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/grouped/GroupedChapterListAdapter.kt
+  s_5b2063b70da22b::t_8156c051fce5a7 1-110,113-170
+  human 111-112
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/HybridGroupedChapterListStore.kt
+  s_5b2063b70da22b::t_6030af302484d8 1-41
+src/screens/updates/useGroupedUpdateChapters.ts
+  s_5b2063b70da22b::t_0fbf401a1668d6 1-19,22-48,52-57,59-88
+  s_5b2063b70da22b::t_126588bd1bbbe8 49-51
+  human 20-21,58
+src/screens/updates/UpdatesScreen.tsx
+  s_5b2063b70da22b::t_126588bd1bbbe8 55-57,93-108,148-150
+  s_5b2063b70da22b::t_0fbf401a1668d6 1,3,16-23,28,58-91,144-147,151-154,159
+  human 92
+src/database/queries/__tests__/ChapterQueries.test.ts
+  s_5b2063b70da22b::t_52328943c81e71 39,1509-1534
+  human 1535-1536
+modules/nitro-chapter-list/nitrogen/generated/android/c++/JHybridGroupedChapterListStoreSpec.cpp
+  s_5b2063b70da22b::t_a61c60beb45c9a 1-74
+src/screens/updates/__tests__/useGroupedUpdateChapters.test.ts
+  human 1-95
+src/screens/more/components/DownloadedNovelChapterGroup.tsx
+  human 1-47
+src/screens/novel/components/Chapter/ChapterDownloadButtons.tsx
+  human 1-158
+src/screens/novel/components/ChapterItem.tsx
+  human 1-260
+src/screens/updates/components/UpdateNovelChapterGroup.tsx
+  human 1-112
+src/screens/updates/components/__tests__/UpdateNovelChapterGroup.test.tsx
+  human 1-149
+src/screens/novel/components/NovelChapterGroup.tsx
+  human 1-231
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "37,40",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/NitroChapterList+autolinking.cmake"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_52328943c81e71",
+          "lines": "64-70",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "64",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/updates/__tests__/UpdatesScreen.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 17,
+          "added_lines": 17,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a238014f153efe",
+          "lines": "8,10-11,17-22,46-53",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 43,
+          "added_lines": 43,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_6030af302484d8",
+          "lines": "1-7,9,12-16,23-45,54-60",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/grouped/GroupedCoverView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 16,
+          "added_lines": 16,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "19,30-37,53,56-61",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/NitroChapterListOnLoad.cpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 84,
+          "added_lines": 84,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-84",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/shared/c++/GroupedChapterRowKind.hpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_52328943c81e71",
+          "lines": "32-37",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "test/mocks/nitroChapterList.js"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 92,
+          "added_lines": 92,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-92",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/c++/JGroupedChapterRow.hpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a238014f153efe",
+          "lines": "20-22",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 107,
+          "added_lines": 107,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_52328943c81e71",
+          "lines": "1-12,23-82,84-85,87-95,98-120,122",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 12,
+          "added_lines": 12,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "13-19,83,86,96-97,121",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/GroupedChapterList/__tests__/GroupedChapterList.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 16,
+          "added_lines": 16,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_52328943c81e71",
+          "lines": "3-5,20-25,27,55-57,98,101-102",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 13,
+          "hash": "human",
+          "lines": "26",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/README.md"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 22,
+          "added_lines": 22,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-22",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/specs/GroupedChapterListStore.nitro.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 25,
+          "added_lines": 25,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-25",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/kotlin/com/margelo/nitro/nitrochapterlist/GroupedChapterRowKind.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 237,
+          "added_lines": 237,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_501619500533fd",
+          "lines": "1-16,18-82,85-86,88-100,102-108,110-114,120-126,128-130,132-136,138-139,143-146,148-167,171-182,186-261",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a238014f153efe",
+          "lines": "17",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_126588bd1bbbe8",
+          "lines": "116-119,183-185",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 16,
+          "added_lines": 16,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "83-84,87,101,109,115,127,131,137,140-142,147,168-170",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/GroupedChapterList/GroupedChapterList.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 39,
+          "added_lines": 39,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-22,24-40",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "23",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/fabric/GroupedChapterListViewNativeComponent.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 10,
+          "added_lines": 10,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "31,102-109,196",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "187",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListHostView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 91,
+          "added_lines": 91,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-91",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/kotlin/com/margelo/nitro/nitrochapterlist/GroupedChapterRow.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "12-17",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitro.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 79,
+          "added_lines": 79,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "1-49,51-80",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "50",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/GroupedChapterListViewManager.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "2,28-33",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_126588bd1bbbe8",
+          "lines": "34-36",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/index.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 13,
+          "added_lines": 13,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "29-32,49,64,77-79,82,118-120",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 6,
+          "hash": "human",
+          "lines": "45,60,73,76,112-113",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListRecyclerView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 24,
+          "added_lines": 24,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_501619500533fd",
+          "lines": "1,17-20,40-42,55,57-58,76-79,81,134-137,141-143,158",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 37,
+          "added_lines": 37,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_126588bd1bbbe8",
+          "lines": "30,43-54,56,73-75,84-100,138-140",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 45,
+          "hash": "human",
+          "lines": "101",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/more/DownloadsScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "19",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "19",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/NitroChapterListPackage.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 56,
+          "added_lines": 56,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-56",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/kotlin/com/margelo/nitro/nitrochapterlist/HybridGroupedChapterListStoreSpec.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 60,
+          "added_lines": 60,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_6030af302484d8",
+          "lines": "22,34,49-50,52-53,58-59,95,97-98,127,152-161,167-180,208,210,223-227,235,257-260,270,290-293,307-311,315,318",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 21,
+          "added_lines": 21,
+          "deleted_lines": 7,
+          "hash": "human",
+          "lines": "36,51,162-166,334-347",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterRowView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_6030af302484d8",
+          "lines": "66",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "67-68",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/IconView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 64,
+          "added_lines": 64,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-64",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/c++/JGroupedChapterRowKind.hpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 92,
+          "added_lines": 92,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "1-92",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/grouped/GroupedChapterListView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 63,
+          "added_lines": 63,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-63",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/c++/JHybridGroupedChapterListStoreSpec.hpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 22,
+          "added_lines": 22,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-22",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/shared/c++/HybridGroupedChapterListStoreSpec.cpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 65,
+          "added_lines": 65,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-65",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/shared/c++/HybridGroupedChapterListStoreSpec.hpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 22,
+          "added_lines": 22,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_52328943c81e71",
+          "lines": "1001-1018,1020-1023",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_0fbf401a1668d6",
+          "lines": "997-1000,1019,1024-1025",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/database/queries/ChapterQueries.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 118,
+          "added_lines": 118,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-118",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/shared/c++/GroupedChapterRow.hpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 168,
+          "added_lines": 168,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_8156c051fce5a7",
+          "lines": "1-110,113-170",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "111-112",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/grouped/GroupedChapterListAdapter.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 41,
+          "added_lines": 41,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_6030af302484d8",
+          "lines": "1-41",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/HybridGroupedChapterListStore.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 82,
+          "added_lines": 82,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_0fbf401a1668d6",
+          "lines": "1-19,22-48,52-57,59-88",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_126588bd1bbbe8",
+          "lines": "49-51",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "20-21,58",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/updates/useGroupedUpdateChapters.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 22,
+          "added_lines": 22,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_126588bd1bbbe8",
+          "lines": "55-57,93-108,148-150",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 54,
+          "added_lines": 54,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_0fbf401a1668d6",
+          "lines": "1,3,16-23,28,58-91,144-147,151-154,159",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 81,
+          "hash": "human",
+          "lines": "92",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/updates/UpdatesScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 27,
+          "added_lines": 27,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_52328943c81e71",
+          "lines": "39,1509-1534",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "1535-1536",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/database/queries/__tests__/ChapterQueries.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 74,
+          "added_lines": 74,
+          "deleted_lines": 0,
+          "hash": "s_5b2063b70da22b::t_a61c60beb45c9a",
+          "lines": "1-74",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/nitrogen/generated/android/c++/JHybridGroupedChapterListStoreSpec.cpp"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 95,
+          "added_lines": 95,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "1-95",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/updates/__tests__/useGroupedUpdateChapters.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 47,
+          "hash": "human",
+          "lines": "1-47",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/more/components/DownloadedNovelChapterGroup.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 158,
+          "hash": "human",
+          "lines": "1-158",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Chapter/ChapterDownloadButtons.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 260,
+          "hash": "human",
+          "lines": "1-260",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/ChapterItem.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 112,
+          "hash": "human",
+          "lines": "1-112",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/updates/components/UpdateNovelChapterGroup.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 149,
+          "hash": "human",
+          "lines": "1-149",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/updates/components/__tests__/UpdateNovelChapterGroup.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 231,
+          "hash": "human",
+          "lines": "1-231",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelChapterGroup.tsx"
+    }
+  ],
+  "base_commit_sha": "908393dd5e1b786903941b6959bb113ffef04ccc",
+  "branch": "master",
+  "commit_sha": "16db155f39b430ab1b95f412c028711fd8ace43b",
+  "commit_time": "2026-11-22T08:34:01+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 156,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 156,
+      "total_deletions": 1112
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
