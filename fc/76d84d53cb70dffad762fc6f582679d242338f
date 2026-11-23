@@ -1,0 +1,149 @@
+src/theme/utils/setBarColor.ts
+  s_0feb40a7c72e6b::t_498b42eecc2f62 4,6-7
+  human 4,6-7
+app.json
+  s_0feb40a7c72e6b::t_498b42eecc2f62 34,36-37
+  human 34,36-38
+src/navigators/Main.tsx
+  s_0feb40a7c72e6b::t_498b42eecc2f62 7,61
+  human 7,61
+src/hooks/common/useFullscreenMode.ts
+  s_0feb40a7c72e6b::t_498b42eecc2f62 11,14,25,28,34,43,51,58,60
+  human 11,14,25,28,34,43,51,58,60
+package.json
+  human 82
+pnpm-lock.yaml
+  human 140-142,5282-5288,12429-12433
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_0feb40a7c72e6b::t_498b42eecc2f62",
+          "lines": "4,6-7",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "4,6-7",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/theme/utils/setBarColor.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_0feb40a7c72e6b::t_498b42eecc2f62",
+          "lines": "34,36-37",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 4,
+          "hash": "human",
+          "lines": "34,36-38",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "app.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_0feb40a7c72e6b::t_498b42eecc2f62",
+          "lines": "7,61",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "7,61",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/navigators/Main.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 9,
+          "added_lines": 9,
+          "deleted_lines": 0,
+          "hash": "s_0feb40a7c72e6b::t_498b42eecc2f62",
+          "lines": "11,14,25,28,34,43,51,58,60",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 9,
+          "hash": "human",
+          "lines": "11,14,25,28,34,43,51,58,60",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/hooks/common/useFullscreenMode.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "82",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "package.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 15,
+          "hash": "human",
+          "lines": "140-142,5282-5288,12429-12433",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "pnpm-lock.yaml"
+    }
+  ],
+  "base_commit_sha": "32a1e41eef1777c0eebafa951acefc876ceb165e",
+  "branch": "master",
+  "commit_sha": "fc76d84d53cb70dffad762fc6f582679d242338f",
+  "commit_time": "2026-11-23T15:26:07+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 34
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
