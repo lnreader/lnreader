@@ -1,0 +1,377 @@
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListFastScroller.kt
+  s_a9a0a110024d24::t_81ee3d74e44a5f 37-38,43,53,77-86,203,223,225-226,231-234,236,353
+  human 29,38-39,44,54,81,85,196,216-217,219,224-227,229,255,271,348
+src/screens/novel/components/NovelScreenList.tsx
+  s_a9a0a110024d24::t_1bdc755b48b6da 30-31,34
+  s_a9a0a110024d24::t_39ad7230495c4f 32-33,401-404,470-473,508
+  s_a9a0a110024d24::t_81ee3d74e44a5f 469
+  human 460-461,496-499
+src/components/FastScrollbar/FastScrollbar.tsx
+  s_a9a0a110024d24::t_16cc6b24530c7e 118-126
+  s_a9a0a110024d24::t_503fc80bec3948 155
+  s_a9a0a110024d24::t_81ee3d74e44a5f 7,20,23,28-31,145,351,353-361,366-369,374-375,392,406-408,423-426,480,526,528-530,546,570,576
+  human 19-23,26,31,33-37,123-132,151,161-169,365,367,372,377-388,405,433,506,528-530,532-534,539-540,542,555-558,562,581-588
+modules/nitro-chapter-list/src/fabric/ChapterListViewNativeComponent.ts
+  s_a9a0a110024d24::t_39ad7230495c4f 97
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListHostView.kt
+  s_a9a0a110024d24::t_39ad7230495c4f 168-171
+modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/ChapterListViewManager.kt
+  s_a9a0a110024d24::t_39ad7230495c4f 129-132
+src/components/FastScrollbar/__tests__/fastScrollMath.test.ts
+  s_a9a0a110024d24::t_d021f8ffe560e7 1
+  human 1-5,43-67
+src/screens/novel/novelLayout.ts
+  s_a9a0a110024d24::t_1bdc755b48b6da 1-3
+src/screens/novel/components/NovelFloatingActions.tsx
+  s_a9a0a110024d24::t_1bdc755b48b6da 5
+  s_a9a0a110024d24::t_39ad7230495c4f 77-79,84
+  human 76-77,82
+src/screens/novel/components/__tests__/NovelScreenList.test.tsx
+  s_a9a0a110024d24::t_503fc80bec3948 521-523
+  s_a9a0a110024d24::t_85edb20f09fb1e 211-213,517
+  s_a9a0a110024d24::t_d021f8ffe560e7 496-516,518-520,524-525
+  human 211
+src/screens/novel/components/NovelAppbar.tsx
+  s_a9a0a110024d24::t_67a4d0d21bbac3 16
+  s_a9a0a110024d24::t_39ad7230495c4f 252,304-306
+  human 251
+src/components/NativeChapterList/NativeChapterList.tsx
+  s_a9a0a110024d24::t_39ad7230495c4f 68,121,234
+modules/nitro-chapter-list/README.md
+  s_a9a0a110024d24::t_d021f8ffe560e7 161-162
+  human 161-163
+src/components/FastScrollbar/fastScrollMath.ts
+  human 36-59
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 24,
+          "added_lines": 24,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_81ee3d74e44a5f",
+          "lines": "37-38,43,53,77-86,203,223,225-226,231-234,236,353",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 19,
+          "hash": "human",
+          "lines": "29,38-39,44,54,81,85,196,216-217,219,224-227,229,255,271,348",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListFastScroller.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_1bdc755b48b6da",
+          "lines": "30-31,34",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "32-33,401-404,470-473,508",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_81ee3d74e44a5f",
+          "lines": "469",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 6,
+          "hash": "human",
+          "lines": "460-461,496-499",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelScreenList.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 9,
+          "added_lines": 9,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_16cc6b24530c7e",
+          "lines": "118-126",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_503fc80bec3948",
+          "lines": "155",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 40,
+          "added_lines": 40,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_81ee3d74e44a5f",
+          "lines": "7,20,23,28-31,145,351,353-361,366-369,374-375,392,406-408,423-426,480,526,528-530,546,570,576",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 72,
+          "hash": "human",
+          "lines": "19-23,26,31,33-37,123-132,151,161-169,365,367,372,377-388,405,433,506,528-530,532-534,539-540,542,555-558,562,581-588",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/FastScrollbar/FastScrollbar.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "97",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/src/fabric/ChapterListViewNativeComponent.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "168-171",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListHostView.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "129-132",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/ChapterListViewManager.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_d021f8ffe560e7",
+          "lines": "1",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 30,
+          "hash": "human",
+          "lines": "1-5,43-67",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/FastScrollbar/__tests__/fastScrollMath.test.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_1bdc755b48b6da",
+          "lines": "1-3",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/novelLayout.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_1bdc755b48b6da",
+          "lines": "5",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "77-79,84",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "76-77,82",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelFloatingActions.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_503fc80bec3948",
+          "lines": "521-523",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_85edb20f09fb1e",
+          "lines": "211-213,517",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 26,
+          "added_lines": 26,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_d021f8ffe560e7",
+          "lines": "496-516,518-520,524-525",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "211",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/__tests__/NovelScreenList.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_67a4d0d21bbac3",
+          "lines": "16",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "252,304-306",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "251",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/NovelAppbar.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_39ad7230495c4f",
+          "lines": "68,121,234",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NativeChapterList/NativeChapterList.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_a9a0a110024d24::t_d021f8ffe560e7",
+          "lines": "161-162",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "161-163",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/nitro-chapter-list/README.md"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 24,
+          "hash": "human",
+          "lines": "36-59",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/FastScrollbar/fastScrollMath.ts"
+    }
+  ],
+  "base_commit_sha": "ea7ec48cdd2df2c6db757dda31dcc226bc486167",
+  "branch": "master",
+  "commit_sha": "cd40be8f18e9a244e3e9339f12a66acbb51923e6",
+  "commit_time": "2026-11-23T10:34:16+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 159
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
