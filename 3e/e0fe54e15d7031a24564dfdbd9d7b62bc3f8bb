@@ -1,0 +1,47 @@
+src/components/FastScrollbar/FastScrollbar.tsx
+  s_264bd263e31009::t_25387bb75b5f94 143,154,162,288
+  human 143-144,155,163,289
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_264bd263e31009::t_25387bb75b5f94",
+          "lines": "143,154,162,288",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 5,
+          "hash": "human",
+          "lines": "143-144,155,163,289",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/FastScrollbar/FastScrollbar.tsx"
+    }
+  ],
+  "base_commit_sha": "d929c778b18c1729b32138648647a74a549f82c1",
+  "branch": "master",
+  "commit_sha": "3ee0fe54e15d7031a24564dfdbd9d7b62bc3f8bb",
+  "commit_time": "2026-11-23T14:20:43+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 5
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
