@@ -1,0 +1,86 @@
+src/i18n/types/index.ts
+  s_11b337a27ff99c::t_2cbd00728c5a2d 67,76
+src/i18n/languages/en/strings.json
+  s_11b337a27ff99c::t_a70f5e9b3648cf 35,69
+  s_11b337a27ff99c::t_57a1c250735b6e 70,79
+  human 35,69
+src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx
+  s_11b337a27ff99c::t_57a1c250735b6e 313,320
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_11b337a27ff99c::t_2cbd00728c5a2d",
+          "lines": "67,76",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/types/index.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_11b337a27ff99c::t_a70f5e9b3648cf",
+          "lines": "35,69",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_11b337a27ff99c::t_57a1c250735b6e",
+          "lines": "70,79",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "35,69",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/i18n/languages/en/strings.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_11b337a27ff99c::t_57a1c250735b6e",
+          "lines": "313,320",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx"
+    }
+  ],
+  "base_commit_sha": "70cfac1fcf2016355dd8d3f60fba95275b0224f6",
+  "branch": "master",
+  "commit_sha": "1294b8517561bfcc8143cdfedcd8b5ad2cc9be0e",
+  "commit_time": "2026-11-23T17:37:40+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 2
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
