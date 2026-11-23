@@ -1,0 +1,149 @@
+test/mocks/nativeModules.js
+  s_8418fb19e10fc7::t_81a12031c0f49b 76-77
+src/navigators/__tests__/ShareIntentHandler.test.tsx
+  s_8418fb19e10fc7::t_6fcafa6286895c 93-96,100-102,117-120,129-131
+  s_8418fb19e10fc7::t_81a12031c0f49b 4,61-64,91-92,97-99,103-116,121-128,132-141
+app.json
+  s_8418fb19e10fc7::t_5c9aa30c7a913a 76-86
+  human 75
+modules/native-share-receiver/src/NativeShareReceiverModule.ts
+  s_8418fb19e10fc7::t_5c9aa30c7a913a 5,10-11
+modules/native-share-receiver/android/src/main/java/expo/modules/nativesharereceiver/NativeShareReceiverModule.kt
+  s_8418fb19e10fc7::t_5c9aa30c7a913a 4-7,10-13,16-17,21,34-65,72-74,85-93
+  human 66-67,75,94
+src/navigators/ShareIntentHandler.tsx
+  s_8418fb19e10fc7::t_5c9aa30c7a913a 6-7,9,84-117
+  human 118
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_81a12031c0f49b",
+          "lines": "76-77",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "test/mocks/nativeModules.js"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 14,
+          "added_lines": 14,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_6fcafa6286895c",
+          "lines": "93-96,100-102,117-120,129-131",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 42,
+          "added_lines": 42,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_81a12031c0f49b",
+          "lines": "4,61-64,91-92,97-99,103-116,121-128,132-141",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/navigators/__tests__/ShareIntentHandler.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 11,
+          "added_lines": 11,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_5c9aa30c7a913a",
+          "lines": "76-86",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "75",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "app.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_5c9aa30c7a913a",
+          "lines": "5,10-11",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/native-share-receiver/src/NativeShareReceiverModule.ts"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 55,
+          "added_lines": 55,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_5c9aa30c7a913a",
+          "lines": "4-7,10-13,16-17,21,34-65,72-74,85-93",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "66-67,75,94",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "modules/native-share-receiver/android/src/main/java/expo/modules/nativesharereceiver/NativeShareReceiverModule.kt"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 37,
+          "added_lines": 37,
+          "deleted_lines": 0,
+          "hash": "s_8418fb19e10fc7::t_5c9aa30c7a913a",
+          "lines": "6-7,9,84-117",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "118",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/navigators/ShareIntentHandler.tsx"
+    }
+  ],
+  "base_commit_sha": "2e59b68dfcf0c93bfe3ce892ade60c3e5e26d53e",
+  "branch": "claude/tender-ritchie-m2ql16",
+  "commit_sha": "5de86c91cdf86eafbf2b89f37b26d2179a2f2595",
+  "commit_time": "2026-11-23T22:13:14+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 6,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 6,
+      "total_deletions": 1
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
