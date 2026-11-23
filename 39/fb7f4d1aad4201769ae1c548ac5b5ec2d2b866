@@ -1,0 +1,176 @@
+package.json
+  s_7d2c9531cb71d1::t_14b12be571da2d 40
+  human 40
+src/screens/onboarding/ThemeSelectionStep.tsx
+  s_7d2c9531cb71d1::t_c75d85e5e9415b 147
+src/components/NovelList.tsx
+  s_7d2c9531cb71d1::t_c75d85e5e9415b 64,84
+  human 64
+src/screens/novel/components/Tracker/TrackSearchDialog.tsx
+  s_7d2c9531cb71d1::t_c75d85e5e9415b 238
+pnpm-lock.yaml
+  human 15-16,1573-1574,7988
+src/components/__tests__/LegendListLifecycle.test.tsx
+  human 1-43
+patches/@legendapp__list@3.3.3.patch
+  human 1-62
+pnpm-workspace.yaml
+  human 32-34
+src/components/__tests__/LegendListPatch.test.tsx
+  human 1-43
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_7d2c9531cb71d1::t_14b12be571da2d",
+          "lines": "40",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "40",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "package.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_7d2c9531cb71d1::t_c75d85e5e9415b",
+          "lines": "147",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/onboarding/ThemeSelectionStep.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_7d2c9531cb71d1::t_c75d85e5e9415b",
+          "lines": "64,84",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "64",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NovelList.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_7d2c9531cb71d1::t_c75d85e5e9415b",
+          "lines": "238",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Tracker/TrackSearchDialog.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 8,
+          "hash": "human",
+          "lines": "15-16,1573-1574,7988",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "pnpm-lock.yaml"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 43,
+          "added_lines": 43,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "1-43",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/__tests__/LegendListLifecycle.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 62,
+          "hash": "human",
+          "lines": "1-62",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "patches/@legendapp__list@3.3.3.patch"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "32-34",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "pnpm-workspace.yaml"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 43,
+          "hash": "human",
+          "lines": "1-43",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/__tests__/LegendListPatch.test.tsx"
+    }
+  ],
+  "base_commit_sha": "cd40be8f18e9a244e3e9339f12a66acbb51923e6",
+  "branch": "master",
+  "commit_sha": "39fb7f4d1aad4201769ae1c548ac5b5ec2d2b866",
+  "commit_time": "2026-11-23T10:41:27+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 48,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 48,
+      "total_deletions": 118
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
