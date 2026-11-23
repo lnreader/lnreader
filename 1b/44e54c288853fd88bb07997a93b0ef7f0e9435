@@ -1,0 +1,18 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "harness_aidlc_version": "1.4.35",
+  "base_commit_sha": "5b6ae981c15b883594db5d42bbfd575454136a25",
+  "commit_sha": "",
+  "commit_type": "rebase",
+  "prompts": {
+    "human": {
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 0,
+      "total_deletions": 528,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  }
+}
