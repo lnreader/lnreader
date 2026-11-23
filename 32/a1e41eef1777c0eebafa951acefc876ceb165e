@@ -1,0 +1,47 @@
+src/screens/library/components/LibraryListView.tsx
+  s_d413303ef6066a::t_6be99b09407362 8,41,120,134,138-147
+  human 105-107,121,135,139-147
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 14,
+          "added_lines": 14,
+          "deleted_lines": 0,
+          "hash": "s_d413303ef6066a::t_6be99b09407362",
+          "lines": "8,41,120,134,138-147",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 14,
+          "hash": "human",
+          "lines": "105-107,121,135,139-147",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/library/components/LibraryListView.tsx"
+    }
+  ],
+  "base_commit_sha": "6792159a41b5dd01be92e0897803ac4c7e2b9279",
+  "branch": "master",
+  "commit_sha": "32a1e41eef1777c0eebafa951acefc876ceb165e",
+  "commit_time": "2026-11-23T15:10:32+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 14
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
