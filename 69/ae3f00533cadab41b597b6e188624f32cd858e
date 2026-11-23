@@ -1,0 +1,47 @@
+src/screens/settings/SettingsReaderScreen/components/SettingsReaderWebView.tsx
+  s_e642635b9057b7::t_c2a9087640a29f 98
+  01a20787-2c93-7540-8f96-418a6ad39efd
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_e642635b9057b7::t_c2a9087640a29f",
+          "lines": "98",
+          "overridden_lines": 0
+        },
+        {
+          "hash": "01a20787-2c93-7540-8f96-418a6ad39efd",
+          "lines": ""
+        }
+      ],
+      "file": "src/screens/settings/SettingsReaderScreen/components/SettingsReaderWebView.tsx"
+    }
+  ],
+  "base_commit_sha": "4cef9a22487902fcfcd774b9c06674ec6c0750bb",
+  "branch": "master",
+  "commit_sha": "69ae3f00533cadab41b597b6e188624f32cd858e",
+  "commit_time": "2026-11-23T14:25:26+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "01a20787-2c93-7540-8f96-418a6ad39efd": {
+      "accepted_lines": 0,
+      "agent_id": {
+        "id": "01a20787-2c93-7540-8f96-418a6ad39efd",
+        "model": "gpt-6.2-sol",
+        "tool": "codex"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 1,
+      "total_deletions": 0
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
