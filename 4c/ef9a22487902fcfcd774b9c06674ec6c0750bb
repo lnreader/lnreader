@@ -1,0 +1,37 @@
+src/components/FastScrollbar/FastScrollbar.tsx
+  human 143,154,162,288
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 5,
+          "hash": "human",
+          "lines": "143,154,162,288",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/FastScrollbar/FastScrollbar.tsx"
+    }
+  ],
+  "base_commit_sha": "d929c778b18c1729b32138648647a74a549f82c1",
+  "branch": "master",
+  "commit_sha": "4cef9a22487902fcfcd774b9c06674ec6c0750bb",
+  "commit_type": "commit_amend",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 4,
+      "agent_id": null,
+      "human_author": null,
+      "overriden_lines": 0,
+      "total_additions": 4,
+      "total_deletions": 5
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
