@@ -1,0 +1,19 @@
+src/screens/GlobalSearchScreen/__tests__/GlobalSearchScreen.test.tsx
+  s_4bfc5cde953d66::t_ca1eb51d2d14f4 167-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e3808876854b56563f3b6473a2d1b282bb60c20",
+  "prompts": {},
+  "sessions": {
+    "s_4bfc5cde953d66": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20ba3-4182-7790-bbec-1ac7aec8afe6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
