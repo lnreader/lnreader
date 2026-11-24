@@ -1,0 +1,19 @@
+src/screens/settings/SettingsReaderScreen/Modals/FontPickerModal.tsx
+  s_d96deec7ea4c6d::t_f3ebe542d2949d 2,30-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf85fc56575c63657aca7b951df20ae1bdba4dee",
+  "prompts": {},
+  "sessions": {
+    "s_d96deec7ea4c6d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b92-276a-7c51-93b1-20401c0ab86c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
