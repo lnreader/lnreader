@@ -1,0 +1,39 @@
+src/screens/settings/SettingsReaderScreen/components/SettingsReaderWebView.tsx
+  s_94873331dbf19c::t_f3ba7a89d0a017 2,97-98,175-177
+src/screens/reader/utils/__tests__/readerCore.test.ts
+  s_94873331dbf19c::t_adf6367fa40810 203-206,212-240,244-247
+  s_94873331dbf19c::t_09165127975742 208-211,243
+  s_94873331dbf19c::t_db6ef0c61c3111 86,207
+  s_94873331dbf19c::t_7193f05e570ea4 241-242
+assets/reader/js/index.js
+  s_94873331dbf19c::t_fff5661d1003b9 3-14,34-35,38,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0327d445d6520a8b85c2b92b5e7f09408f9b3617",
+  "prompts": {
+    "94873331dbf19c2e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b90-0829-70b1-8be4-4457004c0690",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  },
+  "sessions": {
+    "s_94873331dbf19c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b90-0829-70b1-8be4-4457004c0690",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
