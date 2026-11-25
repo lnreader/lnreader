@@ -1,0 +1,53 @@
+src/components/__tests__/NovelCoverImage.test.tsx
+  human 2-3,12-15,18-33,42,48,51,55,73
+src/components/NovelCoverImage.tsx
+  human 12,45-87,115,122,126
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 27,
+          "added_lines": 27,
+          "deleted_lines": 11,
+          "hash": "human",
+          "lines": "2-3,12-15,18-33,42,48,51,55,73",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/__tests__/NovelCoverImage.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 47,
+          "added_lines": 47,
+          "deleted_lines": 10,
+          "hash": "human",
+          "lines": "12,45-87,115,122,126",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NovelCoverImage.tsx"
+    }
+  ],
+  "base_commit_sha": "2bdbfe3054a6e4a4ab30f4cf9d6383d2d4c373a4",
+  "branch": "master",
+  "commit_sha": "a23f0269a8395efa2410d63acff3f9b177a5a8c4",
+  "commit_time": "2026-11-25T11:27:46+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 74,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 74,
+      "total_deletions": 21
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
