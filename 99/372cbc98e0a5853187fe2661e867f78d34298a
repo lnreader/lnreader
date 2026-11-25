@@ -1,0 +1,110 @@
+src/screens/reader/components/SkeletonLines.tsx
+  s_45e0751f5abeec::t_e1a7eca6ff0e75 82,102
+  s_45e0751f5abeec::t_f00ff025733872 1,6,8-11,13-15,20-23,26-27,32,34,36-38,41,43-58,60-62,64-81,83-87,92-101,103-108
+  human 24
+src/screens/reader/ChapterLoadingScreen/ChapterLoadingScreen.tsx
+  s_45e0751f5abeec::t_f00ff025733872 30-31,36
+  human 30-31,36,38-40
+pnpm-lock.yaml
+  human 11-13,1470-1486,8189-8199
+package.json
+  human 39
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_45e0751f5abeec::t_e1a7eca6ff0e75",
+          "lines": "82,102",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 79,
+          "added_lines": 79,
+          "deleted_lines": 0,
+          "hash": "s_45e0751f5abeec::t_f00ff025733872",
+          "lines": "1,6,8-11,13-15,20-23,26-27,32,34,36-38,41,43-58,60-62,64-81,83-87,92-101,103-108",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 100,
+          "hash": "human",
+          "lines": "24",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/components/SkeletonLines.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_45e0751f5abeec::t_f00ff025733872",
+          "lines": "30-31,36",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 6,
+          "hash": "human",
+          "lines": "30-31,36,38-40",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/reader/ChapterLoadingScreen/ChapterLoadingScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 31,
+          "added_lines": 31,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "11-13,1470-1486,8189-8199",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "pnpm-lock.yaml"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "39",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "package.json"
+    }
+  ],
+  "base_commit_sha": "8a841705cb5d5b1d49a2bd67d848c98cddadf444",
+  "branch": "master",
+  "commit_sha": "99372cbc98e0a5853187fe2661e867f78d34298a",
+  "commit_time": "2026-11-25T20:55:47+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 33,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 33,
+      "total_deletions": 106
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
