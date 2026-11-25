@@ -1,0 +1,89 @@
+src/components/NovelCoverImage.tsx
+  s_ce3c9bfc8ba4c9::t_704c352212acd8 45-47,63-65,69-73,78
+  s_ce3c9bfc8ba4c9::t_d9838226b32d91 12,48-62,66-68,74-77,79-87,115,122,126
+  human 77-81,85,88,152-154
+src/components/__tests__/NovelCoverImage.test.tsx
+  s_ce3c9bfc8ba4c9::t_74742bf9df58bf 12,42,51
+  s_ce3c9bfc8ba4c9::t_d9838226b32d91 2-3,13-15,18-33,48,55,73
+  human 10-11,22,27-29,33,37,54-56
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 12,
+          "added_lines": 12,
+          "deleted_lines": 0,
+          "hash": "s_ce3c9bfc8ba4c9::t_704c352212acd8",
+          "lines": "45-47,63-65,69-73,78",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 35,
+          "added_lines": 35,
+          "deleted_lines": 0,
+          "hash": "s_ce3c9bfc8ba4c9::t_d9838226b32d91",
+          "lines": "12,48-62,66-68,74-77,79-87,115,122,126",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 10,
+          "hash": "human",
+          "lines": "77-81,85,88,152-154",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NovelCoverImage.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_ce3c9bfc8ba4c9::t_74742bf9df58bf",
+          "lines": "12,42,51",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 24,
+          "added_lines": 24,
+          "deleted_lines": 0,
+          "hash": "s_ce3c9bfc8ba4c9::t_d9838226b32d91",
+          "lines": "2-3,13-15,18-33,48,55,73",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 11,
+          "hash": "human",
+          "lines": "10-11,22,27-29,33,37,54-56",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/__tests__/NovelCoverImage.test.tsx"
+    }
+  ],
+  "base_commit_sha": "2bdbfe3054a6e4a4ab30f4cf9d6383d2d4c373a4",
+  "branch": "master",
+  "commit_sha": "0e55c913a74f03cfdb12150f5d93d5d5f43783d1",
+  "commit_time": "2026-11-25T11:27:29+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 0,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 0,
+      "total_deletions": 21
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
