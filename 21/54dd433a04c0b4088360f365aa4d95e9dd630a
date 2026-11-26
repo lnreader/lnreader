@@ -1,0 +1,19 @@
+src/screens/novel/components/Info/NovelInfoHeader.tsx
+  s_59db5aa3fbd1ee::t_9c0b8642b6adf2 131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2154dd433a04c0b4088360f365aa4d95e9dd630a",
+  "prompts": {},
+  "sessions": {
+    "s_59db5aa3fbd1ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217a4-acca-76f3-a17b-a93cc6834244",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
