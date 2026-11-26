@@ -1,0 +1,22 @@
+src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx
+  712613369b36e622a20d11db83d19f03be3c73a0 7,88
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "hash": "712613369b36e622a20d11db83d19f03be3c73a0",
+          "lines": "7,88"
+        }
+      ],
+      "file": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx"
+    }
+  ],
+  "base_commit_sha": "76501be68b26cad4b001322473754a0c10b3240b",
+  "commit_sha": "",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {},
+  "schema_version": "authorship/3.0.0"
+}
