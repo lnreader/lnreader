@@ -1,0 +1,47 @@
+src/screens/novel/components/Info/NovelInfoComponents.tsx
+  s_aa10b5e25bd001::t_5226de762fc05b 13,120-127
+  human 128
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 9,
+          "added_lines": 9,
+          "deleted_lines": 0,
+          "hash": "s_aa10b5e25bd001::t_5226de762fc05b",
+          "lines": "13,120-127",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "128",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/novel/components/Info/NovelInfoComponents.tsx"
+    }
+  ],
+  "base_commit_sha": "da36ffd1a75532d3f58481f93804cd7bc2911eda",
+  "branch": "master",
+  "commit_sha": "74b94c49d7306df7e4661091853ac8adfe4dc848",
+  "commit_time": "2026-11-26T17:26:57+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.37-self-otel",
+  "prompts": {
+    "human": {
+      "accepted_lines": 1,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 1,
+      "total_deletions": 0
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
