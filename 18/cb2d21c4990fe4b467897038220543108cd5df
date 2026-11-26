@@ -1,0 +1,21 @@
+assets/reader/js/core.js
+  s_59db5aa3fbd1ee::t_63f14be7de5d66 1455
+src/screens/reader/utils/__tests__/readerCore.test.ts
+  s_59db5aa3fbd1ee::t_7b2cd4158efb73 203-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18cb2d21c4990fe4b467897038220543108cd5df",
+  "prompts": {},
+  "sessions": {
+    "s_59db5aa3fbd1ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217a4-acca-76f3-a17b-a93cc6834244",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
