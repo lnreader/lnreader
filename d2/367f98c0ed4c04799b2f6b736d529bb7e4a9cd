@@ -1,0 +1,38 @@
+assets/reader/js/index.js
+  s_59db5aa3fbd1ee::t_5c4d0a4e31e292 343,345,364
+  s_59db5aa3fbd1ee::t_a6d9a2046289a1 305-327,332,337,383
+assets/reader/css/index.css
+  s_59db5aa3fbd1ee::t_5c4d0a4e31e292 243
+  s_59db5aa3fbd1ee::t_e615c347520b1e 65-67,189-203
+src/screens/settings/SettingsCustomCodeScreen/Components/SettingsWebView.tsx
+  s_59db5aa3fbd1ee::t_5c4d0a4e31e292 232-234
+  s_59db5aa3fbd1ee::t_b7d25a03816c5a 159,314
+src/hooks/persisted/useSettings.ts
+  s_59db5aa3fbd1ee::t_bbc2655fb96439 208,340
+src/i18n/languages/en/strings.json
+  s_59db5aa3fbd1ee::t_e013a803606354 712
+src/i18n/types/index.ts
+  s_59db5aa3fbd1ee::t_5c7bca073a1984 608
+src/screens/reader/utils/__tests__/readerCore.test.ts
+  s_59db5aa3fbd1ee::t_d4c834d5ede26b 203-231
+src/screens/settings/SettingsReaderScreen/components/SettingsReaderWebView.tsx
+  s_59db5aa3fbd1ee::t_30eb19e958b0c4 102
+src/screens/settings/SettingsReaderScreen/tabs/AccessibilityTab.tsx
+  s_59db5aa3fbd1ee::t_1aa60939cf2b69 15,68-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2367f98c0ed4c04799b2f6b736d529bb7e4a9cd",
+  "prompts": {},
+  "sessions": {
+    "s_59db5aa3fbd1ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217a4-acca-76f3-a17b-a93cc6834244",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
