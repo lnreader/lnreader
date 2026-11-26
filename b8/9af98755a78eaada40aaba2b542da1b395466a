@@ -1,0 +1,100 @@
+src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx
+  s_c7ebb58b733e90::t_2bce3504ad65b2 3,17,30-35,41-47,49-60,62-63,67,115-116,123,139,141,143-154,158,162-163,172-176,195,217,236,238-239,250-252,256
+  s_c7ebb58b733e90::t_89878b9acfdc9a 108-109,118,160,209-212
+  s_c7ebb58b733e90::t_320b041a362c3d 38,40,170-171,253-255
+  s_c7ebb58b733e90::t_ad572712ba1d9f 164-169
+  s_c7ebb58b733e90::t_54af23111a0166 36-37
+  s_c7ebb58b733e90::t_124b83e4dbcca4 159
+  s_c7ebb58b733e90::t_11ca042c9aa9e4 39,48,113-114
+src/screens/BrowseSourceScreen/useBrowseSource.ts
+  s_c7ebb58b733e90::t_ad572712ba1d9f 39-43,75,77-80,87-91,132,134,153-154,170,172-174
+  s_c7ebb58b733e90::t_aaa6410bb06c01 160-162
+  s_c7ebb58b733e90::t_2fe6b2a83411f8 76
+  s_c7ebb58b733e90::t_89a8bac79f1744 157
+  s_c7ebb58b733e90::t_8b90300c8e23eb 1,5-16,18-38,44-52,55-59,61-64,66-68,70,74,81,83-86,92,96-97,99-112,114-115,117-119,122-128,142-148,156,163-165
+  s_c7ebb58b733e90::t_369f493949ddaf 155
+src/screens/BrowseSourceScreen/__tests__/BrowseSourceScreen.test.tsx
+  s_c7ebb58b733e90::t_0632ccef621658 13,17,19-30,37-52
+  s_c7ebb58b733e90::t_cebeacb98183ab 34-35,136,149,156-164,168-172,324
+  s_c7ebb58b733e90::t_ad572712ba1d9f 73-97,114,118
+  s_c7ebb58b733e90::t_144820e357732e 57,62,127,137,139-144,151,173,177,187,192,197,200,205,210,213,218-219,221-280,286,290,304,318,326
+  s_c7ebb58b733e90::t_b53bbad68f1726 5,56,64-71,98-100,120,135,165-167,306-316,320-322
+  s_c7ebb58b733e90::t_6e74b8bd6f490a 31-33,115-117
+  s_c7ebb58b733e90::t_d9c658fecd8ed7 2-4
+  s_c7ebb58b733e90::t_6af42288ff2ca4 6-8,10-12
+  s_c7ebb58b733e90::t_fca5f964edb284 14-16
+  s_c7ebb58b733e90::t_5b89a6b791eb45 18
+  s_c7ebb58b733e90::t_27f644e048199a 36
+  s_c7ebb58b733e90::t_7bf39fed770f5f 53-55
+  s_c7ebb58b733e90::t_c2965d0cc0342f 58-61
+  s_c7ebb58b733e90::t_17b729458b93ce 63
+  s_c7ebb58b733e90::t_b125f6b8074d79 72
+  s_c7ebb58b733e90::t_118c6c856e4daa 101-103,111-113
+  s_c7ebb58b733e90::t_fee4b2ad0737c1 119
+  s_c7ebb58b733e90::t_be074de1e222be 121-126
+  s_c7ebb58b733e90::t_b164edf66f6529 128-130,132-134
+  s_c7ebb58b733e90::t_d171f14d63544b 138
+  s_c7ebb58b733e90::t_fb850d549b4f60 145-148
+  s_c7ebb58b733e90::t_2c1535d544b5d1 150
+  s_c7ebb58b733e90::t_a1de79da4888be 152-155
+  s_c7ebb58b733e90::t_ba2e76b400a541 174-176
+  s_c7ebb58b733e90::t_3c009107244041 178-180,184-186
+  s_c7ebb58b733e90::t_e0055be6a25345 188-191
+  s_c7ebb58b733e90::t_b8e4bbe1619f60 193-196
+  s_c7ebb58b733e90::t_034fbff9e1c0f0 198-199
+  s_c7ebb58b733e90::t_240ec856cb1099 201-204
+  s_c7ebb58b733e90::t_e2c119001f8618 206-209
+  s_c7ebb58b733e90::t_9c0af20e0aef9c 211-212
+  s_c7ebb58b733e90::t_45a8d1127a8597 214-217
+  s_c7ebb58b733e90::t_d89d29f5136b29 220
+  s_c7ebb58b733e90::t_807aa0c11f94a8 281-285
+  s_c7ebb58b733e90::t_0fb9ca085ec754 287-289
+  s_c7ebb58b733e90::t_44b08578e3298a 291-293,301-303
+  s_c7ebb58b733e90::t_65edad70c8837f 305
+  s_c7ebb58b733e90::t_577b35541e06e1 317
+  s_c7ebb58b733e90::t_4cfbadfa5f20af 319
+  s_c7ebb58b733e90::t_73b2bdc7c69a2f 323
+  s_c7ebb58b733e90::t_e1417e063f5657 325
+  s_c7ebb58b733e90::t_493252021434ae 1,9,104-110,131,181-183,294-300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b89af98755a78eaada40aaba2b542da1b395466a",
+  "prompts": {
+    "aa10b5e25bd0019a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217b0-9fbf-73c3-8caf-796e7b1c1375",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    },
+    "c7ebb58b733e90e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217b6-bce2-7c91-82d3-42bef02053f5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 113,
+      "total_deletions": 241,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  },
+  "sessions": {
+    "s_c7ebb58b733e90": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217b6-bce2-7c91-82d3-42bef02053f5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
