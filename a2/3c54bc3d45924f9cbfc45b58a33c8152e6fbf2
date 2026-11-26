@@ -1,0 +1,21 @@
+modules/nitro-epub/cpp/export/EpubContentProcessor.cpp
+  s_59db5aa3fbd1ee::t_80b9cfea1f44f2 11,144-163,279-281
+modules/nitro-epub/cpp/tests/EpubExporterTest.cpp
+  s_59db5aa3fbd1ee::t_4b19d58859aac4 1,93-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a23c54bc3d45924f9cbfc45b58a33c8152e6fbf2",
+  "prompts": {},
+  "sessions": {
+    "s_59db5aa3fbd1ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217a4-acca-76f3-a17b-a93cc6834244",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
