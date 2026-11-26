@@ -1,0 +1,25 @@
+src/database/queries/__tests__/ChapterQueries.test.ts
+  s_59db5aa3fbd1ee::t_4baa2ddaa6b561 1093,1096-1110,1112,1114
+src/database/queries/ChapterQueries.ts
+  s_59db5aa3fbd1ee::t_2b2aaab6078737 641,653-658
+src/screens/novel/hooks/__tests__/useNovelScreenActions.test.ts
+  s_59db5aa3fbd1ee::t_de74c7cf18e6d8 6-7,15-16,24,44,60,87,94-107
+src/screens/novel/hooks/useNovelScreenActions.ts
+  s_59db5aa3fbd1ee::t_e7f1e16675424b 53-60,62-66,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6b233c44e194a750db53d043eb0e2d16868ea4b",
+  "prompts": {},
+  "sessions": {
+    "s_59db5aa3fbd1ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217a4-acca-76f3-a17b-a93cc6834244",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
