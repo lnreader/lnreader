@@ -1,0 +1,143 @@
+src/screens/browse/components/PluginsTab.tsx
+  s_76357b742368cc::t_9842ad111997ef 86-89
+  human 86
+src/screens/browse/PluginDetailsScreen.tsx
+  s_76357b742368cc::t_9842ad111997ef 102-105
+  human 102
+src/components/NovelCoverImage.tsx
+  s_76357b742368cc::t_9842ad111997ef 94-98,118,138
+  human 113,133
+src/components/__tests__/NovelCoverImage.test.tsx
+  s_76357b742368cc::t_9842ad111997ef 11,50-52,84-85
+  human 86
+src/screens/browse/components/SourcesTab.tsx
+  s_76357b742368cc::t_9842ad111997ef 61-64
+  human 61
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_76357b742368cc::t_9842ad111997ef",
+          "lines": "86-89",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "86",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/browse/components/PluginsTab.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_76357b742368cc::t_9842ad111997ef",
+          "lines": "102-105",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "102",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/browse/PluginDetailsScreen.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 7,
+          "added_lines": 7,
+          "deleted_lines": 0,
+          "hash": "s_76357b742368cc::t_9842ad111997ef",
+          "lines": "94-98,118,138",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "113,133",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/NovelCoverImage.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_76357b742368cc::t_9842ad111997ef",
+          "lines": "11,50-52,84-85",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "human",
+          "lines": "86",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/components/__tests__/NovelCoverImage.test.tsx"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_76357b742368cc::t_9842ad111997ef",
+          "lines": "61-64",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "61",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/browse/components/SourcesTab.tsx"
+    }
+  ],
+  "base_commit_sha": "c6564c079c2c1a745f99814ec182b1cda1248f59",
+  "branch": "claude/gallant-dijkstra-fhpqsp",
+  "commit_sha": "b0993c4cde28ec96e2e424744500b07e90a5ab75",
+  "commit_time": "2026-11-26T09:09:27+05:30",
+  "commit_type": "rebase_interactive",
+  "harness_aidlc_version": "1.4.35",
+  "prompts": {
+    "human": {
+      "accepted_lines": 1,
+      "agent_id": null,
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "overriden_lines": 0,
+      "total_additions": 1,
+      "total_deletions": 5
+    }
+  },
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
