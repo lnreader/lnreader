@@ -1,0 +1,29 @@
+assets/android-icons/release/res/raw/lnreader_keep.xml
+  s_5f85637056a1f4::t_7fb07e615bdfdd 1-4
+---
+{
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 0,
+          "hash": "s_5f85637056a1f4::t_7fb07e615bdfdd",
+          "lines": "1-4",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "assets/android-icons/release/res/raw/lnreader_keep.xml"
+    }
+  ],
+  "base_commit_sha": "0e6558f2c93e2303b208a1f3770a71d61e720e26",
+  "branch": "master",
+  "commit_sha": "da36ffd1a75532d3f58481f93804cd7bc2911eda",
+  "commit_time": "2026-11-26T17:17:32+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.37-self-otel",
+  "prompts": {},
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
+}
