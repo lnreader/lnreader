@@ -1,0 +1,28 @@
+src/screens/reader/utils/__tests__/readerCore.test.ts
+  s_59db5aa3fbd1ee::t_194a1d4b4275c6 4,89,174,414-440
+  s_59db5aa3fbd1ee::t_f4b402f3a8bb42 441-443
+assets/reader/js/core.js
+  s_59db5aa3fbd1ee::t_8337a5caf09a8c 964
+src/screens/reader/components/WebViewReader.tsx
+  s_59db5aa3fbd1ee::t_36b8b70565cbf8 55,795-797
+src/screens/reader/utils/readerShell.ts
+  s_59db5aa3fbd1ee::t_3448b72f338ae6 138-155
+src/screens/settings/SettingsCustomCodeScreen/Components/SettingsWebView.tsx
+  s_59db5aa3fbd1ee::t_5b64d7faa3be45 18,293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12776cd37e183efa5992576ee42d4e82bd08d172",
+  "prompts": {},
+  "sessions": {
+    "s_59db5aa3fbd1ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217a4-acca-76f3-a17b-a93cc6834244",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
