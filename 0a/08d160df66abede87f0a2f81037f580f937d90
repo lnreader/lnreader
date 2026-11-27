@@ -1,0 +1,21 @@
+src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx
+  s_476f4eab8c16c2::t_705716b3c68a13 1,80-83,163
+src/screens/BrowseSourceScreen/__tests__/BrowseSourceLibraryStatus.test.tsx
+  s_476f4eab8c16c2::t_317a8e5d8481af 1-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a08d160df66abede87f0a2f81037f580f937d90",
+  "prompts": {},
+  "sessions": {
+    "s_476f4eab8c16c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21b1a-310e-7f01-853f-414b68a78520",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
