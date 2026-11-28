@@ -1,0 +1,14 @@
+src/components/BottomTabBar/index.tsx
+  h_f56025180c46fa 32-35,90,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a05dbf750cbec503deef813a4efcc72f934b3060",
+  "prompts": {},
+  "humans": {
+    "h_f56025180c46fa": {
+      "author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
