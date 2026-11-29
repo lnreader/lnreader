@@ -65,7 +65,16 @@ export interface Reader {
 
   post: (obj: Record<string, any>) => void;
   refresh: () => void;
+
+  /** Replaces the saved floating TTS controller positions, per orientation. */
+  setControllerPositions: (positions: ControllerPositions | null) => void;
 }
+
+/** Saved floating TTS controller positions, in CSS pixels. */
+export type ControllerPositions = {
+  portrait?: { left: number; top: number };
+  landscape?: { left: number; top: number };
+};
 
 interface PageReader {
   page: State<number>;
@@ -90,6 +99,18 @@ interface TTS {
 }
 
 declare global {
+  const initialReaderConfig: {
+    readerSettings: ChapterReaderSettings;
+    chapterGeneralSettings: ChapterGeneralSettings;
+    novel: NovelInfo;
+    chapter: ChapterInfo;
+    batteryLevel: number;
+    autoSaveInterval: number;
+    DEBUG: boolean;
+    strings: Record<string, string>;
+    controllerPositions?: ControllerPositions | null;
+    controllerStartFaded?: boolean;
+  };
   const reader: Reader;
   const tts: TTS;
   const pageReader: PageReader;

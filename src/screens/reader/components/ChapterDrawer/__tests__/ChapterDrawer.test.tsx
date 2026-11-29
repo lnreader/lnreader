@@ -167,6 +167,11 @@ describe('ChapterDrawer', () => {
 
     expect(chapterContext.setLoading).toHaveBeenCalledWith(true);
     expect(chapterContext.getChapter).toHaveBeenCalledWith(chapters[2]);
+    // Setting `loading` first unmounts the reader, which resets the floating
+    // TTS controller to its default position for a chapter opened from here.
+    expect(chapterContext.setLoading.mock.invocationCallOrder[0]).toBeLessThan(
+      chapterContext.getChapter.mock.invocationCallOrder[0],
+    );
   });
 
   it('opens the chapter page and loads the batches native asks for', async () => {

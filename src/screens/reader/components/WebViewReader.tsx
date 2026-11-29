@@ -87,7 +87,11 @@ const onLogMessage = (payload: { nativeEvent: { data: string } }) => {
   }
 };
 
-/** Checks whether two TTS settings objects are equal */
+/**
+ * Checks whether two TTS settings objects are equal. The floating controller
+ * keys (`rememberControllerPosition`, `controllerAutoFade`, ...) are UI-only and
+ * intentionally not compared, so changing them never re-syncs the TTS engine.
+ */
 const areTTSSettingsEqual = (
   a: ChapterReaderSettings['tts'],
   b: ChapterReaderSettings['tts'],
@@ -176,6 +180,31 @@ const hasPluginCustomJS = (pluginId?: string) =>
     item => item.id === pluginId,
   )?.customJS;
 
+type SavedPosition = { left: number; top: number };
+/** Where the user dragged the floating TTS controller, per orientation. */
+type ControllerPositions = {
+  portrait?: SavedPosition;
+  landscape?: SavedPosition;
+};
+
+const isControllerMove = (
+  data: unknown,
+): data is SavedPosition & { orientation: keyof ControllerPositions } => {
+  if (!data || typeof data !== 'object') {
+    return false;
+  }
+  const { left, top, orientation } = data as Record<string, unknown>;
+  return (
+    typeof left === 'number' &&
+    Number.isFinite(left) &&
+    left >= 0 &&
+    typeof top === 'number' &&
+    Number.isFinite(top) &&
+    top >= 0 &&
+    (orientation === 'portrait' || orientation === 'landscape')
+  );
+};
+
 /** What the loaded reader page was built from. */
 type ReaderShell = {
   key: ReaderShellKey;
@@ -189,6 +218,8 @@ type ReaderShell = {
   readerSettings: ChapterReaderSettings;
   generalSettings: ChapterGeneralSettings;
   batteryLevel: number;
+  /** Restored on the new page; not part of the shell key, so never reloads. */
+  controllerPositions: ControllerPositions | null;
 };
 
 const WebViewReader: React.FC<WebViewReaderProps> = ({
@@ -314,6 +345,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   );
 
   const readerSettingsRef = useRef<ChapterReaderSettings>(readerSettings);
+  // Lives as long as this reader is mounted. Opening a chapter from a menu
+  // (including the chapter drawer, which sets `loading`) remounts it, which
+  // is what resets the controller to its default position.
+  const controllerPositionRef = useRef<ControllerPositions>({});
 
   useEffect(() => {
     readerSettingsRef.current = readerSettings;
@@ -477,6 +512,17 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           const newReaderSettings =
             getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
             initialChapterReaderSettings;
+          // The ref still holds the previous settings here; it is updated in
+          // an effect after the state change below.
+          if (
+            readerSettingsRef.current.tts?.rememberControllerPosition &&
+            !newReaderSettings.tts?.rememberControllerPosition
+          ) {
+            controllerPositionRef.current = {};
+            webViewRef.current?.injectJavaScript(
+              'window.reader?.setControllerPositions?.({}); true;',
+            );
+          }
           setReaderSettings(newReaderSettings);
           if (
             !areTTSSettingsEqual(
@@ -557,7 +603,12 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     ],
   );
 
-  const createShell = (payload: ChapterPayload): ReaderShell => ({
+  // Reads no refs, so it is safe in the render-time `useState` initializer.
+  // The swap/reload effect passes ref-derived values in through `extras`.
+  const createShell = (
+    payload: ChapterPayload,
+    extras: { controllerPositions?: ControllerPositions | null } = {},
+  ): ReaderShell => ({
     key: shellKey,
     payload,
     plugin,
@@ -568,6 +619,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     readerSettings: readReaderSettings(),
     generalSettings: readGeneralSettings(),
     batteryLevel: lastKnownBatteryLevel,
+    controllerPositions: extras.controllerPositions ?? null,
   });
 
   const [shell, setShell] = useState(() =>
@@ -663,8 +715,16 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           : rebuildTarget
           ? { ...swapPayload, chapter: rebuildTarget.chapter }
           : swapPayload;
+      const storedReaderSettings = readReaderSettings();
       shellReadyRef.current = false;
-      setShell(createShell(payload));
+      setShell(
+        createShell(payload, {
+          controllerPositions:
+            storedReaderSettings.tts?.rememberControllerPosition === true
+              ? { ...controllerPositionRef.current }
+              : null,
+        }),
+      );
       return;
     }
 
@@ -799,6 +859,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                   autoSaveInterval: 2222,
                   DEBUG: __DEV__,
                   strings: payload.strings,
+                  controllerPositions: shell.controllerPositions,
                 })}
               </script>
               <script src="${assetsUriPrefix}/js/polyfill-onscrollend.js"></script>
@@ -944,6 +1005,24 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           __DEV__ && onLogMessage(ev);
           const event: WebViewPostEvent = JSON.parse(ev.nativeEvent.data);
           switch (event.type) {
+            case 'tts-controller-moved': {
+              if (
+                isControllerMove(event.data) &&
+                readerSettingsRef.current.tts?.rememberControllerPosition
+              ) {
+                const { left, top, orientation } = event.data;
+                controllerPositionRef.current = {
+                  ...controllerPositionRef.current,
+                  [orientation]: { left, top },
+                };
+                webViewRef.current?.injectJavaScript(
+                  `window.reader?.setControllerPositions?.(${JSON.stringify(
+                    controllerPositionRef.current,
+                  )}); true;`,
+                );
+              }
+              break;
+            }
             case 'link':
               linkHandlers().handlePage(event.data);
               break;

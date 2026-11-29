@@ -74,6 +74,11 @@
   transition: none;
 }
 
+#TTS-Controller.tts-positioning {
+  opacity: 0;
+  transition: none;
+}
+
 #TTS-Controller svg {
   fill: var(--readerSettings-textColor);
   width: 20px;

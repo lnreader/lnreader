@@ -5,6 +5,10 @@ import { runInNewContext } from 'node:vm';
 import * as Linking from 'expo-linking';
 import { act, render } from '@test-utils';
 import type { ChapterInfo, NovelInfo } from '@database/types';
+import {
+  initialChapterReaderSettings,
+  type ChapterReaderSettings,
+} from '@hooks/persisted/useSettings';
 import WebViewReader, { CHAPTER_SWAP_TIMEOUT_MS } from '../WebViewReader';
 
 type WebViewProps = {
@@ -78,14 +82,33 @@ jest.mock('@hooks/persisted', () => ({
 }));
 
 const mockInstalledPlugins: { id: string; customJS?: string }[] = [];
+// `WebViewReader` reads reader settings from MMKV once, at mount, and keeps the
+// same object in a ref. Set values before mount; after mount, replace the
+// object and fire `mockMmkvListener`, or the listener sees no change.
+let mockReaderSettings: ChapterReaderSettings;
+let mockMmkvListener: ((key: string) => void) | undefined;
 
 jest.mock('@utils/mmkv/mmkv', () => ({
-  getMMKVObject: (key: string) =>
-    key === 'INSTALL_PLUGINS' ? mockInstalledPlugins : undefined,
+  getMMKVObject: (key: string) => {
+    if (key === 'INSTALL_PLUGINS') {
+      return mockInstalledPlugins;
+    }
+    return key === 'CHAPTER_READER_SETTINGS' ? mockReaderSettings : undefined;
+  },
   MMKVStorage: {
-    addOnValueChangedListener: () => ({ remove: jest.fn() }),
+    addOnValueChangedListener: (listener: (key: string) => void) => {
+      mockMmkvListener = listener;
+      return { remove: jest.fn() };
+    },
   },
 }));
+
+beforeEach(() => {
+  // A bare `{ tts: {} }` would drop `removeText`/`replaceText`, which the
+  // component uses without merging defaults.
+  mockReaderSettings = { ...initialChapterReaderSettings, tts: {} };
+  mockMmkvListener = undefined;
+});
 
 jest.mock('@plugins/pluginManager', () => {
   const plugin = {
@@ -504,5 +527,102 @@ describe('WebViewReader links', () => {
     );
 
     expect(Linking.openURL).toHaveBeenCalledWith('unknown:example');
+  });
+});
+
+describe('WebViewReader floating TTS controller position', () => {
+  const initialConfig = () => {
+    const match = mockWebView.props!.source.html.match(
+      /var initialReaderConfig = ([\s\S]*?)\s*<\/script>/,
+    );
+    return JSON.parse(match![1]);
+  };
+
+  // A plugin that ships custom.js reloads the page on every chapter.
+  const forceReload = (view: ReturnType<typeof render>, id: number) =>
+    goToChapter(view, makeChapter(id), `<p>Chapter ${id}</p>`);
+
+  const move = (data: Record<string, unknown>) =>
+    post({ type: 'tts-controller-moved', data });
+
+  beforeEach(() => {
+    mockInstalledPlugins.length = 0;
+    mockInstalledPlugins.push({ id: 'demo', customJS: 'https://x/c.js' });
+  });
+
+  it('carries a saved position into the reloaded page when remember is on', () => {
+    mockReaderSettings.tts = { rememberControllerPosition: true };
+    const view = renderLoadedReader();
+
+    move({ left: 100, top: 200, orientation: 'portrait' });
+    expect(injected()).toContain(
+      'window.reader?.setControllerPositions?.({"portrait":{"left":100,"top":200}}); true;',
+    );
+
+    forceReload(view, 2);
+    expect(initialConfig().controllerPositions).toEqual({
+      portrait: { left: 100, top: 200 },
+    });
+  });
+
+  it('ignores moves when remember is off', () => {
+    const view = renderLoadedReader();
+
+    move({ left: 100, top: 200, orientation: 'portrait' });
+    forceReload(view, 2);
+
+    expect(injected().some(s => s.includes('setControllerPositions'))).toBe(
+      false,
+    );
+    expect(initialConfig().controllerPositions).toBeNull();
+  });
+
+  it('ignores invalid move payloads', () => {
+    mockReaderSettings.tts = { rememberControllerPosition: true };
+    const view = renderLoadedReader();
+
+    // NaN cannot be sent: JSON turns it into null, which the null case covers.
+    move({ left: -1, top: 200, orientation: 'portrait' });
+    move({ left: null, top: 200, orientation: 'portrait' });
+    move({ left: '100', top: 200, orientation: 'portrait' });
+    move({ left: 100, top: 200, orientation: 'sideways' });
+    forceReload(view, 2);
+
+    expect(initialConfig().controllerPositions).toEqual({});
+  });
+
+  it('starts with no saved position after a remount', () => {
+    mockReaderSettings.tts = { rememberControllerPosition: true };
+    let view = renderLoadedReader();
+    move({ left: 100, top: 200, orientation: 'portrait' });
+    forceReload(view, 2);
+    expect(initialConfig().controllerPositions).toEqual({
+      portrait: { left: 100, top: 200 },
+    });
+    view.unmount();
+
+    view = renderLoadedReader();
+    forceReload(view, 2);
+
+    expect(initialConfig().controllerPositions).toEqual({});
+  });
+
+  it('clears saved positions when remember is turned off', () => {
+    mockReaderSettings.tts = { rememberControllerPosition: true };
+    const view = renderLoadedReader();
+    move({ left: 100, top: 200, orientation: 'portrait' });
+    mockInjectJavaScript.mockClear();
+
+    mockReaderSettings = {
+      ...mockReaderSettings,
+      tts: { rememberControllerPosition: false },
+    };
+    act(() => mockMmkvListener!('CHAPTER_READER_SETTINGS'));
+
+    expect(injected()).toContain(
+      'window.reader?.setControllerPositions?.({}); true;',
+    );
+    forceReload(view, 2);
+    expect(initialConfig().controllerPositions).toBeNull();
   });
 });

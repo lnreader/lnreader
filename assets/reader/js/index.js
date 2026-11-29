@@ -401,6 +401,11 @@ const TTSController = () => {
   // inline style set by hand would be erased when general settings change.
   const position = van.state(null);
   const dragging = van.state(false);
+  // Hides the controller for the one frame between restoring a saved position
+  // and clamping it, so a clamp correction is never seen as a jump.
+  const positioning = van.state(false);
+  let savedPositions = window.initialReaderConfig?.controllerPositions ?? {};
+  let lastOrientation = currentOrientation();
   let collapseButtonElement = null;
   let lastBubbleTouchEnd = 0;
 
@@ -502,9 +507,26 @@ const TTSController = () => {
     hoverElement?.classList.add('highlight');
   };
 
+  const postMoved = () => {
+    if (!position.val) {
+      return;
+    }
+    reader.post({
+      type: 'tts-controller-moved',
+      data: {
+        left: position.val.left,
+        top: position.val.top,
+        orientation: currentOrientation(),
+      },
+    });
+  };
+
   const endDrag = e => {
     stopEvent(e);
     dragging.val = false;
+    if (moved && e.type === 'touchend') {
+      postMoved();
+    }
 
     if (moved && hoverElement && reader.generalSettings.val.TTSEnable) {
       tts.start(hoverElement);
@@ -556,6 +578,8 @@ const TTSController = () => {
     finishBubbleDrag();
     if (shouldExpand) {
       setCollapsed(false);
+    } else {
+      postMoved();
     }
   };
 
@@ -595,6 +619,13 @@ const TTSController = () => {
     onclick: toggleCollapsed,
   });
 
+  const initialPosition = savedPositions[currentOrientation()];
+  if (initialPosition) {
+    // Set before the element is built, so the first paint is already there.
+    position.val = { left: initialPosition.left, top: initialPosition.top };
+    positioning.val = true;
+  }
+
   controllerElement = div(
     {
       id: 'TTS-Controller',
@@ -603,6 +634,7 @@ const TTSController = () => {
           reader.generalSettings.val.TTSEnable ? '' : 'hidden',
           collapsed.val ? 'collapsed' : '',
           dragging.val ? 'active' : '',
+          positioning.val ? 'tts-positioning' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -671,10 +703,30 @@ const TTSController = () => {
     span({ id: 'TTS-Progress', 'aria-hidden': 'true' }),
   );
 
+  if (initialPosition) {
+    requestAnimationFrame(() => {
+      clampControllerToViewport();
+      positioning.val = false;
+    });
+  }
+
+  reader.setControllerPositions = positions => {
+    savedPositions = positions ?? {};
+  };
+
   let resizeFrame = 0;
   window.addEventListener('resize', () => {
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(() => {
+      const orientation = currentOrientation();
+      if (
+        controllerSettings().rememberPosition &&
+        orientation !== lastOrientation
+      ) {
+        const saved = savedPositions[orientation];
+        position.val = saved ? { left: saved.left, top: saved.top } : null;
+      }
+      lastOrientation = orientation;
       // A controller at its CSS default position follows the stylesheet.
       if (position.val) {
         clampControllerToViewport();
