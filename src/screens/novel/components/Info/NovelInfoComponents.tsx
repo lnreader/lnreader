@@ -116,6 +116,10 @@ const NovelThumbnail = ({
 }: NovelThumbnailProps) => {
   const [expanded, setExpanded] = useState(false);
   const { top, right } = useSafeAreaInsets();
+  const requestInit = useMemo(
+    () => (source.headers ? { headers: source.headers } : undefined),
+    [source.headers],
+  );
 
   useBackHandler(() => {
     if (!expanded) {
@@ -135,6 +139,7 @@ const NovelThumbnail = ({
         <NovelCoverImage
           uri={source.uri}
           recyclingKey={recyclingKey}
+          requestInit={requestInit}
           theme={theme}
           iconSize={36}
           style={styles.novelThumbnail}
@@ -167,6 +172,7 @@ const NovelThumbnail = ({
           >
             <NovelCoverImage
               uri={source.uri}
+              requestInit={requestInit}
               theme={theme}
               iconSize={64}
               contentFit="contain"
