@@ -365,6 +365,29 @@ const Footer = () => {
   return wrapper;
 };
 
+// The fade delay and opacity ranges duplicate TTS_CONTROLLER_FADE_DELAY and
+// TTS_CONTROLLER_FADE_OPACITY in src/hooks/persisted/useSettings.ts, because a
+// browser script cannot import them.
+const clampSetting = (value, min, max, fallback) =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback;
+
+const controllerSettings = () => {
+  const settings = reader.readerSettings.val?.tts;
+  return {
+    rememberPosition: settings?.rememberControllerPosition === true,
+    autoFade: settings?.controllerAutoFade === true,
+    delayMs: clampSetting(settings?.controllerFadeDelaySec, 1, 10, 3) * 1000,
+    opacity: clampSetting(settings?.controllerFadeOpacity, 0.2, 0.7, 0.3),
+  };
+};
+
+const currentOrientation = () =>
+  window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+
+const CONTROLLER_MARGIN = 8;
+
 const TTSController = () => {
   let controllerElement = null;
   let hoverElement = null;
@@ -374,6 +397,10 @@ const TTSController = () => {
   let dragStartY = 0;
   let moved = false;
   const collapsed = van.state(true);
+  // Kept in VanJS state so the bindings write it back on every re-render; an
+  // inline style set by hand would be erased when general settings change.
+  const position = van.state(null);
+  const dragging = van.state(false);
   let collapseButtonElement = null;
   let lastBubbleTouchEnd = 0;
 
@@ -382,47 +409,54 @@ const TTSController = () => {
     e.stopPropagation();
   };
 
-  const setControllerPosition = touch => {
+  const clampPosition = (left, top, width, height) => {
     const maxLeft = Math.max(
-      8,
-      window.innerWidth - controllerElement.offsetWidth - 8,
+      CONTROLLER_MARGIN,
+      window.innerWidth - width - CONTROLLER_MARGIN,
     );
     const maxTop = Math.max(
-      8,
-      window.innerHeight - controllerElement.offsetHeight - 8,
+      CONTROLLER_MARGIN,
+      window.innerHeight - height - CONTROLLER_MARGIN,
     );
-    const left = Math.min(maxLeft, Math.max(8, touch.clientX - dragOffsetX));
-    const top = Math.min(maxTop, Math.max(8, touch.clientY - dragOffsetY));
-
-    controllerElement.style.left = `${left}px`;
-    controllerElement.style.top = `${top}px`;
-    controllerElement.style.right = 'auto';
-    controllerElement.style.bottom = 'auto';
+    return {
+      left: Math.min(maxLeft, Math.max(CONTROLLER_MARGIN, left)),
+      top: Math.min(maxTop, Math.max(CONTROLLER_MARGIN, top)),
+    };
   };
 
-  const clampControllerToViewport = () => {
-    const bounds = controllerElement.getBoundingClientRect();
-    const maxLeft = Math.max(8, window.innerWidth - bounds.width - 8);
-    const maxTop = Math.max(8, window.innerHeight - bounds.height - 8);
+  const setControllerPosition = touch => {
+    position.val = clampPosition(
+      touch.clientX - dragOffsetX,
+      touch.clientY - dragOffsetY,
+      controllerElement.offsetWidth,
+      controllerElement.offsetHeight,
+    );
+  };
 
-    controllerElement.style.left = `${Math.min(
-      maxLeft,
-      Math.max(8, bounds.left),
-    )}px`;
-    controllerElement.style.top = `${Math.min(
-      maxTop,
-      Math.max(8, bounds.top),
-    )}px`;
-    controllerElement.style.right = 'auto';
-    controllerElement.style.bottom = 'auto';
+  // VanJS applies binding updates asynchronously, so right after position.val
+  // changes the element's box still shows the old place. Measure from the
+  // state when it is set, and from the box only for the CSS default position.
+  const clampControllerToViewport = () => {
+    if (position.val) {
+      position.val = clampPosition(
+        position.val.left,
+        position.val.top,
+        controllerElement.offsetWidth,
+        controllerElement.offsetHeight,
+      );
+      return;
+    }
+    const bounds = controllerElement.getBoundingClientRect();
+    position.val = clampPosition(
+      bounds.left,
+      bounds.top,
+      bounds.width,
+      bounds.height,
+    );
   };
 
   const setCollapsed = value => {
     collapsed.val = value;
-    controllerElement ??= document.getElementById('TTS-Controller');
-    collapseButtonElement ??= controllerElement.querySelector(
-      '.tts-collapse-toggle',
-    );
     collapseButtonElement.setAttribute(
       'aria-label',
       collapsed.val
@@ -435,16 +469,17 @@ const TTSController = () => {
     requestAnimationFrame(clampControllerToViewport);
   };
 
+  const startDragAt = touch => {
+    const bounds = controllerElement.getBoundingClientRect();
+    dragOffsetX = touch.clientX - (position.val?.left ?? bounds.left);
+    dragOffsetY = touch.clientY - (position.val?.top ?? bounds.top);
+    moved = false;
+    dragging.val = true;
+  };
+
   const startDrag = e => {
     stopEvent(e);
-    controllerElement ??= document.getElementById('TTS-Controller');
-    const touch = e.changedTouches[0];
-    const bounds = controllerElement.getBoundingClientRect();
-    dragOffsetX = touch.clientX - bounds.left;
-    dragOffsetY = touch.clientY - bounds.top;
-    moved = false;
-    controllerElement.classList.add('active');
-    controllerElement.style.transition = 'none';
+    startDragAt(e.changedTouches[0]);
   };
 
   const moveDrag = e => {
@@ -469,8 +504,7 @@ const TTSController = () => {
 
   const endDrag = e => {
     stopEvent(e);
-    controllerElement.classList.remove('active');
-    controllerElement.style.transition = '';
+    dragging.val = false;
 
     if (moved && hoverElement && reader.generalSettings.val.TTSEnable) {
       tts.start(hoverElement);
@@ -485,16 +519,10 @@ const TTSController = () => {
       return;
     }
     stopEvent(e);
-    controllerElement ??= document.getElementById('TTS-Controller');
     const touch = e.changedTouches[0];
-    const bounds = controllerElement.getBoundingClientRect();
-    dragOffsetX = touch.clientX - bounds.left;
-    dragOffsetY = touch.clientY - bounds.top;
+    startDragAt(touch);
     dragStartX = touch.clientX;
     dragStartY = touch.clientY;
-    moved = false;
-    controllerElement.classList.add('active');
-    controllerElement.style.transition = 'none';
   };
 
   const moveBubbleDrag = e => {
@@ -514,8 +542,7 @@ const TTSController = () => {
   };
 
   const finishBubbleDrag = () => {
-    controllerElement.classList.remove('active');
-    controllerElement.style.transition = '';
+    dragging.val = false;
     moved = false;
   };
 
@@ -568,20 +595,26 @@ const TTSController = () => {
     onclick: toggleCollapsed,
   });
 
-  return div(
+  controllerElement = div(
     {
       id: 'TTS-Controller',
       class: () =>
         [
           reader.generalSettings.val.TTSEnable ? '' : 'hidden',
           collapsed.val ? 'collapsed' : '',
+          dragging.val ? 'active' : '',
         ]
           .filter(Boolean)
           .join(' '),
-      style: () =>
-        reader.generalSettings.val.TTSEnable
-          ? 'pointer-events: auto;'
-          : 'pointer-events: none; display: none !important; opacity: 0; transition: none;',
+      style: () => {
+        if (!reader.generalSettings.val.TTSEnable) {
+          return 'pointer-events: none; display: none !important; opacity: 0; transition: none;';
+        }
+        const placed = position.val;
+        return placed
+          ? `pointer-events: auto; left: ${placed.left}px; top: ${placed.top}px; right: auto; bottom: auto;`
+          : 'pointer-events: auto;';
+      },
       onclick: e => e.stopPropagation(),
     },
     button({
@@ -637,6 +670,19 @@ const TTSController = () => {
     span({ id: 'TTS-TimerStatus', 'aria-hidden': 'true' }),
     span({ id: 'TTS-Progress', 'aria-hidden': 'true' }),
   );
+
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      // A controller at its CSS default position follows the stylesheet.
+      if (position.val) {
+        clampControllerToViewport();
+      }
+    });
+  });
+
+  return controllerElement;
 };
 
 const ReaderUI = () => {

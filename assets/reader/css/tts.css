@@ -71,6 +71,7 @@
 
 #TTS-Controller.active {
   opacity: 1;
+  transition: none;
 }
 
 #TTS-Controller svg {
