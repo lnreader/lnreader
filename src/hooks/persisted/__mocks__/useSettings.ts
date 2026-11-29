@@ -75,6 +75,10 @@ export const initialChapterGeneralSettings = {
   infiniteScroll: false,
 };
 
+// Duplicated as literals to keep the manual mock self-contained.
+export const TTS_CONTROLLER_FADE_DELAY = { min: 1, max: 10, step: 1 };
+export const TTS_CONTROLLER_FADE_OPACITY = { min: 0.2, max: 0.7, step: 0.05 };
+
 export const initialChapterReaderSettings = {
   theme: '#292832',
   textColor: '#CCCCCC',
@@ -91,6 +95,10 @@ export const initialChapterReaderSettings = {
     pitch: 1,
     autoPageAdvance: false,
     scrollToTop: true,
+    rememberControllerPosition: false,
+    controllerAutoFade: false,
+    controllerFadeDelaySec: 3,
+    controllerFadeOpacity: 0.3,
   },
   epubLocation: '',
   epubUseAppTheme: false,

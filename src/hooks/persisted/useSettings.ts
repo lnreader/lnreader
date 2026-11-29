@@ -249,6 +249,11 @@ export interface ChapterReaderSettings {
     pitch?: number;
     autoPageAdvance?: boolean;
     scrollToTop?: boolean;
+    rememberControllerPosition?: boolean;
+    controllerAutoFade?: boolean;
+    controllerFadeDelaySec?: number;
+    /** Fraction from 0 to 1, shown to the user as a percentage. */
+    controllerFadeOpacity?: number;
   };
   epubLocation: string;
   epubUseAppTheme: boolean;
@@ -356,6 +361,11 @@ export const initialChapterGeneralSettings: ChapterGeneralSettings = {
   infiniteScroll: false,
 };
 
+// assets/reader/js/index.js duplicates these ranges, because a browser script
+// cannot import them.
+export const TTS_CONTROLLER_FADE_DELAY = { min: 1, max: 10, step: 1 };
+export const TTS_CONTROLLER_FADE_OPACITY = { min: 0.2, max: 0.7, step: 0.05 };
+
 export const initialChapterReaderSettings: ChapterReaderSettings = {
   theme: '#292832',
   textColor: '#CCCCCC',
@@ -372,6 +382,10 @@ export const initialChapterReaderSettings: ChapterReaderSettings = {
     pitch: 1,
     autoPageAdvance: false,
     scrollToTop: true,
+    rememberControllerPosition: false,
+    controllerAutoFade: false,
+    controllerFadeDelaySec: 3,
+    controllerFadeOpacity: 0.3,
   },
   epubLocation: '',
   epubUseAppTheme: false,
@@ -488,6 +502,11 @@ export const useChapterReaderSettings = () => {
         scrollToTop: storedSettings.tts?.scrollToTop ?? true,
         rate: storedSettings.tts?.rate ?? 1,
         pitch: storedSettings.tts?.pitch ?? 1,
+        rememberControllerPosition:
+          storedSettings.tts?.rememberControllerPosition ?? false,
+        controllerAutoFade: storedSettings.tts?.controllerAutoFade ?? false,
+        controllerFadeDelaySec: storedSettings.tts?.controllerFadeDelaySec ?? 3,
+        controllerFadeOpacity: storedSettings.tts?.controllerFadeOpacity ?? 0.3,
       },
     }),
     [storedSettings],
