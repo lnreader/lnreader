@@ -78,8 +78,11 @@ const loadTtsTraversal = (
       post(event: TtsPostEvent): void;
     };
     window: { tts?: TtsTraversal };
+    van: { state<T>(value: T): { val: T } };
   } = {
     document: { getElementById: () => null },
+    // The tts constructor creates a VanJS state for the controller's fade.
+    van: { state: value => ({ val: value }) },
     reader: {
       chapterElement,
       post: event => postedEvents.push(event),

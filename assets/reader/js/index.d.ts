@@ -89,6 +89,8 @@ interface PageReader {
 interface TTS {
   started: boolean;
   reading: boolean;
+  /** Reactive playback state; written only by `setPlaybackState`. */
+  playbackStateVan: State<string>;
   start: (element?: HTMLElement) => void;
   resume: () => void;
   stop: () => void;

@@ -296,3 +296,246 @@ describe('TTS controller position', () => {
     page.close();
   });
 });
+
+describe('TTS controller auto-fade', () => {
+  const fade = { tts: { controllerAutoFade: true, controllerFadeDelaySec: 1 } };
+
+  const play = async (window: ReaderWindow, state: string) => {
+    window.tts.setPlaybackState(state);
+    await settle(window);
+  };
+
+  const isFaded = (window: ReaderWindow) =>
+    controller(window).classList.contains('faded');
+
+  const fadedOpacity = (window: ReaderWindow) =>
+    controller(window)
+      .getAttribute('style')
+      ?.match(/--tts-controller-faded-opacity:\s*([^;]+)/)?.[1]
+      ?.trim();
+
+  const tapToggle = async (window: ReaderWindow) => {
+    (
+      window.document.querySelector('.tts-collapse-toggle') as HTMLElement
+    ).click();
+    await settle(window);
+  };
+
+  it('fades after the delay while playing', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+
+    await play(window, 'playing');
+    expect(isFaded(window)).toBe(false);
+    await settle(window, 1100);
+
+    expect(isFaded(window)).toBe(true);
+    expect(controller(window).classList).toContain('auto-fade');
+    page.close();
+  });
+
+  it('unfades when expanded and fades again after collapsing', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+    await play(window, 'playing');
+    await settle(window, 1100);
+
+    await tapToggle(window);
+    expect(isFaded(window)).toBe(false);
+
+    await tapToggle(window);
+    await settle(window, 500);
+    expect(isFaded(window)).toBe(false);
+    await settle(window, 700);
+    expect(isFaded(window)).toBe(true);
+    page.close();
+  });
+
+  it.each(['paused', 'idle', 'completed', 'error'])(
+    'unfades when playback becomes %s',
+    async state => {
+      const page = await loadReader({ readerSettings: fade });
+      const { window } = page;
+      await play(window, 'playing');
+      await settle(window, 1100);
+
+      await play(window, state);
+
+      expect(isFaded(window)).toBe(false);
+      page.close();
+    },
+  );
+
+  it('stays faded through loading after playing, and a chapter swap', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+    await play(window, 'playing');
+    await settle(window, 1100);
+
+    await play(window, 'loading');
+    await page.setChapter(2, 0, '<p>Second chapter</p>');
+
+    expect(isFaded(window)).toBe(true);
+    page.close();
+  });
+
+  it('does not count a loading that comes before any playback', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+
+    await play(window, 'loading');
+    await settle(window, 1100);
+
+    expect(isFaded(window)).toBe(false);
+    page.close();
+  });
+
+  it('starts faded on a page rebuilt during auto-advance', async () => {
+    const page = await loadReader({
+      readerSettings: fade,
+      configExtras: { controllerStartFaded: true },
+    });
+    const { window } = page;
+    expect(isFaded(window)).toBe(true);
+
+    await play(window, 'playing');
+
+    expect(isFaded(window)).toBe(true);
+    page.close();
+  });
+
+  it('does not start faded when fade was turned off', async () => {
+    const page = await loadReader({
+      configExtras: { controllerStartFaded: true },
+    });
+
+    expect(isFaded(page.window)).toBe(false);
+    page.close();
+  });
+
+  it('unfades on a touch on the controller', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+    await play(window, 'playing');
+    await settle(window, 1100);
+
+    touch(window, controller(window), 'touchstart', 10, 10);
+    await settle(window);
+
+    expect(isFaded(window)).toBe(false);
+    page.close();
+  });
+
+  it('unfades on a click on the collapsed controller itself', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+    await play(window, 'playing');
+    await settle(window, 1100);
+
+    controller(window).click();
+    await settle(window);
+
+    expect(isFaded(window)).toBe(false);
+    expect(controller(window).classList).toContain('collapsed');
+    page.close();
+  });
+
+  it('unfades and expands on a click on the toggle (TalkBack)', async () => {
+    const page = await loadReader({ readerSettings: fade });
+    const { window } = page;
+    await play(window, 'playing');
+    await settle(window, 1100);
+
+    await tapToggle(window);
+
+    expect(isFaded(window)).toBe(false);
+    expect(controller(window).classList).not.toContain('collapsed');
+    page.close();
+  });
+
+  it('never fades with auto-fade off', async () => {
+    const page = await loadReader();
+    const { window } = page;
+
+    await play(window, 'playing');
+    await settle(window, 1100);
+
+    expect(isFaded(window)).toBe(false);
+    expect(controller(window).classList).not.toContain('auto-fade');
+    page.close();
+  });
+
+  describe('settings robustness', () => {
+    it('uses defaults with empty or missing tts settings', async () => {
+      const empty = await loadReader();
+      expect(fadedOpacity(empty.window)).toBe('0.3');
+      empty.close();
+
+      const missing = await loadReader({
+        replaceReaderSettings: true,
+        readerSettings: { theme: '#000', fontFamily: '' },
+      });
+      expect(fadedOpacity(missing.window)).toBe('0.3');
+      missing.close();
+    });
+
+    it('clamps the opacity into 20-70%', async () => {
+      const low = await loadReader({
+        readerSettings: { tts: { controllerFadeOpacity: 0 } },
+      });
+      expect(fadedOpacity(low.window)).toBe('0.2');
+      low.close();
+
+      const high = await loadReader({
+        readerSettings: { tts: { controllerFadeOpacity: 0.9 } },
+      });
+      expect(fadedOpacity(high.window)).toBe('0.7');
+      high.close();
+    });
+
+    it('falls back to 30% for an opacity that is not a number', async () => {
+      const page = await loadReader();
+      const { window } = page;
+
+      for (const value of [Number.NaN, 'abc']) {
+        window.reader.readerSettings.val = {
+          ...window.reader.readerSettings.val,
+          tts: { controllerFadeOpacity: value },
+        };
+        await settle(window);
+        expect(fadedOpacity(window)).toBe('0.3');
+      }
+      page.close();
+    });
+
+    it('clamps a zero delay to one second', async () => {
+      const page = await loadReader({
+        readerSettings: {
+          tts: { controllerAutoFade: true, controllerFadeDelaySec: 0 },
+        },
+      });
+      const { window } = page;
+      await play(window, 'playing');
+
+      await settle(window, 500);
+      expect(isFaded(window)).toBe(false);
+      await settle(window, 600);
+      expect(isFaded(window)).toBe(true);
+      page.close();
+    });
+
+    it('falls back to three seconds for a delay that is not a number', async () => {
+      const page = await loadReader({
+        readerSettings: {
+          tts: { controllerAutoFade: true, controllerFadeDelaySec: 'abc' },
+        },
+      });
+      const { window } = page;
+      await play(window, 'playing');
+
+      await settle(window, 1100);
+      expect(isFaded(window)).toBe(false);
+      page.close();
+    });
+  });
+});

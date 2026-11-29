@@ -16,7 +16,7 @@ import WebView from 'react-native-webview';
 import * as Linking from 'expo-linking';
 import color from 'color';
 
-import { useTheme } from '@hooks/persisted';
+import { useAppSettings, useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 
 import { INSTALLED_PLUGINS_KEY, getPlugin } from '@plugins/pluginManager';
@@ -187,6 +187,9 @@ type ControllerPositions = {
   landscape?: SavedPosition;
 };
 
+const buildReduceMotionScript = (reduce: boolean) =>
+  `document.documentElement.classList.toggle('tts-reduce-motion', ${reduce}); true;`;
+
 const isControllerMove = (
   data: unknown,
 ): data is SavedPosition & { orientation: keyof ControllerPositions } => {
@@ -220,6 +223,10 @@ type ReaderShell = {
   batteryLevel: number;
   /** Restored on the new page; not part of the shell key, so never reloads. */
   controllerPositions: ControllerPositions | null;
+  /** The page was rebuilt during a TTS auto-advance; keep the controller faded. */
+  controllerStartFaded: boolean;
+  /** Reduce animations or e-paper: the controller fades without a transition. */
+  reduceControllerMotion: boolean;
 };
 
 const WebViewReader: React.FC<WebViewReaderProps> = ({
@@ -249,6 +256,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     refetch,
   } = useChapterContext();
   const theme = useTheme();
+  // Called above `useState(() => createShell(...))`, which reads them.
+  const { reduceAppAnimations, ePaperOptimizations } = useAppSettings();
+  const reduceControllerMotion = !!(reduceAppAnimations || ePaperOptimizations);
+  const reduceControllerMotionRef = useRef(reduceControllerMotion);
   const openNovelLink = useNovelLinkNavigation(novel);
   // Custom code snippets apply from the next chapter on, like before chapters
   // were swapped into the loaded page.
@@ -353,6 +364,13 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   useEffect(() => {
     readerSettingsRef.current = readerSettings;
   }, [readerSettings]);
+
+  useEffect(() => {
+    reduceControllerMotionRef.current = reduceControllerMotion;
+    webViewRef.current?.injectJavaScript(
+      buildReduceMotionScript(reduceControllerMotion),
+    );
+  }, [reduceControllerMotion, webViewRef]);
 
   useEffect(() => {
     isTTSReadingRef.current = ttsState === 'playing';
@@ -607,7 +625,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   // The swap/reload effect passes ref-derived values in through `extras`.
   const createShell = (
     payload: ChapterPayload,
-    extras: { controllerPositions?: ControllerPositions | null } = {},
+    extras: {
+      controllerPositions?: ControllerPositions | null;
+      controllerStartFaded?: boolean;
+    } = {},
   ): ReaderShell => ({
     key: shellKey,
     payload,
@@ -620,6 +641,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     generalSettings: readGeneralSettings(),
     batteryLevel: lastKnownBatteryLevel,
     controllerPositions: extras.controllerPositions ?? null,
+    controllerStartFaded: extras.controllerStartFaded ?? false,
+    reduceControllerMotion,
   });
 
   const [shell, setShell] = useState(() =>
@@ -723,6 +746,11 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
             storedReaderSettings.tts?.rememberControllerPosition === true
               ? { ...controllerPositionRef.current }
               : null,
+          // Not `ttsChapterTransitionRef`: the chapter-change effect clears
+          // that one before this effect rebuilds the shell.
+          controllerStartFaded:
+            storedReaderSettings.tts?.controllerAutoFade === true &&
+            ttsTransitionInFlightRef.current,
         }),
       );
       return;
@@ -739,7 +767,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       }, CHAPTER_SWAP_TIMEOUT_MS),
     };
     webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
-    // `createShell` only reads values that are dependencies already.
+    // `createShell` only reads values that are dependencies already, plus the
+    // reduce-motion settings, which must not trigger a swap or reload: while a
+    // page is open, the class toggle effect below applies them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     documentChapter,
@@ -777,7 +807,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
         chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+      } ${shell.reduceControllerMotion ? 'tts-reduce-motion' : ''}">
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
               <link rel="stylesheet" href="${assetsUriPrefix}/css/index.css">
@@ -860,6 +890,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                   DEBUG: __DEV__,
                   strings: payload.strings,
                   controllerPositions: shell.controllerPositions,
+                  controllerStartFaded: shell.controllerStartFaded,
                 })}
               </script>
               <script src="${assetsUriPrefix}/js/polyfill-onscrollend.js"></script>
@@ -997,6 +1028,11 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               hiddenRef.current,
               searchVisibleRef.current,
             ),
+          );
+          // Scripts injected before load are dropped, so a reduce-motion
+          // change made during a reload is applied here.
+          webViewRef.current?.injectJavaScript(
+            buildReduceMotionScript(reduceControllerMotionRef.current),
           );
           measureChapterShown('reload');
           afterChapterShown();

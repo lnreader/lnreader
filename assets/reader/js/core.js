@@ -228,6 +228,10 @@ window.reader = new (function () {
 })();
 
 window.tts = new (function () {
+  // Reactive copy of `playbackState` for the floating controller's fade. Only
+  // `setPlaybackState` writes it: `reset()` also runs on every chapter swap,
+  // and must not end an auto-advance fade.
+  this.playbackStateVan = van.state('idle');
   this.readableNodeNames = [
     '#text',
     'B',
@@ -492,6 +496,7 @@ window.tts = new (function () {
   };
 
   this.setPlaybackState = state => {
+    this.playbackStateVan.val = state;
     this.playbackState = state;
     if (
       (state === 'loading' || state === 'playing' || state === 'paused') &&

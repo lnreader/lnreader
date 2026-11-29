@@ -69,6 +69,16 @@
   width: 40px;
 }
 
+/* Rules 1-4 have equal specificity, so declaration order decides. */
+#TTS-Controller.auto-fade {
+  opacity: 1;
+  transition: opacity 200ms ease;
+}
+
+#TTS-Controller.faded {
+  opacity: var(--tts-controller-faded-opacity, 0.3);
+}
+
 #TTS-Controller.active {
   opacity: 1;
   transition: none;
@@ -76,6 +86,10 @@
 
 #TTS-Controller.tts-positioning {
   opacity: 0;
+  transition: none;
+}
+
+html.tts-reduce-motion #TTS-Controller {
   transition: none;
 }
 

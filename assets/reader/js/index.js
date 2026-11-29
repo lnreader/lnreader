@@ -404,6 +404,11 @@ const TTSController = () => {
   // Hides the controller for the one frame between restoring a saved position
   // and clamping it, so a clamp correction is never seen as a jump.
   const positioning = van.state(false);
+  const faded = van.state(false);
+  // Keeps a first `loading` (play pressed, no audio yet) from counting as
+  // playback; only a `loading` after `playing` (auto-advance) keeps the fade.
+  const wasPlayingBeforeLoading = van.state(false);
+  let fadeTimer = 0;
   let savedPositions = window.initialReaderConfig?.controllerPositions ?? {};
   let lastOrientation = currentOrientation();
   let collapseButtonElement = null;
@@ -635,6 +640,8 @@ const TTSController = () => {
           collapsed.val ? 'collapsed' : '',
           dragging.val ? 'active' : '',
           positioning.val ? 'tts-positioning' : '',
+          faded.val ? 'faded' : '',
+          controllerSettings().autoFade ? 'auto-fade' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -643,9 +650,12 @@ const TTSController = () => {
           return 'pointer-events: none; display: none !important; opacity: 0; transition: none;';
         }
         const placed = position.val;
+        const fadedOpacity = `--tts-controller-faded-opacity: ${
+          controllerSettings().opacity
+        };`;
         return placed
-          ? `pointer-events: auto; left: ${placed.left}px; top: ${placed.top}px; right: auto; bottom: auto;`
-          : 'pointer-events: auto;';
+          ? `pointer-events: auto; left: ${placed.left}px; top: ${placed.top}px; right: auto; bottom: auto; ${fadedOpacity}`
+          : `pointer-events: auto; ${fadedOpacity}`;
       },
       onclick: e => e.stopPropagation(),
     },
@@ -709,6 +719,78 @@ const TTSController = () => {
       positioning.val = false;
     });
   }
+
+  // A page rebuilt during a TTS auto-advance starts faded. These values must
+  // be in place before the fade derives below run for the first time.
+  if (window.initialReaderConfig?.controllerStartFaded) {
+    faded.val = true;
+    wasPlayingBeforeLoading.val = true;
+    tts.playbackStateVan.val = 'loading';
+  }
+
+  const startFadeTimer = () => {
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+      faded.val = true;
+    }, controllerSettings().delayMs);
+  };
+
+  const eligible = van.derive(
+    () =>
+      controllerSettings().autoFade &&
+      reader.generalSettings.val.TTSEnable &&
+      collapsed.val &&
+      !dragging.val &&
+      (tts.playbackStateVan.val === 'playing' ||
+        tts.playbackStateVan.val === 'loading') &&
+      wasPlayingBeforeLoading.val,
+  );
+
+  // Only a change in `eligible` starts or stops the fade; the first run is not
+  // a change, so a page that starts faded stays faded with no timer.
+  let wasEligible;
+  van.derive(() => {
+    const isEligible = eligible.val;
+    if (wasEligible === undefined) {
+      wasEligible = isEligible;
+      if (!isEligible) {
+        faded.val = false;
+      }
+      return;
+    }
+    if (isEligible && !wasEligible) {
+      startFadeTimer();
+    } else if (!isEligible && wasEligible) {
+      clearTimeout(fadeTimer);
+      faded.val = false;
+    }
+    wasEligible = isEligible;
+  });
+
+  van.derive(() => {
+    const state = tts.playbackStateVan.val;
+    if (state === 'playing') {
+      wasPlayingBeforeLoading.val = true;
+    } else if (state !== 'loading') {
+      wasPlayingBeforeLoading.val = false;
+    }
+  });
+
+  // Capture phase: the child buttons stop propagation of their own events.
+  // Neither listener stops the event, so the tap still does its normal job.
+  const revealController = () => {
+    faded.val = false;
+    clearTimeout(fadeTimer);
+    if (eligible.val) {
+      startFadeTimer();
+    }
+  };
+  controllerElement.addEventListener('touchstart', revealController, {
+    capture: true,
+  });
+  controllerElement.addEventListener('click', revealController, {
+    capture: true,
+  });
 
   reader.setControllerPositions = positions => {
     savedPositions = positions ?? {};

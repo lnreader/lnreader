@@ -76,8 +76,12 @@ jest.mock('@hooks/persisted/useTheme', () => ({
   useTheme: () => mockTheme,
 }));
 
+let mockAppSettings: {
+  reduceAppAnimations: boolean;
+  ePaperOptimizations: boolean;
+};
 jest.mock('@hooks/persisted', () => ({
-  useAppSettings: () => ({ reduceAppAnimations: false }),
+  useAppSettings: () => mockAppSettings,
   useTheme: () => mockTheme,
 }));
 
@@ -108,6 +112,8 @@ beforeEach(() => {
   // component uses without merging defaults.
   mockReaderSettings = { ...initialChapterReaderSettings, tts: {} };
   mockMmkvListener = undefined;
+  mockTtsState = 'idle';
+  mockAppSettings = { reduceAppAnimations: false, ePaperOptimizations: false };
 });
 
 jest.mock('@plugins/pluginManager', () => {
@@ -124,15 +130,19 @@ jest.mock('@plugins/pluginManager', () => {
 });
 
 const mockTtsCommand = jest.fn();
+let mockTtsState = 'idle';
 jest.mock('../../hooks/useTtsSession', () => {
+  // One object for every render: fresh mocks would re-run effects.
   const session = {
+    get state() {
+      return mockTtsState;
+    },
     command: (command: string) => mockTtsCommand(command),
     cancelSleepTimer: jest.fn(),
     loadQueue: jest.fn(),
     loadAndPlay: jest.fn(),
     progress: { index: 0, total: 0 },
     seekTo: jest.fn(),
-    state: 'idle',
     setSleepTimer: jest.fn(),
     sleepTimer: { active: false, expired: false },
     updateSettings: jest.fn(),
@@ -607,6 +617,39 @@ describe('WebViewReader floating TTS controller position', () => {
     expect(initialConfig().controllerPositions).toEqual({});
   });
 
+  describe('auto-advance reload', () => {
+    const renderAutoAdvance = (advance: boolean) => {
+      // Settings first: they are read once, at mount.
+      mockReaderSettings.tts = {
+        autoPageAdvance: true,
+        controllerAutoFade: true,
+      };
+      const view = renderLoadedReader();
+      if (advance) {
+        // After mount, because `setContext` sets a bare `navigateChapter`.
+        // One that never resolves keeps the transition in flight; a bare
+        // `jest.fn()` resolves `undefined` and cancels it.
+        mockContext = {
+          ...mockContext,
+          navigateChapter: jest.fn(() => new Promise(() => {})),
+        };
+        mockTtsState = 'loading';
+        view.rerender(ui());
+      }
+      forceReload(view, 2);
+    };
+
+    it('starts the reloaded page faded during an auto-advance', () => {
+      renderAutoAdvance(true);
+      expect(initialConfig().controllerStartFaded).toBe(true);
+    });
+
+    it('does not start faded outside an auto-advance', () => {
+      renderAutoAdvance(false);
+      expect(initialConfig().controllerStartFaded).toBe(false);
+    });
+  });
+
   it('clears saved positions when remember is turned off', () => {
     mockReaderSettings.tts = { rememberControllerPosition: true };
     const view = renderLoadedReader();
@@ -624,5 +667,42 @@ describe('WebViewReader floating TTS controller position', () => {
     );
     forceReload(view, 2);
     expect(initialConfig().controllerPositions).toBeNull();
+  });
+});
+
+describe('WebViewReader reduce motion for the TTS controller', () => {
+  const htmlClass = () =>
+    mockWebView.props!.source.html.match(/<html[^>]*class="([^"]*)"/)![1];
+
+  it.each(['reduceAppAnimations', 'ePaperOptimizations'] as const)(
+    'marks the first page when %s is on',
+    setting => {
+      mockAppSettings = { ...mockAppSettings, [setting]: true };
+      renderLoadedReader();
+
+      expect(htmlClass()).toContain('tts-reduce-motion');
+    },
+  );
+
+  it('leaves the class off by default', () => {
+    renderLoadedReader();
+    expect(htmlClass()).not.toContain('tts-reduce-motion');
+  });
+
+  it('toggles the class without reloading, and again on load', () => {
+    const view = renderLoadedReader();
+    const source = mockWebView.props!.source;
+    const toggle =
+      "document.documentElement.classList.toggle('tts-reduce-motion', true); true;";
+
+    mockAppSettings = { ...mockAppSettings, reduceAppAnimations: true };
+    view.rerender(ui());
+
+    expect(mockWebView.props!.source).toBe(source);
+    expect(injected()).toContain(toggle);
+
+    mockInjectJavaScript.mockClear();
+    act(() => mockWebView.props!.onLoadEnd());
+    expect(injected()).toContain(toggle);
   });
 });
