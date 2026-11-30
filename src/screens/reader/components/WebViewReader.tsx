@@ -284,6 +284,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const mountedRef = useRef(true);
   const activeChapterIdRef = useRef(chapter.id);
   const adjacentChapterScriptRef = useRef(buildAdjacentChapterScript());
+  // The audio queue when the app built it (TTS auto-advance) rather than the
+  // page. The page needs it to match audio indexes to its own paragraphs.
+  const audioQueueRef = useRef<string[] | null>(null);
   const {
     command: runTtsCommand,
     cancelSleepTimer,
@@ -376,6 +379,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     isTTSReadingRef.current = ttsState === 'playing';
     if (ttsState === 'idle' || ttsState === 'error') {
       cancelTtsTransition();
+      audioQueueRef.current = null;
     }
     webViewRef.current?.injectJavaScript(`
       window.tts?.setPlaybackState?.(${JSON.stringify(ttsState)});
@@ -404,6 +408,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     if (ttsTransitionInFlightRef.current) return;
 
     ttsTransitionInFlightRef.current = true;
+    audioQueueRef.current = null;
     const transitionGeneration = ++ttsTransitionGenerationRef.current;
     const timerExpiredAtBoundary = sleepTimer.expired;
     const isTransitionActive = () =>
@@ -437,6 +442,12 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           return;
         }
 
+        // Sent before playback starts, so the first progress update already
+        // lands on the right paragraph.
+        audioQueueRef.current = queue;
+        webViewRef.current?.injectJavaScript(
+          `window.tts?.setAudioQueue?.(${JSON.stringify(queue)}); true;`,
+        );
         const queueLoaded = await loadQueue(
           queue,
           0,
@@ -479,6 +490,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     sleepTimer.expired,
     stopTts,
     ttsState,
+    webViewRef,
   ]);
 
   useEffect(() => {
@@ -932,6 +944,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       }
       ${adjacentChapterScriptRef.current}
       window.tts?.setPlaybackState?.(${JSON.stringify(ttsState)});
+      window.tts?.setAudioQueue?.(${JSON.stringify(audioQueueRef.current)});
       window.tts?.setSleepTimerState?.(${JSON.stringify(sleepTimer)});
       ${
         ttsProgress.total > 0
@@ -1064,6 +1077,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               break;
             case 'tts-queue': {
               cancelTtsTransition();
+              audioQueueRef.current = null;
               const payload = event.data as
                 | { queue?: unknown; startIndex?: unknown }
                 | undefined;

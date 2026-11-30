@@ -252,6 +252,12 @@ window.tts = new (function () {
   this.totalElements = 0;
   this.allReadableElements = []; // Store all readable elements at start
   this.textQueue = []; // Flat list of normalized text for native fallback
+  // The queue the native player holds when the app built it from the raw
+  // chapter HTML (TTS auto-advance). Page scripts such as custom JS can remove
+  // or rewrite paragraphs after that, so its indexes are matched to this
+  // page's paragraphs by text instead of being used as positions.
+  this.audioQueue = null;
+  this.audioToElement = null;
   this.sleepTimerState = { active: false, expired: false };
 
   this.readable = element => {
@@ -372,6 +378,7 @@ window.tts = new (function () {
 
   this.start = element => {
     const startElement = element ?? reader.chapterElement;
+    this.setAudioQueue(null);
     this.initializeQueueFromChapter();
 
     const requestedIndex =
@@ -420,6 +427,7 @@ window.tts = new (function () {
     this.allReadableElements = readableEntries.map(entry => entry.element);
     this.totalElements = this.allReadableElements.length;
     this.textQueue = readableEntries.map(entry => entry.text);
+    this.audioToElement = null;
     this.started = this.totalElements > 0;
     return this.started;
   };
@@ -441,7 +449,7 @@ window.tts = new (function () {
 
   this.seekTo = index => {
     if (!this.started || !this.allReadableElements.length) return;
-    const targetIndex = Math.max(0, Math.min(index, this.totalElements - 1));
+    const targetIndex = Math.max(0, Math.min(index, this.audioTotal() - 1));
     reader.post({
       type: 'tts-command',
       data: { command: 'seekTo', index: targetIndex },
@@ -464,10 +472,85 @@ window.tts = new (function () {
     this.totalElements = 0;
     this.allReadableElements = [];
     this.textQueue = [];
+    this.setAudioQueue(null);
     const playPauseButton = document.getElementById('TTS-PlayPause');
     if (playPauseButton) playPauseButton.innerHTML = resumeIcon;
     const progress = document.getElementById('TTS-Progress');
     if (progress) progress.textContent = '';
+  };
+
+  this.setAudioQueue = queue => {
+    this.audioQueue = Array.isArray(queue) && queue.length ? queue : null;
+    this.audioToElement = null;
+  };
+
+  this.audioTotal = () =>
+    this.audioQueue ? this.audioQueue.length : this.totalElements;
+
+  // Returns the page paragraph index for each audio queue index, or -1 for an
+  // audio item that has no paragraph on the page (removed by a page script).
+  this.alignAudioQueue = (audio, page) => {
+    const LOOKAHEAD = 8;
+    const words = text => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+    const similar = (a, b) => {
+      if (a === b) return true;
+      const wa = words(a);
+      const wb = words(b);
+      if (!wa.size || !wb.size) return false;
+      let shared = 0;
+      wa.forEach(word => {
+        if (wb.has(word)) shared++;
+      });
+      return shared / (wa.size + wb.size - shared) >= 0.6;
+    };
+    const map = new Array(audio.length).fill(-1);
+    let next = 0;
+    for (let i = 0; i < audio.length; i++) {
+      const end = Math.min(page.length, next + LOOKAHEAD);
+      let found = -1;
+      for (let j = next; j < end && found < 0; j++) {
+        if (audio[i] === page[j]) found = j;
+      }
+      for (let j = next; j < end && found < 0; j++) {
+        if (similar(audio[i], page[j])) found = j;
+      }
+      if (found >= 0) {
+        map[i] = found;
+        next = found + 1;
+      }
+    }
+    // A run of unmatched items between two matches that spans as many page
+    // paragraphs as audio items is the same text, changed too much to match
+    // (e.g. a short line with a word rewritten).
+    let i = 0;
+    while (i < audio.length) {
+      if (map[i] >= 0) {
+        i++;
+        continue;
+      }
+      let runEnd = i;
+      while (runEnd < audio.length && map[runEnd] < 0) runEnd++;
+      const pageStart = i > 0 ? map[i - 1] + 1 : 0;
+      const pageEnd = runEnd < audio.length ? map[runEnd] : page.length;
+      if (pageEnd - pageStart === runEnd - i) {
+        for (let k = i; k < runEnd; k++) map[k] = pageStart + (k - i);
+      }
+      i = runEnd;
+    }
+    return map;
+  };
+
+  this.elementIndexForAudio = index => {
+    if (!this.audioQueue) {
+      return Math.max(0, Math.min(index, this.totalElements - 1));
+    }
+    if (!this.audioToElement) {
+      this.audioToElement = this.alignAudioQueue(
+        this.audioQueue,
+        this.textQueue,
+      );
+    }
+    return this.audioToElement[index] ?? -1;
   };
 
   this.setActiveIndex = index => {
@@ -482,17 +565,21 @@ window.tts = new (function () {
       this.initializeQueueFromChapter();
     }
     if (!this.allReadableElements.length) return;
-    const targetIndex = Math.max(0, Math.min(index, this.totalElements - 1));
-    this.currentElement?.classList?.remove('highlight');
-    this.currentElement = this.allReadableElements[targetIndex];
-    this.elementsRead = targetIndex + 1;
+    const total = this.audioTotal();
+    const audioIndex = Math.max(0, Math.min(index, total - 1));
     this.started = true;
-    this.scrollToElement(this.currentElement);
-    this.currentElement.classList.add('highlight');
+    this.elementsRead = audioIndex + 1;
     const progress = document.getElementById('TTS-Progress');
     if (progress) {
-      progress.textContent = `${targetIndex + 1}/${this.totalElements}`;
+      progress.textContent = `${audioIndex + 1}/${total}`;
     }
+    const elementIndex = this.elementIndexForAudio(audioIndex);
+    // Nothing on the page matches this item, so the last highlight stays.
+    if (elementIndex < 0) return;
+    this.currentElement?.classList?.remove('highlight');
+    this.currentElement = this.allReadableElements[elementIndex];
+    this.scrollToElement(this.currentElement);
+    this.currentElement.classList.add('highlight');
   };
 
   this.setPlaybackState = state => {

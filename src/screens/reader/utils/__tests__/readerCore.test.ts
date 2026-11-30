@@ -6,6 +6,7 @@ import {
   VIEWPORT,
   type ReaderWindow,
 } from './readerTestHarness';
+import { buildTtsQueueFromHtml } from '../ttsQueue';
 
 const restoredTop = (progress: number) =>
   (CHAPTER_HEIGHT * progress) / 100 - VIEWPORT.height;
@@ -265,6 +266,89 @@ describe('reader.setChapter', () => {
     expect(
       page.posted.filter(event => event.type === 'chapter-shown'),
     ).toHaveLength(25);
+    page.close();
+  });
+});
+
+describe('TTS highlight with a queue the app built', () => {
+  // As the TTS auto-advance builds it: from the raw chapter HTML, before the
+  // user's custom JS removed a credits line and uncensored two paragraphs.
+  const rawHtml = [
+    '<p>Translator: Someone</p>',
+    '<p>The morning was quiet.</p>',
+    '<p>Sh*t, he said, the whole town had heard about it already.</p>',
+    '<p>F*ck!</p>',
+    '<p>Then the bells rang.</p>',
+  ].join('');
+
+  const loadAdvancedChapter = async () => {
+    const page = await loadReader();
+    // jsdom has no layout, so it has no innerText either.
+    Object.defineProperty(
+      (page.window as any).HTMLElement.prototype,
+      'innerText',
+      {
+        get() {
+          return this.textContent;
+        },
+        configurable: true,
+      },
+    );
+    await page.setChapter(2, 0, rawHtml);
+    const paragraphs = Array.from(
+      page.chapterElement().querySelectorAll('p'),
+    ) as HTMLElement[];
+    paragraphs[0].textContent = '';
+    paragraphs[2].textContent =
+      'Shit, he said, the whole town had heard about it already.';
+    paragraphs[3].textContent = 'Fuck!';
+    page.window.tts.setPlaybackState('playing');
+    page.window.tts.setAudioQueue(buildTtsQueueFromHtml(rawHtml));
+    return { page, paragraphs };
+  };
+
+  const highlighted = (page: Awaited<ReturnType<typeof loadReader>>) =>
+    Array.from(page.chapterElement().querySelectorAll('.highlight')).map(
+      element => element.textContent,
+    );
+
+  it('highlights the paragraph being read, not the one at the same position', async () => {
+    const { page, paragraphs } = await loadAdvancedChapter();
+
+    page.window.tts.setActiveIndex(1);
+    expect(highlighted(page)).toEqual([paragraphs[1].textContent]);
+    page.window.tts.setActiveIndex(2);
+    expect(highlighted(page)).toEqual([paragraphs[2].textContent]);
+    page.window.tts.setActiveIndex(3);
+    expect(highlighted(page)).toEqual(['Fuck!']);
+    page.window.tts.setActiveIndex(4);
+    expect(highlighted(page)).toEqual(['Then the bells rang.']);
+    expect(
+      page.window.document.getElementById('TTS-Progress')?.textContent,
+    ).toBe('5/5');
+    page.close();
+  });
+
+  it('keeps the last highlight while reading a line the page removed', async () => {
+    const { page, paragraphs } = await loadAdvancedChapter();
+
+    page.window.tts.setActiveIndex(1);
+    page.window.tts.setActiveIndex(0);
+
+    expect(highlighted(page)).toEqual([paragraphs[1].textContent]);
+    expect(
+      page.window.document.getElementById('TTS-Progress')?.textContent,
+    ).toBe('1/5');
+    page.close();
+  });
+
+  it('goes back to matching by position once the page starts its own queue', async () => {
+    const { page } = await loadAdvancedChapter();
+
+    page.window.tts.start();
+    page.window.tts.setActiveIndex(0);
+
+    expect(highlighted(page)).toEqual(['The morning was quiet.']);
     page.close();
   });
 });

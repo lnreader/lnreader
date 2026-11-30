@@ -98,6 +98,13 @@ interface TTS {
   reset: () => void;
   pause: () => void;
   readable: (element?: HTMLElement) => void;
+  /** Highlights the paragraph for this index of the native audio queue. */
+  setActiveIndex: (index: number) => void;
+  /**
+   * The audio queue when the app built it instead of this page; `null` when
+   * the page's own paragraphs are the queue.
+   */
+  setAudioQueue: (queue: string[] | null) => void;
 }
 
 declare global {
