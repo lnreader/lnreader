@@ -18,6 +18,9 @@ import {
 import { getString } from '@i18n/translations';
 import { Chip } from 'react-native-paper';
 import ReaderSheetPreferenceItem from './ReaderSheetPreferenceItem';
+import TtsControllerSettingsDialog, {
+  getTtsControllerSummary,
+} from './TtsControllerSettingsDialog';
 
 interface VoicePickerModalProps {
   visible: boolean;
@@ -311,6 +314,7 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
   const [dragRate, setDragRate] = useState<number>();
   const [dragPitch, setDragPitch] = useState<number>();
+  const [controllerDialogVisible, setControllerDialogVisible] = useState(false);
 
   // Android only; resolves empty on iOS, which hides the Engine row below.
   useEffect(() => {
@@ -449,6 +453,14 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
                 }
                 theme={theme}
               />
+
+              <List.Item
+                title={getString('readerScreen.ttsController.rowTitle')}
+                description={getTtsControllerSummary(tts)}
+                onPress={() => setControllerDialogVisible(true)}
+                right="chevron-right"
+                theme={theme}
+              />
             </>
           ) : null}
         </View>
@@ -456,6 +468,10 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
         <View style={styles.bottomSpacing} />
       </ScrollView>
 
+      <TtsControllerSettingsDialog
+        visible={controllerDialogVisible}
+        onDismiss={() => setControllerDialogVisible(false)}
+      />
       <EnginePickerModal
         visible={engineModalVisible}
         onDismiss={() => setEngineModalVisible(false)}

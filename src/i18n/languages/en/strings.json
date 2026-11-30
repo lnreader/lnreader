@@ -760,6 +760,20 @@
       "invalidDuration": "Enter a duration between 1 minute and 23 hours 59 minutes.",
       "invalidChapters": "Enter between 1 and 999 chapters.",
       "autoAdvanceRequired": "Multiple chapters are read only when Auto Page Advance is enabled."
+    },
+    "ttsController": {
+      "rowTitle": "Floating button settings",
+      "summaryOff": "Off",
+      "summaryRemember": "Remember position",
+      "summaryFade": "Fade to %{percent}% after %{seconds} s",
+      "summaryBoth": "%{remember} · %{fade}",
+      "dialogTitle": "Floating button settings",
+      "rememberPosition": "Remember position between chapters",
+      "rememberPositionDesc": "Kept while you move between chapters in the reader. Resets when you open a chapter from a list or restart the app.",
+      "autoFade": "Fade while reading aloud",
+      "autoFadeDesc": "Fades the collapsed button while text-to-speech is playing. Tap it to bring it back.",
+      "fadeDelay": "Fade after: %{seconds} s",
+      "fadeOpacity": "Faded opacity: %{percent}%"
     }
   },
   "readerSettings": {

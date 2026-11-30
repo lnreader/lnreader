@@ -652,6 +652,18 @@ export interface StringMap {
   'readerScreen.ttsSleepTimer.invalidDuration': 'string';
   'readerScreen.ttsSleepTimer.invalidChapters': 'string';
   'readerScreen.ttsSleepTimer.autoAdvanceRequired': 'string';
+  'readerScreen.ttsController.rowTitle': 'string';
+  'readerScreen.ttsController.summaryOff': 'string';
+  'readerScreen.ttsController.summaryRemember': 'string';
+  'readerScreen.ttsController.summaryFade': 'string';
+  'readerScreen.ttsController.summaryBoth': 'string';
+  'readerScreen.ttsController.dialogTitle': 'string';
+  'readerScreen.ttsController.rememberPosition': 'string';
+  'readerScreen.ttsController.rememberPositionDesc': 'string';
+  'readerScreen.ttsController.autoFade': 'string';
+  'readerScreen.ttsController.autoFadeDesc': 'string';
+  'readerScreen.ttsController.fadeDelay': 'string';
+  'readerScreen.ttsController.fadeOpacity': 'string';
   'readerSettings.autoScrollInterval': 'string';
   'readerSettings.autoScrollOffset': 'string';
   'readerSettings.backgroundColor': 'string';
