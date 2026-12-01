@@ -234,23 +234,23 @@ const NovelInfoHeader = ({
                     <NovelInfo theme={theme}>{novel.artist}</NovelInfo>
                   </Row>
                 ) : null}
-                <Row style={styles.infoRow}>
-                  <MaterialCommunityIcons
-                    name={getStatusIcon(novelStatus)}
-                    size={14}
-                    color={theme.onSurfaceVariant}
-                    style={styles.marginRight}
-                  />
-                  <NovelInfo theme={theme}>
-                    {(novelStatus
-                      ? translateNovelStatus(novelStatus)
-                      : getString('novelScreen.unknownStatus')) +
-                      ' • ' +
-                      pluginName}
-                  </NovelInfo>
-                </Row>
               </>
             )}
+            <Row style={styles.infoRow}>
+              <MaterialCommunityIcons
+                name={getStatusIcon(novelStatus)}
+                size={14}
+                color={theme.onSurfaceVariant}
+                style={styles.marginRight}
+              />
+              <NovelInfo theme={theme}>
+                {(novelStatus
+                  ? translateNovelStatus(novelStatus)
+                  : getString('novelScreen.unknownStatus')) +
+                  ' • ' +
+                  pluginName}
+              </NovelInfo>
+            </Row>
           </View>
         </NovelInfoContainer>
       </CoverImage>
@@ -344,7 +344,9 @@ const styles = StyleSheet.create({
   novelDetails: {
     flex: 1,
     flexDirection: 'column',
-    justifyContent: 'center',
+    // Top-aligned so the title doesn't shift when optional author/artist
+    // rows appear after the details load.
+    justifyContent: 'flex-start',
     paddingBottom: 16,
     paddingLeft: 12,
   },
