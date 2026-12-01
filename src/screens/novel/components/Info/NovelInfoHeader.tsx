@@ -344,9 +344,7 @@ const styles = StyleSheet.create({
   novelDetails: {
     flex: 1,
     flexDirection: 'column',
-    // Top-aligned so the title doesn't shift when optional author/artist
-    // rows appear after the details load.
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
     paddingBottom: 16,
     paddingLeft: 12,
   },
