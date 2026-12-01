@@ -45,7 +45,7 @@
   },
   "appearance": "Utseende",
   "appearanceScreen": {
-    "accentColor": "Accentfärg",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "Visa alltid navigeringsetiketter",
     "appLanguage": "App-språk",
     "languagePickerModal": {
