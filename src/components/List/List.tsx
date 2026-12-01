@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback } from 'react';
+import React, { ComponentProps, ReactNode } from 'react';
 import {
   Pressable,
   StyleProp,
@@ -8,10 +8,18 @@ import {
   ViewStyle,
 } from 'react-native';
 import MaterialIcon from '@react-native-vector-icons/material-design-icons';
+import {
+  Host,
+  ListItem as ComposeListItem,
+  RNHostView,
+  Text as ComposeText,
+} from '@expo/ui/jetpack-compose';
 
 import { List as PaperList, Divider as PaperDivider } from 'react-native-paper';
 import { ThemeColors } from '../../theme/types';
 import { ColorInstance } from 'color';
+
+type MaterialDesignIconName = ComponentProps<typeof MaterialIcon>['name'];
 
 interface ListItemProps {
   title: string;
@@ -48,50 +56,88 @@ const Item: React.FC<ListItemProps> = ({
   disabled,
   right,
 }) => {
-  const left = useCallback(() => {
-    if (icon) {
-      return (
-        <PaperList.Icon
-          color={theme.primary}
-          icon={icon}
-          style={styles.iconCtn}
-        />
-      );
-    }
-  }, [icon, theme.primary]);
-  const rightIcon = useCallback(() => {
-    if (right) {
-      return (
-        <PaperList.Icon
-          color={theme.primary}
-          icon={right}
-          style={styles.iconCtn}
-        />
-      );
-    }
-  }, [right, theme.primary]);
+  const headlineColor = disabled ? theme.onSurfaceDisabled : theme.onSurface;
+  const supportingColor = disabled
+    ? theme.onSurfaceDisabled
+    : theme.onSurfaceVariant;
+  const iconColor = disabled ? theme.onSurfaceDisabled : theme.primary;
+  const pressable = !!onPress && !disabled;
+
   return (
-    <PaperList.Item
-      title={title}
-      titleStyle={{
-        color: disabled ? theme.onSurfaceDisabled : theme.onSurface,
-      }}
-      description={description}
-      descriptionStyle={[
-        styles.description,
-        {
-          color: disabled ? theme.onSurfaceDisabled : theme.onSurfaceVariant,
-        },
-      ]}
-      left={left}
-      right={rightIcon}
-      disabled={disabled}
+    <Pressable
+      accessibilityLabel={description ? `${title}, ${description}` : title}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={onPress ? { disabled: !!disabled } : undefined}
+      android_ripple={pressable ? { color: theme.rippleColor } : undefined}
+      disabled={!pressable}
       onPress={onPress}
-      rippleColor={theme.rippleColor}
-      style={styles.listItemCtn}
-    />
+    >
+      {/* Display-only: the Pressable owns touch, ripple and accessibility, so
+          the Compose semantics are hidden to avoid announcing the row twice. */}
+      <View
+        importantForAccessibility="no-hide-descendants"
+        style={description ? styles.twoLineItem : styles.oneLineItem}
+      >
+        <Host matchContents={{ vertical: true }}>
+          <ComposeListItem
+            colors={{
+              // Transparent so the screen background and the Pressable
+              // ripple behind the Compose view stay visible.
+              containerColor: 'transparent',
+              contentColor: headlineColor,
+              supportingContentColor: supportingColor,
+              leadingContentColor: iconColor,
+              trailingContentColor: iconColor,
+            }}
+          >
+            <ComposeListItem.HeadlineContent>
+              <ComposeText
+                color={headlineColor}
+                style={{ typography: 'bodyLarge' }}
+              >
+                {title}
+              </ComposeText>
+            </ComposeListItem.HeadlineContent>
+            {description ? (
+              <ComposeListItem.SupportingContent>
+                <ComposeText
+                  color={supportingColor}
+                  style={{ typography: 'bodyMedium' }}
+                >
+                  {description}
+                </ComposeText>
+              </ComposeListItem.SupportingContent>
+            ) : null}
+            {icon ? (
+              <ComposeListItem.LeadingContent>
+                <ListIcon icon={icon} color={iconColor} />
+              </ComposeListItem.LeadingContent>
+            ) : null}
+            {right ? (
+              <ComposeListItem.TrailingContent>
+                <ListIcon icon={right} color={iconColor} />
+              </ComposeListItem.TrailingContent>
+            ) : null}
+          </ComposeListItem>
+        </Host>
+      </View>
+    </Pressable>
   );
 };
+
+// Compose's Icon only takes vector drawables, so the Material Design Icons
+// glyphs used across the app are hosted as React Native views.
+const ListIcon = ({ icon, color }: { icon: string; color: string }) => (
+  <RNHostView matchContents>
+    <View style={styles.listIcon}>
+      <MaterialIcon
+        color={color}
+        name={icon as MaterialDesignIconName}
+        size={24}
+      />
+    </View>
+  </RNHostView>
+);
 
 const Divider = ({ theme }: { theme: ThemeColors }) => (
   <PaperDivider
@@ -178,15 +224,8 @@ const styles = StyleSheet.create({
     borderRadius: 50,
     marginEnd: 16,
   },
-  description: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
   divider: {
     height: 1,
-  },
-  iconCtn: {
-    paddingStart: 16,
   },
   infoCtn: {
     paddingHorizontal: 16,
@@ -196,8 +235,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 12,
   },
-  listItemCtn: {
-    paddingVertical: 12,
+  listIcon: {
+    alignItems: 'center',
+    height: 24,
+    justifyContent: 'center',
+    width: 24,
+  },
+  // Reserve the MD3 one/two-line heights so rows don't jump before Compose
+  // measures; longer descriptions still grow the row.
+  oneLineItem: {
+    minHeight: 56,
+  },
+  twoLineItem: {
+    minHeight: 72,
   },
   listSection: {
     flex: 1,
