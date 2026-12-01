@@ -261,6 +261,7 @@ function NovelCover<
       onLongPress={selectNovel}
       isSelected={isSelected}
       continueReadingButton={continueReadingButton}
+      requestInit={requestInit}
     />
   );
 }

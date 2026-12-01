@@ -13,12 +13,16 @@ import {
   useMMKVNumber,
   useMMKVString,
 } from 'react-native-mmkv';
-import type { Material3Theme } from '@pchmn/expo-material3-theme';
+import {
+  createMaterial3Theme,
+  type Material3Theme,
+} from '@pchmn/expo-material3-theme';
 import { overlay } from 'react-native-paper';
 import Color from 'color';
 
 import { ThemeColors } from '@theme/types';
 import { darkThemes, lightThemes } from '@theme/md3';
+import { normalizeThemeSeed, supportsCustomThemeColor } from '@theme/custom';
 import {
   DYNAMIC_THEME_ID,
   getSystemDynamicTheme,
@@ -67,21 +71,6 @@ const applyAmoledBlack = (
     ...colors,
     background: '#000000',
     surface: '#000000',
-  };
-};
-
-const applyCustomAccent = (
-  colors: ThemeColors,
-  accentColor?: string,
-): ThemeColors => {
-  if (!accentColor) {
-    return colors;
-  }
-
-  return {
-    ...colors,
-    primary: accentColor,
-    secondary: accentColor,
   };
 };
 
@@ -158,7 +147,12 @@ export const ThemeProvider = ({ children }: PropsWithChildren) => {
   const [themeId] = useMMKVNumber('APP_THEME_ID');
   const [themeMode = 'system'] = useMMKVString('THEME_MODE');
   const [isAmoledBlack = false] = useMMKVBoolean('AMOLED_BLACK');
-  const [customAccent] = useMMKVString('CUSTOM_ACCENT_COLOR');
+  const [savedThemeColor] = useMMKVString('CUSTOM_ACCENT_COLOR');
+  const themeSeed = normalizeThemeSeed(savedThemeColor);
+  const customTheme = useMemo(
+    () => (themeSeed ? createMaterial3Theme(themeSeed) : undefined),
+    [themeSeed],
+  );
 
   const [systemColorScheme, setSystemColorScheme] =
     useState<ColorSchemeName | null>(Appearance.getColorScheme() ?? null);
@@ -189,18 +183,18 @@ export const ThemeProvider = ({ children }: PropsWithChildren) => {
       systemColorScheme,
       dynamicTheme,
     );
-    const withAmoled = applyAmoledBlack(baseTheme, isAmoledBlack);
-    const withAccent = applyCustomAccent(withAmoled, customAccent);
-    const finalTheme = addComputedColors(withAccent);
-
-    return finalTheme;
+    const palette =
+      customTheme && supportsCustomThemeColor(baseTheme.id)
+        ? { ...baseTheme, ...customTheme[baseTheme.isDark ? 'dark' : 'light'] }
+        : baseTheme;
+    return addComputedColors(applyAmoledBlack(palette, isAmoledBlack));
   }, [
     themeId,
     themeMode,
     systemColorScheme,
     dynamicTheme,
     isAmoledBlack,
-    customAccent,
+    customTheme,
   ]);
 
   return createElement(ThemeContext.Provider, { value: theme }, children);
