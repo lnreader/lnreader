@@ -1,0 +1,46 @@
+src/theme/custom.ts
+  s_b6b0776e98188f::t_bb43fca081deff 1-17
+src/hooks/persisted/useTheme.ts
+  s_b6b0776e98188f::t_069f30f7d16d71 16-19,25,150-155,186-190,197
+src/components/ColorPickerModal/ColorPickerModal.tsx
+  s_b6b0776e98188f::t_069f30f7d16d71 28,30,34,43,50,95,107
+src/i18n/languages/en/strings.json
+  s_b6b0776e98188f::t_069f30f7d16d71 48
+src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx
+  s_b6b0776e98188f::t_069f30f7d16d71 21,44-47,84,166,264,266-268,271,351-355
+src/i18n/types/index.ts
+  s_b6b0776e98188f::t_9c43ad13cb606f 47
+src/hooks/__tests__/useTheme.test.ts
+  s_b6b0776e98188f::t_f5d377a9f8a027 3,8,82
+  s_b6b0776e98188f::t_18662ae715e418 33,37-40,48-50,68
+  s_b6b0776e98188f::t_ed84ad8c31660f 1-2,4-7,9-32,34-36,41-47,51-67,69-81,83-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85fefa0611432f9ed909b6605cbb8dd33395b3aa",
+  "prompts": {
+    "7c3ce4cc761419d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22115-8771-7741-9949-7513d75f1337",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  },
+  "sessions": {
+    "s_b6b0776e98188f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23100-2654-7582-85b3-3db1721e5225",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
