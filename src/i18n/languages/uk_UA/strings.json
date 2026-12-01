@@ -45,7 +45,7 @@
   },
   "appearance": "Зовнішній вигляд",
   "appearanceScreen": {
-    "accentColor": "Основний колір",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "Завжди показувати мітки навігації",
     "appLanguage": "App language",
     "languagePickerModal": {
