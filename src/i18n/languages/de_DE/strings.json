@@ -45,7 +45,7 @@
   },
   "appearance": "Appearance",
   "appearanceScreen": {
-    "accentColor": "Akzentfarbe",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "Always show nav labels",
     "appLanguage": "App Sprache",
     "languagePickerModal": {
