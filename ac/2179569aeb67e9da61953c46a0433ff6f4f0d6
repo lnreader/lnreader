@@ -1,0 +1,63 @@
+drizzle/migrations.js
+  s_f638aa65bc99ef::t_2f7619d89d85a9 10,21
+src/database/queries/__tests__/ChapterQueries.test.ts
+  s_f638aa65bc99ef::t_7fd6ff203f7431 35,760-777,1629-1649,1654-1659
+  01a2311a-3068-7b50-9cba-542b94e7230d 1650-1653,1661-1663
+  s_f638aa65bc99ef::t_ac34b6d4139bd9 1660,1664-1665
+src/database/__tests__/db.test.ts
+  s_f638aa65bc99ef::t_575671e9d157d9 814,816,820
+  s_f638aa65bc99ef::t_98e3592d03018c 817-819
+src/database/schema/chapter.ts
+  s_f638aa65bc99ef::t_8c1c43376cf8e0 1,39-41
+drizzle/20261201101744_downloaded_chapter_index/snapshot.json
+  s_f638aa65bc99ef::t_78b33554dcc249 1-706
+src/screens/more/components/DownloadsSkeletonLoading.tsx
+  s_f638aa65bc99ef::t_489ede448c74f7 1-11,16-34,36-38,41-43
+  s_f638aa65bc99ef::t_29c9f69551a687 35,39-40
+  s_f638aa65bc99ef::t_0ceccf9ca91b67 12-15
+src/screens/more/DownloadsScreen.tsx
+  s_f638aa65bc99ef::t_0ceccf9ca91b67 59-67,176-183,185
+  s_f638aa65bc99ef::t_f8ec7a0ce167f7 33,74-88,92,95
+  s_f638aa65bc99ef::t_ecc5f4b1715adf 6,11,17,27-28,32,34-38,50-58,68-73,91,93,97-132,145,148,158,171-175,184,186,210,219
+  s_f638aa65bc99ef::t_6c7634ed720f1f 1,94,96
+src/database/queries/ChapterQueries.ts
+  s_f638aa65bc99ef::t_19d496b5e87b3a 12,374,376-386,960-991,996-1001,1012-1023
+  s_f638aa65bc99ef::t_0ceccf9ca91b67 992-995
+  s_f638aa65bc99ef::t_15c91ce18d3f77 397-403
+drizzle/20261201101744_downloaded_chapter_index/migration.sql
+  s_f638aa65bc99ef::t_78b33554dcc249 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac2179569aeb67e9da61953c46a0433ff6f4f0d6",
+  "prompts": {
+    "f638aa65bc99ef6e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2311a-3068-7b50-9cba-542b94e7230d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 1083,
+      "total_deletions": 146,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  },
+  "humans": {
+    "h_f56025180c46fa": {
+      "author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_f638aa65bc99ef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2311a-3068-7b50-9cba-542b94e7230d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
