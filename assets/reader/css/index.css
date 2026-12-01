@@ -253,6 +253,45 @@ mark.lnreader-search-match-active {
   overflow: scroll;
 }
 
+#Image-Modal-toolbar {
+  display: none;
+}
+
+#Image-Modal.show #Image-Modal-toolbar {
+  position: fixed;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 28px;
+  background: color-mix(
+    in srgb,
+    var(--readerSettings-theme) 90%,
+    var(--readerSettings-textColor) 10%
+  );
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+}
+
+.Image-Modal-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline: none;
+  background: transparent;
+  color: var(--readerSettings-textColor);
+}
+
+.Image-Modal-button:active {
+  background: var(--theme-rippleColor);
+}
+
 #Image img {
   display: block;
   width: 100%;

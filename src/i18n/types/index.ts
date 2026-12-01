@@ -634,11 +634,14 @@ export interface StringMap {
   'readerScreen.drawer.scrollToTop': 'string';
   'readerScreen.emptyChapterMessage': 'string';
   'readerScreen.finished': 'string';
+  'readerScreen.imageNotSaved': 'string';
+  'readerScreen.imageSaved': 'string';
   'readerScreen.loadingNextChapter': 'string';
   'readerScreen.nextChapter': 'string';
   'readerScreen.nextChapterLoadFailed': 'string';
   'readerScreen.noNextChapter': 'string';
   'readerScreen.noPreviousChapter': 'string';
+  'readerScreen.saveImage': 'string';
   'readerScreen.searchMinLength': 'string';
   'readerScreen.searchPlaceholder': 'string';
   'readerScreen.ttsSleepTimer.title': 'string';

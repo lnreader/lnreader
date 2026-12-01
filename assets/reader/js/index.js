@@ -226,7 +226,19 @@ const ToolWrapper = () => {
   );
 };
 
-const ImageModal = ({ src }) => {
+const ImageModal = ({ src, onClose }) => {
+  const toolbarButton = ({ id, icon, label, onclick }) =>
+    button({
+      id,
+      'class': 'Image-Modal-button',
+      'aria-label': label,
+      'title': label,
+      'innerHTML': icon,
+      'onclick': e => {
+        e.stopPropagation();
+        onclick();
+      },
+    });
   return div(
     {
       id: 'Image-Modal',
@@ -234,7 +246,7 @@ const ImageModal = ({ src }) => {
       onclick: e => {
         if (e.target.id !== 'Image-Modal-img') {
           e.stopPropagation();
-          src.val = '';
+          onClose();
         }
       },
     },
@@ -243,6 +255,21 @@ const ImageModal = ({ src }) => {
       src: src,
       alt: () => (src.val ? `Cant not render image from ${src.val}` : ''),
     }),
+    div(
+      { id: 'Image-Modal-toolbar' },
+      toolbarButton({
+        id: 'Image-Modal-save',
+        icon: downloadIcon,
+        label: reader.strings.saveImage,
+        onclick: () => reader.post({ type: 'save-image', data: src.val }),
+      }),
+      toolbarButton({
+        id: 'Image-Modal-close',
+        icon: closeIcon,
+        label: reader.strings.close,
+        onclick: onClose,
+      }),
+    ),
   );
 };
 
@@ -277,7 +304,7 @@ const ModalWrapper = () => {
       hideImage();
     }
   });
-  return div(ImageModal({ src: imgSrc }));
+  return div(ImageModal({ src: imgSrc, onClose: hideImage }));
 };
 
 const Footer = () => {
