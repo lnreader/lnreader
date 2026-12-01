@@ -14,11 +14,14 @@ import {
 } from '@expo/ui/jetpack-compose';
 import { ThemeColors } from '@theme/types';
 import { getSwitchColors } from './Switch';
+import { ListSlot } from '../List/ListSlot';
 
 interface SwitchItemProps {
   value: boolean;
   label: string;
   description?: string;
+  /** Material Design Icons name shown in the leading slot. */
+  icon?: string;
   descriptionNumberOfLines?: number;
   onPress: () => void;
   onLongPress?: () => void;
@@ -29,6 +32,7 @@ interface SwitchItemProps {
 const SwitchItem: React.FC<SwitchItemProps> = ({
   label,
   description,
+  icon,
   descriptionNumberOfLines,
   onPress,
   onLongPress,
@@ -62,6 +66,7 @@ const SwitchItem: React.FC<SwitchItemProps> = ({
             containerColor: 'transparent',
             contentColor: theme.onSurface,
             supportingContentColor: theme.onSurfaceVariant,
+            leadingContentColor: theme.primary,
           }}
         >
           <ListItem.HeadlineContent>
@@ -80,6 +85,11 @@ const SwitchItem: React.FC<SwitchItemProps> = ({
                 {description}
               </Text>
             </ListItem.SupportingContent>
+          ) : null}
+          {icon ? (
+            <ListItem.LeadingContent>
+              <ListSlot content={icon} color={theme.primary} />
+            </ListItem.LeadingContent>
           ) : null}
           <ListItem.TrailingContent>
             <NativeSwitch value={value} colors={getSwitchColors(theme)} />

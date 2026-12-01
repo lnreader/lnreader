@@ -1,4 +1,5 @@
 import './mocks';
+import { View as SlotView } from 'react-native';
 import { fireEvent, render, screen } from '@test-utils';
 
 import List from '@components/List/List';
@@ -8,6 +9,7 @@ const mockTheme = {
   onSurface: '#111111',
   onSurfaceDisabled: '#999999',
   onSurfaceVariant: '#555555',
+  outlineVariant: '#cccccc',
   primary: '#6200ee',
   rippleColor: '#eeeeee',
 } as ThemeColors;
@@ -74,5 +76,43 @@ describe('List.Item', () => {
 
     expect(onPress).not.toHaveBeenCalled();
     expect(row.props.accessibilityState).toEqual({ disabled: true });
+  });
+
+  it('renders custom leading and trailing elements', () => {
+    render(
+      <List.Item
+        title="AniList"
+        left={<SlotView testID="tracker-logo" />}
+        right={<SlotView testID="tracker-check" />}
+        theme={mockTheme}
+      />,
+    );
+
+    expect(
+      screen.getByTestId('tracker-logo', { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByTestId('tracker-check', { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+  });
+});
+
+describe('List.ColorItem', () => {
+  it('shows the colour value and opens the picker on press', () => {
+    const onPress = jest.fn();
+    render(
+      <List.ColorItem
+        title="Accent color"
+        color="#6750a4"
+        onPress={onPress}
+        theme={mockTheme}
+      />,
+    );
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Accent color, #6750A4' }),
+    );
+
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
