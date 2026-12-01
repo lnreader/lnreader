@@ -44,7 +44,7 @@ export interface StringMap {
   'advancedSettingsScreen.shareCrashLogsDescription': 'string';
   'advancedSettingsScreen.shareCrashLogsFailed': 'string';
   'appearance': 'string';
-  'appearanceScreen.accentColor': 'string';
+  'appearanceScreen.customThemeColor': 'string';
   'appearanceScreen.alwaysShowNavLabels': 'string';
   'appearanceScreen.appLanguage': 'string';
   'appearanceScreen.languagePickerModal.title': 'string';

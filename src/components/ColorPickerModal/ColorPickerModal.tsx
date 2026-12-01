@@ -25,32 +25,29 @@ const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
   visible,
   showAccentColors,
 }) => {
-  const [text, setText] = useState<string>(color);
+  const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string | null>();
+  const text = draft ?? color;
 
   const onDismiss = () => {
     closeModal();
-    if (error) {
-      setText(color);
-    }
+    setDraft(undefined);
     setError(null);
   };
-
-  const onChangeText = (txt: string) => setText(txt);
 
   const onSubmitEditing = () => {
     const re = /^#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})$/i;
 
     if (text.match(re)) {
       onSubmit(text);
-      closeModal();
+      onDismiss();
     } else {
       setError('Enter a valid hex color code');
     }
   };
   const onReset = () => {
     onSubmit(undefined);
-    closeModal();
+    onDismiss();
   };
 
   const accentColors = [
@@ -95,7 +92,7 @@ const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
                   }}
                   onPress={() => {
                     onSubmit(item);
-                    closeModal();
+                    onDismiss();
                   }}
                 />
               </View>
@@ -106,9 +103,8 @@ const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
       <Dialog.Content>
         <TextInput
           value={text}
-          defaultValue={typeof color === 'string' ? color : ''}
           placeholder="Hex Color Code (E.g. #3399FF)"
-          onChangeText={onChangeText}
+          onChangeText={setDraft}
           onSubmitEditing={onSubmitEditing}
           mode="outlined"
           theme={{ colors: { ...theme } }}
