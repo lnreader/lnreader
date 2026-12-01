@@ -32,6 +32,7 @@ import {
   getPrevChapter,
   getNextChapter,
   getDownloadedChapters,
+  getDownloadsOverview,
   getNovelDownloadedChapters,
   getDownloadedChapterIds,
   getUpdatedOverviewFromDb,
@@ -754,6 +755,24 @@ describe('ChapterQueries', () => {
   describe('deleteDownloads', () => {
     it('should handle empty array', async () => {
       await expect(deleteDownloads([])).resolves.not.toThrow();
+    });
+
+    it('removes downloads from every novel when no chapters are passed', async () => {
+      const db = getTestDb();
+      const first = await insertTestNovel(db);
+      const second = await insertTestNovel(db);
+      await insertTestChapter(db, first, { isDownloaded: true });
+      await insertTestChapter(db, second, { isDownloaded: true });
+      const unread = await insertTestChapter(db, second, {
+        isDownloaded: false,
+      });
+
+      await deleteDownloads();
+
+      expect(await getDownloadsOverview()).toEqual([]);
+      expect(await getNovelChapters(second)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: unread })]),
+      );
     });
 
     it('should delete multiple downloads', async () => {
@@ -1605,6 +1624,43 @@ describe('ChapterQueries', () => {
       [morning, '2026-11-20'],
       [otherUpdate, '2026-11-19'],
     ]);
+  });
+
+  it('loads chapter details only for singleton downloads and requested novels', async () => {
+    const db = getTestDb();
+    const single = await insertTestNovel(db);
+    const multiple = await insertTestNovel(db);
+    const noDownloads = await insertTestNovel(db);
+    const singleChapter = await insertTestChapter(db, single, {
+      isDownloaded: true,
+    });
+    const firstChapter = await insertTestChapter(db, multiple, {
+      isDownloaded: true,
+    });
+    const secondChapter = await insertTestChapter(db, multiple, {
+      isDownloaded: true,
+    });
+    await insertTestChapter(db, multiple, { isDownloaded: false });
+    await insertTestChapter(db, noDownloads, { isDownloaded: false });
+
+    expect(await getDownloadsOverview()).toEqual([
+      expect.objectContaining({
+        novel: expect.objectContaining({ id: single }),
+        count: 1,
+        chapter: expect.objectContaining({
+          id: singleChapter,
+          isDownloaded: true,
+        }),
+      }),
+      expect.objectContaining({
+        novel: expect.objectContaining({ id: multiple }),
+        count: 2,
+        chapter: null,
+      }),
+    ]);
+    expect(
+      (await getDownloadedChapters([multiple])).map(chapter => chapter.id),
+    ).toEqual([firstChapter, secondChapter]);
   });
 
   describe('getDownloadedChapters', () => {
