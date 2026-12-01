@@ -45,7 +45,7 @@
   },
   "appearance": "مظهر",
   "appearanceScreen": {
-    "accentColor": "لون مميز",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "إظهار تسميات التنقل دائمًا",
     "appLanguage": "لغة التطبيق",
     "languagePickerModal": {
