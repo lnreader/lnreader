@@ -9,7 +9,7 @@ import {
   insertTestCategory,
   insertTestNovelCategory,
 } from './testData';
-import { fetchNovel } from '@services/plugin/fetch';
+import { fetchNovel, fetchPage } from '@services/plugin/fetch';
 import { getString } from '@i18n/translations';
 import {
   novelPersistence,
@@ -34,6 +34,7 @@ jest.mock('@hooks/persisted/useNovel/store-helper/contracts', () => ({
 const mockReadLastRead = novelPersistence.readLastRead as jest.Mock;
 const mockWriteLastRead = novelPersistence.writeLastRead as jest.Mock;
 const mockFetchNovel = fetchNovel as jest.Mock;
+const mockFetchPage = fetchPage as jest.Mock;
 
 const insertChapters = (
   novelId: number,
@@ -88,7 +89,7 @@ const triggerNames = () =>
 
 const TO_PATH = '/to/novel';
 
-const setupNovels = async () => {
+const setupNovels = async (destinationPages = 0) => {
   const testDb = getTestDb();
   const fromId = await insertTestNovel(testDb, {
     name: 'Novel',
@@ -101,6 +102,7 @@ const setupNovels = async () => {
     path: TO_PATH,
     pluginId: 'to-plugin',
     inLibrary: false,
+    totalPages: destinationPages,
   });
   return { fromId, toId };
 };
@@ -370,6 +372,80 @@ describe('migrateNovel', () => {
       ]),
     );
   });
+  it('keeps progress saved while the destination was being fetched', async () => {
+    const testDb = getTestDb();
+    const fromId = await insertTestNovel(testDb, {
+      name: 'Novel',
+      path: '/from/novel',
+      pluginId: 'from-plugin',
+      inLibrary: true,
+    });
+    insertChapters(fromId, 3);
+    mockFetchNovel.mockImplementationOnce(async () => {
+      testDb.sqlite.executeSync(
+        'UPDATE Chapter SET unread = 0, progress = 100 WHERE novelId = ?',
+        [fromId],
+      );
+      return {
+        path: TO_PATH,
+        name: 'Novel',
+        totalPages: 1,
+        chapters: [1, 2, 3].map(number => ({
+          path: `/to/chapter/${number}`,
+          name: `Chapter ${number}`,
+          chapterNumber: number,
+        })),
+      };
+    });
+
+    await run(fromId, 0);
+
+    const toId = (
+      testDb.sqlite.executeSync('SELECT id FROM Novel WHERE path = ?', [
+        TO_PATH,
+      ]).rows[0] as { id: number }
+    ).id;
+    const rows = getChapterRows(toId);
+    expect(rows).toHaveLength(3);
+    expect(rows.every(row => row.unread === 0 && row.progress === 100)).toBe(
+      true,
+    );
+  });
+
+  it('loads destination pages that were never opened before matching', async () => {
+    const { fromId, toId } = await setupNovels(3);
+    insertChapters(fromId, 6, { readUpTo: 6 });
+    insertChapters(toId, 2);
+    const page = (first: number) => ({
+      chapters: [first, first + 1].map(number => ({
+        path: `/to/chapter/${number}`,
+        name: `Chapter ${number}`,
+        chapterNumber: number,
+      })),
+    });
+    mockFetchPage.mockResolvedValueOnce(page(3)).mockResolvedValueOnce(page(5));
+
+    const { meta } = await run(fromId, toId);
+
+    expect(mockFetchPage.mock.calls.map(call => call[2])).toEqual(['2', '3']);
+    const rows = getChapterRows(toId);
+    expect(rows).toHaveLength(6);
+    expect(rows.every(row => row.unread === 0)).toBe(true);
+    expect(meta().completionText).toBeUndefined();
+  });
+
+  it('aborts without touching the source when a destination page fails to load', async () => {
+    const { fromId, toId } = await setupNovels(2);
+    insertChapters(fromId, 4, { readUpTo: 4 });
+    insertChapters(toId, 2);
+    mockFetchPage.mockRejectedValueOnce(new Error('page down'));
+
+    await expect(run(fromId, toId)).rejects.toThrow('page down');
+
+    expect(novelExists(fromId)).toBe(true);
+    expect(getChapterRows(fromId).every(row => row.unread === 0)).toBe(true);
+    expect(getChapterRows(toId).every(row => row.unread === 1)).toBe(true);
+  });
 });
 
 describe('matchChapters', () => {
@@ -400,5 +476,46 @@ describe('matchChapters', () => {
 
     expect(new Set(matches.map(m => m.from.id)).size).toBe(matches.length);
     expect(new Set(matches.map(m => m.to.id)).size).toBe(matches.length);
+  });
+
+  it('keeps chapter 0 as a valid number', () => {
+    const matches = matchChapters(
+      'Novel',
+      [chapter(1, 0), chapter(2, 1)],
+      'Novel',
+      [chapter(10, 1)],
+    );
+
+    expect(matches.map(m => [m.from.id, m.to.id])).toEqual([[2, 10]]);
+  });
+
+  it('never pairs chapters without a number', () => {
+    const unnumbered = (id: number, chapterNumber: number | null) =>
+      ({ id, name: 'Prologue', chapterNumber } as ChapterInfo);
+
+    const matches = matchChapters(
+      'Novel',
+      [unnumbered(1, -1), unnumbered(2, null), chapter(3, 1)],
+      'Novel',
+      [unnumbered(10, -1), unnumbered(11, null), chapter(12, 1)],
+    );
+
+    expect(matches.map(m => [m.from.id, m.to.id])).toEqual([[3, 12]]);
+  });
+
+  it('does not modify its inputs', () => {
+    const from = [chapter(1, 2), chapter(2, 1)];
+    const to = [chapter(10, 2), chapter(11, 1)];
+
+    matchChapters('Novel', from, 'Novel', to);
+
+    expect(from.map(c => [c.id, c.chapterNumber])).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+    expect(to.map(c => [c.id, c.chapterNumber])).toEqual([
+      [10, 2],
+      [11, 1],
+    ]);
   });
 });
