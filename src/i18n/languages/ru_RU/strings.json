@@ -45,7 +45,7 @@
   },
   "appearance": "Внешний вид",
   "appearanceScreen": {
-    "accentColor": "Цветовой оттенок",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "Всегда показывать навигационные метки",
     "appLanguage": "Язык приложения",
     "languagePickerModal": {
