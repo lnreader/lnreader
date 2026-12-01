@@ -45,7 +45,7 @@
   },
   "appearance": "外观",
   "appearanceScreen": {
-    "accentColor": "强调色",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "始终显示导航标签",
     "appLanguage": "应用语言",
     "languagePickerModal": {
