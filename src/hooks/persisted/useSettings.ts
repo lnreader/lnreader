@@ -38,6 +38,9 @@ export const getChapterDownloadCooldownMs = (): number => {
     ? ms
     : DEFAULT_CHAPTER_DOWNLOAD_COOLDOWN_MS;
 };
+export const getAutoDeleteReadChapters = (): boolean =>
+  getMMKVObject<AppSettings>(APP_SETTINGS)?.autoDeleteReadChapters === true;
+
 export const BROWSE_SETTINGS = 'BROWSE_SETTINGS';
 export const LIBRARY_SETTINGS = 'LIBRARY_SETTINGS';
 export const CHAPTER_GENERAL_SETTINGS = 'CHAPTER_GENERAL_SETTINGS';
@@ -108,6 +111,11 @@ export interface AppSettings {
 
   /** Cooldown between sequential chapter downloads in milliseconds. */
   chapterDownloadCooldownMs?: number;
+
+  /**
+   * Delete a chapter's downloaded content as soon as the chapter is read.
+   */
+  autoDeleteReadChapters: boolean;
 
   /**
    * Novel settings
@@ -320,6 +328,12 @@ const initialAppSettings: AppSettings = {
   updateLibraryOnLaunch: false,
   downloadNewChapters: false,
   refreshNovelMetadata: false,
+
+  /**
+   * Download settings
+   */
+
+  autoDeleteReadChapters: false,
 
   /**
    * Novel settings
