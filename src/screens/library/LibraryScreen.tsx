@@ -34,7 +34,12 @@ import LibraryBottomSheet from './components/LibraryBottomSheet/LibraryBottomShe
 import { Banner } from './components/Banner';
 import { Actionbar } from '@components/Actionbar/Actionbar';
 
-import { useAppSettings, useHistory, useTheme } from '@hooks/persisted';
+import {
+  removeNovelsFromLibrary,
+  useAppSettings,
+  useHistory,
+  useTheme,
+} from '@hooks/persisted';
 import { useSearch, useBackHandler, useBoolean } from '@hooks';
 import { getString } from '@i18n/translations';
 import { getErrorMessage } from '@utils/error';
@@ -44,7 +49,6 @@ import {
   markAllChaptersRead,
   markAllChaptersUnread,
 } from '@database/queries/ChapterQueries';
-import { removeNovelsFromLibrary } from '@database/queries/NovelQueries';
 import SetCategoryModal from '@screens/novel/components/SetCategoriesModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SourceScreenSkeletonLoading from '@screens/browse/loadingAnimation/SourceScreenSkeletonLoading';
@@ -144,6 +148,10 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     [selectedNovelIds],
   );
   const hasSelection = selectedNovelIds.length > 0;
+  const hasSelectedLocalNovels = useMemo(
+    () => library.some(novel => novel.isLocal && selectedIdsSet.has(novel.id)),
+    [library, selectedIdsSet],
+  );
 
   const toggleSelection = useCallback(
     (id: number) => setSelectedNovelIds(prev => xor(prev, [id])),
@@ -578,9 +586,14 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       <ConfirmationDialog
         visible={confirmRemoval && hasSelection}
         title={getString('libraryScreen.removeSelectedTitle')}
-        message={getString('libraryScreen.removeSelectedMessage', {
-          count: selectedNovelIds.length,
-        })}
+        message={
+          getString('libraryScreen.removeSelectedMessage', {
+            count: selectedNovelIds.length,
+          }) +
+          (hasSelectedLocalNovels
+            ? '\n' + getString('libraryScreen.removeImportedMessage')
+            : '')
+        }
         confirmLabel={getString('common.remove')}
         onConfirm={deleteSelected}
         onDismiss={closeRemovalConfirmation}

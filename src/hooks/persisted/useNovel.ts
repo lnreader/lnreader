@@ -4,7 +4,9 @@ import { MMKVStorage } from '@utils/mmkv/mmkv';
 import {
   deleteCachedNovels as deleteCachedNovelsFromDb,
   getCachedNovels,
+  removeNovelsFromLibrary as removeNovelsFromLibraryInDb,
 } from '@database/queries/NovelQueries';
+import type { NovelInfo } from '@database/types';
 import { TRACKED_NOVEL_PREFIX } from './useTrackedNovel';
 import {
   LAST_READ_PREFIX,
@@ -41,10 +43,14 @@ const clearNovelPersistence = ({
   MMKVStorage.remove(novelPersistence.keys.lastRead({ pluginId, novelPath }));
 };
 
-export const deleteCachedNovels = async () => {
-  const cachedNovels = await getCachedNovels();
-
-  for (const novel of cachedNovels) {
+/**
+ * Clears what the app keeps for novels outside the database: their tracking
+ * link, saved settings and their folder of downloaded or imported files.
+ */
+const deleteNovelFiles = async (
+  novels: Pick<NovelInfo, 'id' | 'pluginId' | 'path'>[],
+) => {
+  for (const novel of novels) {
     MMKVStorage.remove(`${TRACKED_NOVEL_PREFIX}_${novel.id}`);
     clearNovelPersistence({
       pluginId: novel.pluginId,
@@ -56,6 +62,17 @@ export const deleteCachedNovels = async () => {
       await NativeFile.unlink(novelDir);
     }
   }
+};
 
+export const deleteCachedNovels = async () => {
+  await deleteNovelFiles(await getCachedNovels());
   await deleteCachedNovelsFromDb();
+};
+
+/**
+ * Removes novels from the library. Imported novels are deleted along with
+ * their files, since nothing could load them again once they leave it.
+ */
+export const removeNovelsFromLibrary = async (novelIds: number[]) => {
+  await deleteNovelFiles(await removeNovelsFromLibraryInDb(novelIds));
 };
