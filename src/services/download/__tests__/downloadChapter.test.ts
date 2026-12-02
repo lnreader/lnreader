@@ -1,161 +1,301 @@
+import NativeFile from '@modules/native-file';
+import {
+  getAutoDeleteReadChapters,
+  getChapterDownloadCooldownMs,
+} from '@hooks/persisted/useSettings';
+import { createPluginError } from '@plugins/helpers/pluginError';
+import { PluginError } from '@plugins/types';
+import type {
+  BackgroundTaskExecutionContext,
+  BackgroundTaskMetadata,
+  TaskProgressUpdater,
+} from '@services/backgroundTasks/contracts';
+import { sleep } from '@utils/sleep';
 import { downloadChapters } from '../downloadChapter';
 
-const mockGetChapter = jest.fn();
+const mockParseChapter = jest.fn<Promise<string>, [string]>();
+const mockChapterUnread = jest.fn((_id: number) => true);
 const mockDeleteChapter = jest.fn();
-const mockGetNovelById = jest.fn();
-const mockGetPlugin = jest.fn();
-const mockGetMMKVObject = jest.fn();
-const mockWrite = jest.fn();
-const mockDownloadFile = jest.fn();
 
 jest.mock('@database/queries/ChapterQueries', () => ({
-  getChapter: (...args: unknown[]) => mockGetChapter(...args),
+  getChapter: async (id: number) => ({
+    id,
+    novelId: 1,
+    path: String(id),
+    unread: mockChapterUnread(id),
+  }),
   deleteChapter: (...args: unknown[]) => mockDeleteChapter(...args),
 }));
 
 jest.mock('@database/queries/NovelQueries', () => ({
-  getNovelById: (...args: unknown[]) => mockGetNovelById(...args),
+  getNovelById: () => ({ id: 1, pluginId: 'source' }),
 }));
 
+jest.mock('@database/db', () => ({ dbManager: { write: jest.fn() } }));
+jest.mock('@hooks/persisted/useSettings', () => ({
+  getAutoDeleteReadChapters: jest.fn(() => false),
+  getChapterDownloadCooldownMs: jest.fn(() => 0),
+}));
+jest.mock('@plugins/helpers/fetch', () => ({ downloadFile: jest.fn() }));
 jest.mock('@plugins/pluginManager', () => ({
-  getPlugin: (...args: unknown[]) => mockGetPlugin(...args),
+  getPlugin: () => ({ id: 'source', parseChapter: mockParseChapter }),
 }));
-
-jest.mock('@plugins/helpers/fetch', () => ({
-  downloadFile: (...args: unknown[]) => mockDownloadFile(...args),
-}));
-
-jest.mock('@utils/mmkv/mmkv', () => ({
-  getMMKVObject: (...args: unknown[]) => mockGetMMKVObject(...args),
-}));
-
 jest.mock('@utils/sleep', () => ({
-  sleep: jest.fn(() => Promise.resolve()),
+  sleep: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('@i18n/translations', () => ({
-  getString: (key: string) => key,
-}));
-
-jest.mock('@database/db', () => ({
-  dbManager: {
-    write: (...args: unknown[]) => mockWrite(...args),
-  },
-}));
-
-jest.mock('@modules/native-file', () => ({
-  __esModule: true,
-  default: {
-    mkdir: jest.fn(() => Promise.resolve()),
-    writeFile: jest.fn(() => Promise.resolve()),
-  },
-}));
-
-/** The download only ever issues `update().set().where().run()`. */
-const createTx = () => {
-  const run = () => undefined;
-  return {
-    update: () => ({ set: () => ({ where: () => ({ run }) }) }),
-  };
+const batch = {
+  novelName: 'Example Novel',
+  chapters: [1, 2, 3, 4].map(chapterId => ({
+    chapterId,
+    chapterName: `Chapter ${chapterId}`,
+  })),
 };
 
-const novel = { id: 7, pluginId: 'plugin.reader', name: 'Novel Test' };
-
-const makeChapter = (overrides: Record<string, unknown> = {}) => ({
-  id: 1,
-  novelId: 7,
-  name: 'Chapter 1',
-  path: '/chapter/1',
-  unread: true,
-  isDownloaded: false,
-  ...overrides,
-});
-
-/**
- * `getChapter` is called twice per download: once up front and once by the
- * delete-after-read check, so the second return value models the chapter being
- * marked read while the download was in flight.
- */
-const arrangeChapter = ({
-  beforeDownload,
-  afterDownload,
-}: {
-  beforeDownload: Record<string, unknown>;
-  afterDownload: Record<string, unknown>;
-}) => {
-  mockGetChapter
-    .mockResolvedValueOnce(makeChapter(beforeDownload))
-    .mockResolvedValueOnce(makeChapter(afterDownload));
-};
-
-const runDownload = () =>
-  downloadChapters(
-    {
-      novelName: novel.name,
-      chapters: [{ chapterId: 1, chapterName: 'Chapter 1' }],
-    },
-    jest.fn(),
-    { updateCheckpoint: jest.fn() } as any,
-  );
-
-describe('downloadChapters delete-after-read', () => {
+describe('download warnings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockWrite.mockImplementation(async (fn: (tx: unknown) => unknown) =>
-      fn(createTx()),
+    jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(0);
+    jest.mocked(sleep).mockResolvedValue(undefined);
+    mockParseChapter.mockReset().mockResolvedValue('<p>Chapter text</p>');
+  });
+
+  it('warns on the first failure and still processes the rest of the batch', async () => {
+    mockParseChapter.mockImplementation(async path => {
+      if (path === '2' || path === '3') throw new Error('Source unavailable');
+      return '<p>Chapter text</p>';
+    });
+    const postWarning = jest.fn(async () => {
+      expect(mockParseChapter.mock.calls).toEqual([['1'], ['2']]);
+    });
+
+    await expect(
+      downloadChapters(batch, jest.fn(), {
+        postWarning,
+        updateCheckpoint: jest.fn(),
+      }),
+    ).rejects.toThrow('2 of 4 chapters failed');
+
+    expect(postWarning).toHaveBeenCalledTimes(1);
+    expect(postWarning).toHaveBeenCalledWith(
+      'Chapter download failed for Example Novel',
+      'Chapter 2: Source unavailable',
     );
-    mockGetNovelById.mockResolvedValue(novel);
-    mockGetPlugin.mockReturnValue({
-      id: 'plugin.reader',
-      site: 'https://example.com',
-      parseChapter: jest.fn(() => Promise.resolve('<p>body</p>')),
-    });
+    expect(mockParseChapter.mock.calls).toEqual([['1'], ['2'], ['3'], ['4']]);
+    expect(NativeFile.writeFile).toHaveBeenCalledWith(
+      expect.stringMatching(/\/4\/index\.html$/),
+      expect.stringContaining('Chapter text'),
+    );
   });
 
-  it('removes content when the chapter was read while the task was queued', async () => {
-    mockGetMMKVObject.mockReturnValue({ autoDeleteReadChapters: true });
-    arrangeChapter({
-      beforeDownload: { unread: true },
-      afterDownload: { unread: false },
-    });
+  it('includes checkpointed failures in the summary without warning again', async () => {
+    mockParseChapter.mockRejectedValueOnce(new Error('Source unavailable'));
+    const postWarning = jest.fn();
 
-    await runDownload();
+    await expect(
+      downloadChapters(batch, jest.fn(), {
+        checkpoint: JSON.stringify({
+          nextIndex: 2,
+          failures: ['Chapter 2: Source unavailable'],
+        }),
+        postWarning,
+        updateCheckpoint: jest.fn(),
+      }),
+    ).rejects.toThrow('2 of 4 chapters failed');
 
-    expect(mockDeleteChapter).toHaveBeenCalledWith(novel.pluginId, novel.id, 1);
+    expect(postWarning).not.toHaveBeenCalled();
+    expect(mockParseChapter.mock.calls).toEqual([['3'], ['4']]);
+  });
+});
+
+const baseMeta: BackgroundTaskMetadata = {
+  name: 'Download',
+  isRunning: true,
+  progress: 0,
+  progressText: '',
+};
+
+describe('download rate-limit retry', () => {
+  const updateCheckpoint = jest.fn<Promise<void>, [string]>();
+  const postWarning = jest.fn<Promise<void>, [string, string]>();
+
+  const setupContext = (): BackgroundTaskExecutionContext => ({
+    updateCheckpoint,
+    postWarning,
   });
 
-  it('keeps content when the chapter is still unread after the download', async () => {
-    mockGetMMKVObject.mockReturnValue({ autoDeleteReadChapters: true });
-    arrangeChapter({
-      beforeDownload: { unread: true },
-      afterDownload: { unread: true },
+  const singleChapterBatch = {
+    novelName: 'Test Novel',
+    chapters: [{ chapterId: 1, chapterName: 'Chapter 1' }],
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(sleep).mockResolvedValue(undefined);
+    jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(1000);
+    updateCheckpoint.mockReset().mockResolvedValue(undefined);
+    postWarning.mockReset().mockResolvedValue(undefined);
+    mockParseChapter.mockReset();
+  });
+
+  it('retries once after backoff on a 429 rate-limit error and saves clean checkpoint on success', async () => {
+    mockParseChapter
+      .mockRejectedValueOnce(
+        createPluginError(PluginError.RateLimited, { status: 429 }),
+      )
+      .mockResolvedValueOnce('<p>Chapter 1 content</p>');
+
+    const setMeta: TaskProgressUpdater = jest.fn(transformer => {
+      transformer(baseMeta);
     });
 
-    await runDownload();
+    await expect(
+      downloadChapters(singleChapterBatch, setMeta, setupContext()),
+    ).resolves.toBeUndefined();
+
+    expect(mockParseChapter).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(3500);
+    expect(postWarning).not.toHaveBeenCalled();
+    expect(updateCheckpoint).toHaveBeenCalledWith(
+      JSON.stringify({ nextIndex: 1, failures: [] }),
+    );
+  });
+
+  it('records failure in checkpoint, posts warning once, and throws when the rate-limit retry also fails', async () => {
+    const rateLimitError = createPluginError(PluginError.RateLimited, {
+      status: 429,
+    });
+    mockParseChapter
+      .mockRejectedValueOnce(rateLimitError)
+      .mockRejectedValueOnce(rateLimitError);
+
+    const setMeta: TaskProgressUpdater = jest.fn();
+
+    await expect(
+      downloadChapters(singleChapterBatch, setMeta, setupContext()),
+    ).rejects.toThrow(
+      `1 of 1 chapters failed: Chapter 1: ${PluginError.RateLimited}`,
+    );
+
+    expect(mockParseChapter).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(3500);
+    expect(postWarning).toHaveBeenCalledTimes(1);
+    expect(postWarning).toHaveBeenCalledWith(
+      'Chapter download failed for Test Novel',
+      `Chapter 1: ${PluginError.RateLimited}`,
+    );
+    expect(updateCheckpoint).toHaveBeenCalledWith(
+      JSON.stringify({
+        nextIndex: 1,
+        failures: [`Chapter 1: ${PluginError.RateLimited}`],
+      }),
+    );
+  });
+
+  it('does not retry on ordinary non-rate-limit errors', async () => {
+    mockParseChapter.mockRejectedValueOnce(
+      createPluginError(PluginError.EmptyContent),
+    );
+
+    const setMeta: TaskProgressUpdater = jest.fn();
+
+    await expect(
+      downloadChapters(singleChapterBatch, setMeta, setupContext()),
+    ).rejects.toThrow(
+      `1 of 1 chapters failed: Chapter 1: ${PluginError.EmptyContent}`,
+    );
+
+    expect(mockParseChapter).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(postWarning).toHaveBeenCalledTimes(1);
+    expect(updateCheckpoint).toHaveBeenCalledWith(
+      JSON.stringify({
+        nextIndex: 1,
+        failures: [`Chapter 1: ${PluginError.EmptyContent}`],
+      }),
+    );
+  });
+
+  it('aborts before retrying if the task is paused during rate-limit backoff', async () => {
+    mockParseChapter.mockRejectedValueOnce(
+      createPluginError(PluginError.RateLimited, { status: 429 }),
+    );
+
+    let paused = false;
+    jest.mocked(sleep).mockImplementationOnce(async () => {
+      paused = true;
+    });
+
+    const setMeta: TaskProgressUpdater = jest.fn(() => {
+      if (paused) {
+        throw new Error('Background task pause');
+      }
+    });
+
+    await expect(
+      downloadChapters(singleChapterBatch, setMeta, setupContext()),
+    ).rejects.toThrow('Background task pause');
+
+    expect(mockParseChapter).toHaveBeenCalledTimes(1);
+    expect(updateCheckpoint).not.toHaveBeenCalled();
+    expect(postWarning).not.toHaveBeenCalled();
+  });
+});
+
+describe('delete after reading', () => {
+  const context: BackgroundTaskExecutionContext = {
+    postWarning: jest.fn(),
+    updateCheckpoint: jest.fn(),
+  };
+  const download = (queuedUnread?: boolean) =>
+    downloadChapters(
+      {
+        novelName: 'Test Novel',
+        chapters: [{ chapterId: 1, chapterName: 'Chapter 1', queuedUnread }],
+      },
+      jest.fn(),
+      context,
+    );
+  const readDuringDownload = () =>
+    mockChapterUnread.mockReturnValueOnce(true).mockReturnValueOnce(false);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(0);
+    jest.mocked(getAutoDeleteReadChapters).mockReturnValue(true);
+    mockChapterUnread.mockReset().mockReturnValue(true);
+    mockParseChapter.mockReset().mockResolvedValue('<p>Chapter text</p>');
+  });
+
+  it('discards a chapter queued unread and read before its download finished', async () => {
+    readDuringDownload();
+
+    await download(true);
+
+    expect(NativeFile.writeFile).toHaveBeenCalled();
+    expect(mockDeleteChapter).toHaveBeenCalledWith('source', 1, 1);
+  });
+
+  it('keeps a chapter that is still unread', async () => {
+    await download(true);
 
     expect(mockDeleteChapter).not.toHaveBeenCalled();
   });
 
-  it('keeps content when the setting is off', async () => {
-    mockGetMMKVObject.mockReturnValue({ autoDeleteReadChapters: false });
-    arrangeChapter({
-      beforeDownload: { unread: true },
-      afterDownload: { unread: false },
-    });
+  it('keeps a read chapter downloaded on purpose', async () => {
+    mockChapterUnread.mockReturnValue(false);
 
-    await runDownload();
+    await download(false);
 
+    expect(NativeFile.writeFile).toHaveBeenCalled();
     expect(mockDeleteChapter).not.toHaveBeenCalled();
   });
 
-  it('keeps content when no app settings have been written yet', async () => {
-    mockGetMMKVObject.mockReturnValue(undefined);
-    arrangeChapter({
-      beforeDownload: { unread: true },
-      afterDownload: { unread: false },
-    });
+  it('keeps everything when delete after reading is off', async () => {
+    jest.mocked(getAutoDeleteReadChapters).mockReturnValue(false);
+    readDuringDownload();
 
-    await runDownload();
+    await download(true);
 
     expect(mockDeleteChapter).not.toHaveBeenCalled();
   });

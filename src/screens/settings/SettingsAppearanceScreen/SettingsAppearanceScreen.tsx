@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, Appearance } from 'react-native';
+import { ScrollView, StyleSheet, View, Appearance, Alert } from 'react-native';
 
 import { ThemePicker } from '@components/ThemePicker/ThemePicker';
 import type { SegmentedControlOption } from '@components/SegmentedControl';
@@ -9,6 +9,7 @@ import LanguagePickerModal from './LanguagePickerModal';
 import DateFormatModal from './DateFormatModal';
 
 import { useAppSettings, useTheme } from '@hooks/persisted';
+import { useEPaperOptimizations } from '@hooks/persisted/useEPaperOptimizations';
 import {
   useMMKVBoolean,
   useMMKVNumber,
@@ -17,7 +18,8 @@ import {
 import { Appbar, List, SafeAreaView, SegmentedControl } from '@components';
 import { AppearanceSettingsScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
-import { darkThemes, lightThemes } from '@theme/md3';
+import { normalizeThemeSeed, supportsCustomThemeColor } from '@theme/custom';
+import { darkThemes, lightThemes, E_PAPER_THEME_ID } from '@theme/md3';
 import {
   DYNAMIC_THEME_ID,
   getSystemDynamicTheme,
@@ -39,7 +41,10 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
   ];
   const [isAmoledBlack = false, setAmoledBlack] =
     useMMKVBoolean('AMOLED_BLACK');
-  const [, setCustomAccentColor] = useMMKVString('CUSTOM_ACCENT_COLOR');
+  const [savedThemeColor, setSavedThemeColor] = useMMKVString(
+    'CUSTOM_ACCENT_COLOR',
+  );
+  const themeColor = normalizeThemeSeed(savedThemeColor) ?? theme.primary;
 
   const {
     showHistoryTab,
@@ -51,14 +56,15 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
     relativeTimestamps = true,
     setAppSettings,
   } = useAppSettings();
+  const {
+    ePaperOptimizations,
+    applyEPaperOptimizations,
+    disableEPaperOptimizations,
+  } = useEPaperOptimizations();
 
   const colorScheme = Appearance.getColorScheme() ?? 'light';
   const actualThemeMode: Exclude<ThemeMode, 'system'> =
-    themeMode !== 'system'
-      ? themeMode
-      : colorScheme === 'unspecified'
-      ? 'light'
-      : colorScheme;
+    themeMode !== 'system' ? themeMode : colorScheme;
   const availableThemes = useMemo(() => {
     const themes = actualThemeMode === 'light' ? lightThemes : darkThemes;
     if (!isDynamicThemeAvailable) {
@@ -75,12 +81,7 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
     return [dynamicTheme, ...themes];
   }, [actualThemeMode, theme]);
 
-  /**
-   * Accent Color Modal
-   */
-  const [accentColorModal, setAccentColorModal] = useState(false);
-  const showAccentColorModal = () => setAccentColorModal(true);
-  const hideAccentColorModal = () => setAccentColorModal(false);
+  const [themeColorModal, setThemeColorModal] = useState(false);
 
   /**
    * Language Picker Modal
@@ -160,14 +161,58 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
     setThemeMode(mode);
   };
 
-  const handleThemeSelect = (selectedTheme: ThemeColors) => {
+  const selectTheme = (selectedTheme: ThemeColors) => {
     setThemeId(selectedTheme.id);
-    setCustomAccentColor(undefined);
+    setSavedThemeColor(undefined);
+  };
+
+  const handleThemeSelect = (selectedTheme: ThemeColors) => {
+    if (selectedTheme.id === E_PAPER_THEME_ID) {
+      selectTheme(selectedTheme);
+      if (!ePaperOptimizations) {
+        Alert.alert(
+          getString('appearanceScreen.ePaperApplyTitle'),
+          getString('appearanceScreen.ePaperApplyDescription'),
+          [
+            { text: getString('appearanceScreen.ePaperThemeOnly') },
+            {
+              text: getString('appearanceScreen.ePaperApply'),
+              onPress: applyEPaperOptimizations,
+            },
+          ],
+        );
+      }
+      return;
+    }
+
+    if (theme.id === E_PAPER_THEME_ID && ePaperOptimizations) {
+      Alert.alert(
+        getString('appearanceScreen.ePaperLeaveTitle'),
+        getString('appearanceScreen.ePaperLeaveDescription'),
+        [
+          {
+            text: getString('appearanceScreen.ePaperKeep'),
+            onPress: () => selectTheme(selectedTheme),
+          },
+          {
+            text: getString('appearanceScreen.ePaperRestore'),
+            onPress: () => {
+              disableEPaperOptimizations();
+              selectTheme(selectedTheme);
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    selectTheme(selectedTheme);
   };
 
   return (
     <SafeAreaView excludeTop>
       <Appbar
+        mode="small"
         title={getString('appearance')}
         handleGoBack={navigation.goBack}
         theme={theme}
@@ -216,14 +261,14 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
               theme={theme}
             />
           ) : null}
-          {theme.id === DYNAMIC_THEME_ID ? null : (
+          {supportsCustomThemeColor(theme.id) ? (
             <List.ColorItem
-              title={getString('appearanceScreen.accentColor')}
-              color={Color(theme.primary)}
-              onPress={showAccentColorModal}
+              title={getString('appearanceScreen.customThemeColor')}
+              color={Color(themeColor)}
+              onPress={() => setThemeColorModal(true)}
               theme={theme}
             />
-          )}
+          ) : null}
           <List.SubHeader theme={theme}>
             {getString('common.display')}
           </List.SubHeader>
@@ -260,12 +305,14 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
           </List.SubHeader>
           <SettingSwitch
             label={getString('appearanceScreen.hideBackdrop')}
+            description={getString('appearanceScreen.hideBackdropDescription')}
             value={hideBackdrop}
             onPress={() => setAppSettings({ hideBackdrop: !hideBackdrop })}
             theme={theme}
           />
           <SettingSwitch
             label={getString('advancedSettingsScreen.useFAB')}
+            description={getString('appearanceScreen.useFABDescription')}
             value={useFabForContinueReading}
             onPress={() =>
               setAppSettings({
@@ -301,11 +348,11 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
       </ScrollView>
 
       <ColorPickerModal
-        title={getString('appearanceScreen.accentColor')}
-        visible={accentColorModal}
-        closeModal={hideAccentColorModal}
-        color={theme.primary}
-        onSubmit={val => setCustomAccentColor(val)}
+        title={getString('appearanceScreen.customThemeColor')}
+        visible={themeColorModal && supportsCustomThemeColor(theme.id)}
+        closeModal={() => setThemeColorModal(false)}
+        color={themeColor}
+        onSubmit={val => setSavedThemeColor(normalizeThemeSeed(val))}
         theme={theme}
         showAccentColors={true}
       />

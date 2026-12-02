@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { NOVEL_STORAGE } from '@utils/Storages';
-import { Plugin } from '@plugins/types';
+import { Plugin, PluginError } from '@plugins/types';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { getPlugin } from '@plugins/pluginManager';
 import { getString } from '@i18n/translations';
@@ -10,17 +10,15 @@ import {
 } from '@database/queries/ChapterQueries';
 import { sleep } from '@utils/sleep';
 import {
-  APP_SETTINGS,
-  AppSettings,
+  getAutoDeleteReadChapters,
   getChapterDownloadCooldownMs,
 } from '@hooks/persisted/useSettings';
-import { getMMKVObject } from '@utils/mmkv/mmkv';
 import { getNovelById } from '@database/queries/NovelQueries';
-import { NovelInfo } from '@database/types';
 import { dbManager } from '@database/db';
 import { chapterSchema } from '@database/schema';
 import type {
   BackgroundTaskExecutionContext,
+  ChapterDownload,
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
 import NativeFile from '@modules/native-file';
@@ -73,34 +71,10 @@ const downloadFiles = async (
   await NativeFile.writeFile(folder + '/index.html', loadedCheerio.html());
 };
 
-/**
- * A download can be queued for a chapter that is still unread and then be read
- * online before the task actually runs. The reader's delete-after-read check
- * skips it at that moment because there is nothing on disk yet, so without this
- * the content written by the task would stay forever.
- *
- * Re-reads the chapter rather than trusting the copy fetched before the
- * download, because the read can land while the chapter is being fetched.
- */
-const discardIfReadWhileQueued = async (
-  chapterId: number,
-  novel: NovelInfo,
-) => {
-  const { autoDeleteReadChapters } =
-    getMMKVObject<AppSettings>(APP_SETTINGS) ?? {};
-  if (!autoDeleteReadChapters) {
-    return;
-  }
-
-  const chapter = await getChapter(chapterId);
-  if (chapter?.unread) {
-    return;
-  }
-
-  await removeChapterContent(novel.pluginId, novel.id, chapterId);
-};
-
-const downloadChapter = async (chapterId: number) => {
+const downloadChapter = async ({
+  chapterId,
+  queuedUnread,
+}: ChapterDownload) => {
   const chapter = await getChapter(chapterId);
   if (!chapter) {
     throw new Error('Chapter not found with id: ' + chapterId);
@@ -127,7 +101,14 @@ const downloadChapter = async (chapterId: number) => {
         .run();
     });
 
-    await discardIfReadWhileQueued(chapter.id, novel);
+    // Read online while the download waited: the reader had nothing on disk
+    // to delete at that moment.
+    if (queuedUnread && getAutoDeleteReadChapters()) {
+      const current = await getChapter(chapter.id);
+      if (current && !current.unread) {
+        await removeChapterContent(novel.pluginId, novel.id, chapter.id);
+      }
+    }
 
     await sleep(getChapterDownloadCooldownMs());
   } else {
@@ -135,12 +116,24 @@ const downloadChapter = async (chapterId: number) => {
   }
 };
 
+const isRateLimitError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const { code, status } = error as { code?: unknown; status?: unknown };
+  return code === PluginError.RateLimited || status === 429;
+};
+
+const formatErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 export const downloadChapters = async (
   {
+    novelName,
     chapters,
   }: {
     novelName: string;
-    chapters: { chapterId: number; chapterName: string }[];
+    chapters: ChapterDownload[];
   },
   setMeta: TaskProgressUpdater,
   context: BackgroundTaskExecutionContext,
@@ -155,6 +148,13 @@ export const downloadChapters = async (
 
   for (let index = checkpoint.nextIndex; index < chapters.length; index++) {
     const chapter = chapters[index];
+    let firstFailure: string | undefined;
+    const recordFailure = (error: unknown) => {
+      const failure = `${chapter.chapterName}: ${formatErrorMessage(error)}`;
+      if (failures.length === 0) firstFailure = failure;
+      failures.push(failure);
+    };
+
     setMeta(meta => ({
       ...meta,
       isRunning: true,
@@ -163,18 +163,37 @@ export const downloadChapters = async (
     }));
 
     try {
-      await downloadChapter(chapter.chapterId);
+      await downloadChapter(chapter);
     } catch (error) {
-      failures.push(
-        `${chapter.chapterName}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+      if (isRateLimitError(error)) {
+        await sleep(Math.max(getChapterDownloadCooldownMs() * 2, 3500));
+        setMeta(meta => ({
+          ...meta,
+          isRunning: true,
+          progress: index / chapters.length,
+          progressText: `${index + 1}/${chapters.length} · ${
+            chapter.chapterName
+          }`,
+        }));
+        try {
+          await downloadChapter(chapter);
+        } catch (retryError) {
+          recordFailure(retryError);
+        }
+      } else {
+        recordFailure(error);
+      }
     }
 
     await context.updateCheckpoint(
       JSON.stringify({ nextIndex: index + 1, failures }),
     );
+    if (firstFailure !== undefined) {
+      await context.postWarning(
+        getString('notifications.chapterDownloadFailed', { novelName }),
+        firstFailure,
+      );
+    }
   }
 
   setMeta(meta => ({
