@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, StatusBar, Text } from 'react-native';
+import { StyleSheet, View, StatusBar } from 'react-native';
 import Animated, {
   SlideInUp,
   SlideOutUp,
@@ -21,7 +21,7 @@ import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
 import { EmptyView, SafeAreaView } from '@components';
 import { useNovelActions, useNovelValue } from './NovelContext';
-import { LegendListRef } from '@legendapp/list/react-native';
+import type { NativeChapterListRef } from '@components/NativeChapterList';
 import { useCustomNovelCover } from './hooks/useCustomNovelCover';
 import { useChapterSelection } from './hooks/useChapterSelection';
 import { useNovelScreenActions } from './hooks/useNovelScreenActions';
@@ -67,7 +67,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   } = useChapterSelection(chapters, getAllChapterIds);
   const [editInfoModal, showEditInfoModal] = useState(false);
 
-  const chapterListRef = useRef<LegendListRef | null>(null);
+  const chapterListRef = useRef<NativeChapterListRef | null>(null);
 
   const deleteDownloadsSnackbar = useBoolean();
   const {
@@ -114,10 +114,6 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   );
   const hideEditInfoModal = useCallback(() => showEditInfoModal(false), []);
   const snackbarTheme = useMemo(() => ({ colors: theme }), [theme]);
-  const snackbarTextStyle = useMemo(
-    () => ({ color: theme.onSurface }),
-    [theme.onSurface],
-  );
   const titleStyle = useMemo(
     () => ({ color: theme.onSurface }),
     [theme.onSurface],
@@ -233,9 +229,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             theme={snackbarTheme}
             style={styles.snackbar}
           >
-            <Text style={snackbarTextStyle}>
-              {getString('novelScreen.deleteMessage')}
-            </Text>
+            {getString('novelScreen.deleteMessage')}
           </Snackbar>
         </Portal>
         <Portal>
@@ -292,6 +286,6 @@ function createStyles(theme: ThemeColors) {
       flexDirection: 'row',
       justifyContent: 'space-between',
     },
-    snackbar: { backgroundColor: theme.surface, marginBottom: 32 },
+    snackbar: { marginBottom: 32 },
   });
 }

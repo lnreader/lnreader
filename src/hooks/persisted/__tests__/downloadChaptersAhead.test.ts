@@ -1,45 +1,40 @@
+import { NovelInfo } from '@database/types';
 import { downloadChaptersAhead } from '../useDownload';
 
 const mockGetFollowingChapters = jest.fn();
 const mockEnqueue = jest.fn();
-const mockGetMMKVObject = jest.fn();
+const mockGetDownloadIndex = jest.fn();
 
 jest.mock('@database/queries/ChapterQueries', () => ({
   getFollowingChapters: (...args: unknown[]) =>
     mockGetFollowingChapters(...args),
 }));
 
-jest.mock('@utils/mmkv/mmkv', () => ({
-  getMMKVObject: (...args: unknown[]) => mockGetMMKVObject(...args),
-}));
-
 jest.mock('@services/backgroundTasks', () => ({
-  BACKGROUND_TASKS_STORE_KEY: 'BACKGROUND_TASKS',
-  backgroundTasks: { enqueue: (...args: unknown[]) => mockEnqueue(...args) },
+  backgroundTasks: {
+    enqueue: (...args: unknown[]) => mockEnqueue(...args),
+    getDownloadIndex: () => mockGetDownloadIndex(),
+  },
 }));
 
-jest.mock('react-native-mmkv', () => ({ useMMKVObject: jest.fn() }));
+jest.mock('../useBackgroundTasks', () => ({ useDownloadIndex: jest.fn() }));
 
-const novel = { id: 1, name: 'Novel', pluginId: 'plugin' } as any;
+const novel = { id: 1, name: 'Novel', pluginId: 'plugin' } as NovelInfo;
 const current = { position: 0, page: '1' };
 const ch = (id: number, isDownloaded = false) => ({
   id,
   name: `Chapter ${id}`,
   isDownloaded,
 });
-const queued = (...chapterIds: number[]) => [
-  {
-    task: {
-      name: 'DOWNLOAD_CHAPTER',
-      data: { chapters: chapterIds.map(chapterId => ({ chapterId })) },
-    },
-  },
-];
+const queued = (...chapterIds: number[]) => ({
+  chapterIds: new Set(chapterIds),
+  novelIds: new Set([1]),
+});
 
 describe('downloadChaptersAhead', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetMMKVObject.mockReturnValue(undefined);
+    mockGetDownloadIndex.mockReturnValue(queued());
   });
 
   it('enqueues the following chapters in order', async () => {
@@ -73,7 +68,7 @@ describe('downloadChaptersAhead', () => {
 
   it('skips chapters an earlier call already queued', async () => {
     mockGetFollowingChapters.mockResolvedValue([ch(2), ch(3), ch(4)]);
-    mockGetMMKVObject.mockReturnValue(queued(2, 3));
+    mockGetDownloadIndex.mockReturnValue(queued(2, 3));
 
     await downloadChaptersAhead(novel, current, 3);
 
@@ -84,7 +79,7 @@ describe('downloadChaptersAhead', () => {
 
   it('enqueues nothing when every candidate is downloaded or queued', async () => {
     mockGetFollowingChapters.mockResolvedValue([ch(2, true), ch(3)]);
-    mockGetMMKVObject.mockReturnValue(queued(3));
+    mockGetDownloadIndex.mockReturnValue(queued(3));
 
     await downloadChaptersAhead(novel, current, 3);
 
