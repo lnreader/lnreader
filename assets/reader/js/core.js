@@ -1511,7 +1511,7 @@ var textOptions = (function () {
 
     if (
       settings.removeExtraParagraphSpacing &&
-      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/.test(html)
+      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(html)
     ) {
       //the AND above↑ verifies if the targeted elements exist in the first place.
       html
