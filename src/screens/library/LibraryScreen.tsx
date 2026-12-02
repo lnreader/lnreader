@@ -586,14 +586,12 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       <ConfirmationDialog
         visible={confirmRemoval && hasSelection}
         title={getString('libraryScreen.removeSelectedTitle')}
-        message={
-          getString('libraryScreen.removeSelectedMessage', {
-            count: selectedNovelIds.length,
-          }) +
-          (hasSelectedLocalNovels
-            ? '\n' + getString('libraryScreen.removeImportedMessage')
-            : '')
-        }
+        message={getString(
+          hasSelectedLocalNovels
+            ? 'libraryScreen.removeSelectedWithImportedMessage'
+            : 'libraryScreen.removeSelectedMessage',
+          { count: selectedNovelIds.length },
+        )}
         confirmLabel={getString('common.remove')}
         onConfirm={deleteSelected}
         onDismiss={closeRemovalConfirmation}

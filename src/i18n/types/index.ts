@@ -446,6 +446,7 @@ export interface StringMap {
   'library': 'string';
   'libraryScreen.removeSelectedTitle': 'string';
   'libraryScreen.removeSelectedMessage': 'string';
+  'libraryScreen.removeSelectedWithImportedMessage': 'string';
   'libraryScreen.removeImportedMessage': 'string';
   'libraryScreen.bottomSheet.display.badges': 'string';
   'libraryScreen.bottomSheet.display.comfortable': 'string';

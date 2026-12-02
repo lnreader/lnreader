@@ -509,7 +509,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
-    "removeImportedMessage": "Imported novels and their files will be deleted from this device.",
+    "removeSelectedWithImportedMessage": "Selected entries: %{count}\nImported novels and their files will be deleted from this device.",
+    "removeImportedMessage": "This imported novel and its files will be deleted from this device.",
     "bottomSheet": {
       "display": {
         "badges": "Badges",
