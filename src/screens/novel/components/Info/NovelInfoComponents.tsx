@@ -10,6 +10,8 @@ import { ThemeColors } from '@theme/types';
 import { getString } from '@i18n/translations';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { parseGenres } from '../../utils/genres';
+import { useBackHandler } from '@hooks/common/useBackHandler';
+import { useAppSettings } from '@hooks/persisted/useSettings';
 
 interface CoverImageProps {
   children: React.ReactNode;
@@ -19,6 +21,9 @@ interface CoverImageProps {
 }
 
 interface NovelThumbnailProps {
+  // Stable per novel so a cover URL swap (browse thumbnail -> details cover)
+  // cross-fades instead of expo-image blanking the view first.
+  recyclingKey: string;
   source: ImageSource;
   theme: ThemeColors;
   setCustomNovelCover: () => void | Promise<void>;
@@ -39,6 +44,7 @@ const NovelInfoContainer = ({ children }: { children: React.ReactNode }) => (
 const CoverImage = memo(
   ({ children, source, theme, hideBackdrop }: CoverImageProps) => {
     const [failedUri, setFailedUri] = useState<string>();
+    const { reduceAppAnimations = false } = useAppSettings();
     const overlayBg = useMemo(
       () => color(theme.background).alpha(0.7).string(),
       [theme.background],
@@ -91,6 +97,7 @@ const CoverImage = memo(
         onError={() => setFailedUri(source.uri)}
         source={source}
         style={styles.coverImage}
+        transition={reduceAppAnimations ? 0 : 150}
       >
         {content}
       </ImageBackground>
@@ -101,6 +108,7 @@ const CoverImage = memo(
 const GRADIENT_LOCATIONS = [0, 1] as const;
 
 const NovelThumbnail = ({
+  recyclingKey,
   source,
   theme,
   setCustomNovelCover,
@@ -108,6 +116,19 @@ const NovelThumbnail = ({
 }: NovelThumbnailProps) => {
   const [expanded, setExpanded] = useState(false);
   const { top, right } = useSafeAreaInsets();
+  const requestInit = useMemo(
+    () => (source.headers ? { headers: source.headers } : undefined),
+    [source.headers],
+  );
+
+  useBackHandler(() => {
+    if (!expanded) {
+      return false;
+    }
+
+    setExpanded(false);
+    return true;
+  });
 
   return (
     <Pressable
@@ -117,6 +138,8 @@ const NovelThumbnail = ({
       {!expanded ? (
         <NovelCoverImage
           uri={source.uri}
+          recyclingKey={recyclingKey}
+          requestInit={requestInit}
           theme={theme}
           iconSize={36}
           style={styles.novelThumbnail}
@@ -149,6 +172,7 @@ const NovelThumbnail = ({
           >
             <NovelCoverImage
               uri={source.uri}
+              requestInit={requestInit}
               theme={theme}
               iconSize={64}
               contentFit="contain"

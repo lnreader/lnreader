@@ -33,8 +33,7 @@
       [
         "expo-navigation-bar",
         {
-          "enforceContrast": false,
-          "style": "light"
+          "enforceContrast": false
         }
       ],
       "expo-web-browser",
@@ -52,7 +51,8 @@
             "enableShrinkResourcesInReleaseBuilds": true
           }
         }
-      ]
+      ],
+      "expo-image"
     ],
     "android": {
       "versionCode": 4196356,
@@ -72,9 +72,25 @@
       ],
       "intentFilters": [
         {
+          "action": "VIEW",
+          "category": ["DEFAULT", "BROWSABLE"],
+          "data": [
+            {
+              "mimeType": "application/epub+zip"
+            },
+            {
+              "mimeType": "application/epub"
+            }
+          ]
+        },
+        {
           "action": "SEND",
           "category": ["DEFAULT"],
-          "data": [{ "mimeType": "text/plain" }]
+          "data": [
+            {
+              "mimeType": "text/plain"
+            }
+          ]
         }
       ]
     },

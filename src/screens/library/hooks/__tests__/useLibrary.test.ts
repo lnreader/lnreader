@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
 import {
+  getLibraryNovelKeysFromDb,
   getLibraryNovelsFromDb,
   getLibraryNovelsQuery,
 } from '@database/queries/LibraryQueries';
@@ -17,7 +18,7 @@ import { useLibrary } from '../useLibrary';
 
 jest.mock('@hooks/persisted', () => ({
   useLibrarySettings: jest.fn(() => ({
-    filter: undefined,
+    filters: {},
     sortOrder: 'name ASC',
     downloadedOnlyMode: false,
   })),
@@ -26,6 +27,8 @@ jest.mock('@hooks/persisted', () => ({
 jest.mock('@database/queries/LibraryQueries', () => ({
   getLibraryNovelsFromDb: jest.fn().mockResolvedValue([]),
   getLibraryNovelsQuery: jest.fn(() => ({ query: 'library' })),
+  getLibraryNovelKeysFromDb: jest.fn().mockResolvedValue([]),
+  getLibraryNovelKeysQuery: jest.fn(() => ({ query: 'keys' })),
 }));
 
 jest.mock('@database/queries/CategoryQueries', () => ({
@@ -66,6 +69,10 @@ const mockUseLiveQuery = useLiveQuery as jest.MockedFunction<
 >;
 const mockGetLibraryNovelsFromDb =
   getLibraryNovelsFromDb as jest.MockedFunction<typeof getLibraryNovelsFromDb>;
+const mockGetLibraryNovelKeysFromDb =
+  getLibraryNovelKeysFromDb as jest.MockedFunction<
+    typeof getLibraryNovelKeysFromDb
+  >;
 const mockGetCategoriesFromDb = getCategoriesFromDb as jest.MockedFunction<
   typeof getCategoriesFromDb
 >;
@@ -83,34 +90,34 @@ const mockSwitchNovelToLibraryQuery =
     typeof switchNovelToLibraryQuery
   >;
 
-const liveQueryCall = (table: string) => {
-  const call = mockUseLiveQuery.mock.calls.find(
-    ([, fireOn]) => fireOn[0].table === table,
-  );
-  if (!call) {
-    throw new Error(`No live query on ${table}`);
-  }
-  return call as unknown as [
-    unknown,
-    { table: string }[],
-    (rows: unknown[]) => void,
-  ];
+const liveQueryTables: Record<string, string[]> = {
+  library: ['Novel'],
+  keys: ['Novel'],
+  categories: ['Category', 'NovelCategory'],
 };
-const categoriesLiveQuery = () => liveQueryCall('Category');
-const libraryLiveQuery = () => liveQueryCall('Novel');
+
+const captureLiveQueries = () => {
+  const callbacks: Record<string, (rows: unknown[]) => void> = {};
+  mockUseLiveQuery.mockImplementation((query, fireOn, callback) => {
+    const name = (query as unknown as { query: string }).query;
+    expect(fireOn).toEqual(liveQueryTables[name].map(table => ({ table })));
+    callbacks[name] = callback as (rows: unknown[]) => void;
+    return [];
+  });
+  return callbacks;
+};
 
 describe('useLibrary', () => {
   beforeEach(() => {
-    mockUseLiveQuery.mockReturnValue([]);
-    mockUseLiveQuery.mockClear();
     mockGetNovelByPath.mockClear();
     mockSwitchNovelToLibraryQuery.mockClear();
     mockUseLibrarySettings.mockReturnValue({
-      filter: undefined,
+      filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
     } as ReturnType<typeof useLibrarySettings>);
     mockGetLibraryNovelsFromDb.mockResolvedValue([]);
+    mockGetLibraryNovelKeysFromDb.mockResolvedValue([]);
     mockGetCategoriesFromDb.mockResolvedValue([]);
     mockGetNovelByPath.mockReturnValue(undefined);
     mockSwitchNovelToLibraryQuery.mockResolvedValue({
@@ -120,12 +127,11 @@ describe('useLibrary', () => {
   });
 
   it('updates the categories when the reactive category tables change', () => {
+    const liveQueries = captureLiveQueries();
     const { result } = renderHook(useLibrary);
-    const [, fireOn, onCategoriesChange] = categoriesLiveQuery();
-    expect(fireOn).toEqual([{ table: 'Category' }, { table: 'NovelCategory' }]);
 
     act(() =>
-      onCategoriesChange([
+      liveQueries.categories([
         { id: 1, name: 'Default', sort: 1, novelIds: null },
         { id: 2, name: 'Local', sort: 2, novelIds: null },
         { id: 3, name: 'Reading', sort: 3, novelIds: '7,9' },
@@ -138,6 +144,22 @@ describe('useLibrary', () => {
     expect(result.current.categories[1].novelIds).toEqual([7, 9]);
   });
 
+  it('keeps the default category when it holds novels', () => {
+    const liveQueries = captureLiveQueries();
+    const { result } = renderHook(useLibrary);
+
+    act(() =>
+      liveQueries.categories([
+        { id: 1, name: 'Default', sort: 1, novelIds: '4' },
+        { id: 3, name: 'Reading', sort: 2, novelIds: '7' },
+      ]),
+    );
+
+    expect(result.current.categories.map(category => category.id)).toEqual([
+      1, 3,
+    ]);
+  });
+
   it('ignores a manual category refresh that a live update overtook', async () => {
     let resolveRefresh: (rows: never[]) => void = () => undefined;
     mockGetCategoriesFromDb.mockReturnValueOnce(
@@ -145,15 +167,15 @@ describe('useLibrary', () => {
         resolveRefresh = resolve;
       }),
     );
+    const liveQueries = captureLiveQueries();
     const { result } = renderHook(useLibrary);
-    const [, , onCategoriesChange] = categoriesLiveQuery();
 
     let refresh: Promise<void> = Promise.resolve();
     act(() => {
       refresh = result.current.refreshCategories();
     });
     act(() =>
-      onCategoriesChange([
+      liveQueries.categories([
         { id: 3, name: 'Reading', sort: 1, novelIds: '7' },
         { id: 4, name: 'Later', sort: 2, novelIds: null },
       ]),
@@ -181,26 +203,10 @@ describe('useLibrary', () => {
     expect(result.current.categories.map(category => category.id)).toEqual([3]);
   });
 
-  it('keeps the default category when it holds novels', () => {
-    const { result } = renderHook(useLibrary);
-    const [, , onCategoriesChange] = categoriesLiveQuery();
-
-    act(() =>
-      onCategoriesChange([
-        { id: 1, name: 'Default', sort: 1, novelIds: '4' },
-        { id: 3, name: 'Reading', sort: 2, novelIds: '7' },
-      ]),
-    );
-
-    expect(result.current.categories.map(category => category.id)).toEqual([
-      1, 3,
-    ]);
-  });
-
   it('updates the library when the reactive Novel query changes', () => {
+    const liveQueries = captureLiveQueries();
+
     const { result } = renderHook(useLibrary);
-    const [, libraryFireOn, onLibraryChange] = libraryLiveQuery();
-    expect(libraryFireOn).toEqual([{ table: 'Novel' }]);
     const updatedNovel = {
       id: 1,
       name: 'Updated novel',
@@ -209,15 +215,94 @@ describe('useLibrary', () => {
       chaptersDownloaded: 0,
     } as NovelInfo;
 
-    act(() => onLibraryChange([updatedNovel]));
+    act(() => liveQueries.library([updatedNovel]));
 
     expect(mockGetLibraryNovelsQuery).toHaveBeenCalledWith(
       'name ASC',
-      undefined,
+      {},
       '',
       false,
     );
     expect(result.current.library).toEqual([updatedNovel]);
+  });
+
+  it('passes the saved filters to the query and narrows the library by genre', () => {
+    const filters = { downloaded: 'include', completed: 'exclude' } as const;
+    mockUseLibrarySettings.mockReturnValue({
+      filters,
+      includedGenres: ['horror'],
+      excludedGenres: ['harem'],
+      sortOrder: 'name ASC',
+      downloadedOnlyMode: false,
+    } as unknown as ReturnType<typeof useLibrarySettings>);
+    const liveQueries = captureLiveQueries();
+
+    const { result } = renderHook(useLibrary);
+    const novel = (id: number, genres: string | null) =>
+      ({ id, name: `Novel ${id}`, genres } as NovelInfo);
+
+    act(() =>
+      liveQueries.library([
+        novel(1, 'Horror, Mystery'),
+        novel(2, ' horror ,Harem'),
+        novel(3, 'Psychological Horror'),
+        novel(4, null),
+      ]),
+    );
+
+    expect(mockGetLibraryNovelsQuery).toHaveBeenCalledWith(
+      'name ASC',
+      filters,
+      '',
+      false,
+    );
+    expect(result.current.library.map(n => n.id)).toEqual([1]);
+  });
+
+  it('keeps saved novels hidden by filters reading as in the library', async () => {
+    mockUseLibrarySettings.mockReturnValue({
+      filters: { completed: 'exclude' },
+      excludedGenres: ['harem'],
+      sortOrder: 'name ASC',
+      downloadedOnlyMode: false,
+    } as unknown as ReturnType<typeof useLibrarySettings>);
+    const genreHidden = {
+      id: 1,
+      pluginId: 'test-plugin',
+      path: '/genre-hidden',
+      genres: 'Harem',
+    } as NovelInfo;
+    const statusHidden = { pluginId: 'test-plugin', path: '/status-hidden' };
+    const saved = [genreHidden, statusHidden];
+    const liveQueries = captureLiveQueries();
+    mockGetLibraryNovelsFromDb.mockResolvedValue([genreHidden] as Awaited<
+      ReturnType<typeof getLibraryNovelsFromDb>
+    >);
+    mockGetLibraryNovelKeysFromDb.mockResolvedValue(
+      saved as Awaited<ReturnType<typeof getLibraryNovelKeysFromDb>>,
+    );
+    const { result } = renderHook(useLibrary);
+    const inLibrary = () =>
+      saved.map(n => result.current.novelInLibrary(n.pluginId, n.path));
+
+    act(() => {
+      liveQueries.library([genreHidden]);
+      liveQueries.keys(saved);
+    });
+
+    expect(result.current.library).toEqual([]);
+    expect(inLibrary()).toEqual([true, true]);
+
+    act(() => liveQueries.keys([]));
+    expect(inLibrary()).toEqual([false, false]);
+
+    await act(() => result.current.refetchLibrary());
+
+    expect(result.current.library).toEqual([]);
+    expect(inLibrary()).toEqual([true, true]);
+    expect(result.current.novelInLibrary('other-plugin', '/genre-hidden')).toBe(
+      false,
+    );
   });
 
   it('stops loading and exposes database errors', async () => {
@@ -244,7 +329,7 @@ describe('useLibrary', () => {
 
   it('waits for category selection before adding a novel', async () => {
     mockUseLibrarySettings.mockReturnValue({
-      filter: undefined,
+      filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       defaultCategoryId: 3,
@@ -280,7 +365,7 @@ describe('useLibrary', () => {
 
   it('only confirms a pending library addition once', async () => {
     mockUseLibrarySettings.mockReturnValue({
-      filter: undefined,
+      filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       promptForCategoryOnAdd: true,
@@ -311,7 +396,7 @@ describe('useLibrary', () => {
 
   it('does not add a novel when category selection is cancelled', async () => {
     mockUseLibrarySettings.mockReturnValue({
-      filter: undefined,
+      filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       promptForCategoryOnAdd: true,

@@ -9,6 +9,7 @@ import {
   desc,
   asc,
   count,
+  min,
   like,
   or,
   gt,
@@ -25,6 +26,7 @@ import { NOVEL_STORAGE } from '@utils/Storages';
 import { dbManager } from '@database/db';
 import { chapterSchema, novelSchema } from '@database/schema';
 import NativeFile from '@modules/native-file';
+import type { Transaction } from '@op-engineering/op-sqlite';
 import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
 import { chapterFilterToSQL, chapterOrderToSQL } from '@database/utils/parser';
 import { castInt } from '@database/manager/manager';
@@ -219,23 +221,78 @@ export const markChaptersUnread = async (
   });
 };
 
-export const markAllChaptersRead = async (novelId: number): Promise<void> => {
-  await dbManager.write(async tx => {
-    await tx
-      .update(chapterSchema)
-      .set({ unread: false })
-      .where(eq(chapterSchema.novelId, novelId))
-      .run();
+/**
+ * Runs bulk chapter updates with the per-row update trigger suspended.
+ *
+ * The trigger recounts a novel's chapters once per changed row, which is
+ * quadratic for large novels; callers must fix the affected aggregates
+ * themselves. Uses `writeRaw` because Drizzle's op-sqlite transaction can
+ * commit the DROP before an async body finishes.
+ */
+export const withoutChapterUpdateTrigger = async (
+  fn: (tx: Transaction) => Promise<void>,
+): Promise<void> => {
+  try {
+    await dbManager.writeRaw(async tx => {
+      await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_update');
+      await fn(tx);
+      await tx.execute(createNovelTriggerQueryUpdate);
+    });
+  } catch (error) {
+    // A rollback normally restores the trigger. If the transaction was ended
+    // from outside the write queue, the DROP may already be committed.
+    await dbManager
+      .writeRaw(async tx => {
+        await tx.execute(createNovelTriggerQueryUpdate);
+      })
+      .catch(() => {});
+    throw error;
+  }
+};
+
+const toIdList = (novelIds: number | number[]) =>
+  Array.isArray(novelIds) ? novelIds : [novelIds];
+const placeholders = (ids: number[]) => ids.map(() => '?').join(', ');
+
+export const markAllChaptersRead = async (
+  novelIds: number | number[],
+): Promise<void> => {
+  const ids = toIdList(novelIds);
+  if (!ids.length) {
+    return;
+  }
+  await withoutChapterUpdateTrigger(async tx => {
+    await tx.execute(
+      `UPDATE Chapter SET unread = 0 WHERE novelId IN (${placeholders(ids)})`,
+      ids,
+    );
+    await tx.execute(
+      `UPDATE Novel SET chaptersUnread = 0 WHERE id IN (${placeholders(ids)})`,
+      ids,
+    );
   });
 };
 
-export const markAllChaptersUnread = async (novelId: number): Promise<void> => {
-  await dbManager.write(async tx => {
-    await tx
-      .update(chapterSchema)
-      .set({ unread: true, progress: 0 })
-      .where(eq(chapterSchema.novelId, novelId))
-      .run();
+export const markAllChaptersUnread = async (
+  novelIds: number | number[],
+): Promise<void> => {
+  const ids = toIdList(novelIds);
+  if (!ids.length) {
+    return;
+  }
+  await withoutChapterUpdateTrigger(async tx => {
+    await tx.execute(
+      `UPDATE Chapter SET unread = 1, progress = 0 WHERE novelId IN (${placeholders(
+        ids,
+      )})`,
+      ids,
+    );
+    await tx.execute(
+      `UPDATE Novel
+       SET chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id)
+       WHERE id IN (${placeholders(ids)})`,
+      ids,
+    );
   });
 };
 
@@ -314,8 +371,19 @@ export const increaseTimeSpent = async (
   Deletes all downloaded chapters from the database
 */
 export const deleteDownloads = async (
-  chapters: DownloadedChapter[],
+  chapters?: Pick<DownloadedChapter, 'id' | 'novelId' | 'pluginId'>[],
 ): Promise<void> => {
+  chapters ??= await dbManager
+    .select({
+      id: chapterSchema.id,
+      novelId: chapterSchema.novelId,
+      pluginId: novelSchema.pluginId,
+    })
+    .from(chapterSchema)
+    .innerJoin(novelSchema, eq(novelSchema.id, chapterSchema.novelId))
+    .where(downloadedChapterFilter)
+    .all();
+
   if (!chapters?.length) {
     return;
   }
@@ -326,11 +394,13 @@ export const deleteDownloads = async (
   );
   const chapterIds = chapters.map(chapter => chapter.id);
   await dbManager.write(async tx => {
-    await tx
-      .update(chapterSchema)
-      .set({ isDownloaded: false })
-      .where(inArray(chapterSchema.id, chapterIds))
-      .run();
+    for (const ids of chunkChapterIds(chapterIds)) {
+      await tx
+        .update(chapterSchema)
+        .set({ isDownloaded: false })
+        .where(inArray(chapterSchema.id, ids))
+        .run();
+    }
   });
 };
 
@@ -887,7 +957,48 @@ const getReadDownloadedChapters = async () =>
     )
     .all();
 
-export const getDownloadedChapters = async () =>
+const downloadedChapterFilter = sql`${chapterSchema.isDownloaded} = 1`;
+
+export const getDownloadsOverview = async () => {
+  const downloads = dbManager.$with('downloads').as(
+    dbManager
+      .select({
+        novelId: chapterSchema.novelId,
+        chapterCount: count().as('chapter_count'),
+        firstChapterId: min(chapterSchema.id).as('first_chapter_id'),
+      })
+      .from(chapterSchema)
+      .where(downloadedChapterFilter)
+      .groupBy(chapterSchema.novelId),
+  );
+
+  return dbManager
+    .with(downloads)
+    .select({
+      novel: {
+        id: novelSchema.id,
+        pluginId: novelSchema.pluginId,
+        name: novelSchema.name,
+        path: novelSchema.path,
+        cover: novelSchema.cover,
+      },
+      count: downloads.chapterCount,
+      chapter: getColumns(chapterSchema),
+    })
+    .from(downloads)
+    .innerJoin(novelSchema, eq(novelSchema.id, downloads.novelId))
+    .leftJoin(
+      chapterSchema,
+      and(
+        eq(downloads.chapterCount, 1),
+        eq(chapterSchema.id, downloads.firstChapterId),
+      ),
+    )
+    .orderBy(asc(downloads.novelId))
+    .all();
+};
+
+export const getDownloadedChapters = async (novelIds?: readonly number[]) =>
   dbManager
     .select({
       ...getColumns(chapterSchema),
@@ -898,7 +1009,18 @@ export const getDownloadedChapters = async () =>
     })
     .from(chapterSchema)
     .innerJoin(novelSchema, eq(chapterSchema.novelId, novelSchema.id))
-    .where(eq(chapterSchema.isDownloaded, true))
+    .where(
+      and(
+        downloadedChapterFilter,
+        novelIds
+          ? inArray(
+              chapterSchema.novelId,
+              sql`(SELECT value FROM json_each(${JSON.stringify(novelIds)}))`,
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(asc(chapterSchema.id))
     .all();
 
 /** Ids of a novel's downloaded chapters; cheap enough to run after every download. */

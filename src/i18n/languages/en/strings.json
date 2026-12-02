@@ -45,7 +45,7 @@
   },
   "appearance": "Appearance",
   "appearanceScreen": {
-    "accentColor": "Accent Color",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "Always show nav labels",
     "appLanguage": "App language",
     "languagePickerModal": {
@@ -176,8 +176,12 @@
       "backup": "Drive Backup",
       "backupInterruped": "Drive Backup Interrupted",
       "googleDriveBackup": "Google Drive Backup",
+      "loadBackupsFailed": "Couldn't load backups: %{error}",
+      "permissionRequired": "Google Drive access is required. Sign in again and allow LNReader to access its Drive files.",
+      "prepareFailed": "Couldn't create the backup folder: %{error}",
       "restore": "Drive Restore",
-      "restoreInterruped": "Drive Restore Interrupted"
+      "restoreInterruped": "Drive Restore Interrupted",
+      "signInFailed": "Google sign-in failed: %{error}"
     },
     "googeDrive": "Google Drive",
     "googeDriveDesc": "Backup to your Google Drive",
@@ -333,6 +337,7 @@
     "downloads": "Downloads",
     "edit": "Edit",
     "example": "Example",
+    "excludedItem": "%{name}, excluded",
     "filter": "Filter",
     "globally": "globally",
     "install": "Install",
@@ -467,6 +472,7 @@
     "refreshMetadataDescription": "Check for new cover and details when updating library",
     "smartUpdate": "Smart update",
     "smartUpdateSkipCompleted": "Skip entries with \"Completed\" status",
+    "smartUpdateSkipNotDue": "Predict next release time",
     "smartUpdateSkipUnstarted": "Skip unstarted entries",
     "smartUpdateSkipWithUnread": "Skip entries with unread chapter(s)",
     "sortOrder": "Sort Order",
@@ -501,6 +507,8 @@
   },
   "library": "Library",
   "libraryScreen": {
+    "removeSelectedTitle": "Remove from library?",
+    "removeSelectedMessage": "Selected entries: %{count}",
     "bottomSheet": {
       "display": {
         "badges": "Badges",
@@ -520,7 +528,9 @@
       },
       "filters": {
         "completed": "Completed",
+        "customUpdateFrequency": "Customized update frequency",
         "downloaded": "Downloaded",
+        "genres": "Genres",
         "started": "Started",
         "unread": "Unread"
       },
@@ -628,6 +638,14 @@
       "title": "Title: %{title}"
     },
     "inLibaray": "In library",
+    "nextUpdate": {
+      "customInterval": "Custom update frequency:",
+      "default": "Default",
+      "expected": "New chapters predicted to be released in around %{nextUpdate}, checking around every %{interval}.",
+      "expectedNull": "This novel is either completed, or there is no predicted release date.",
+      "notApplicable": "N/A",
+      "soon": "Soon"
+    },
     "jumpToChapterModal": {
       "chapterName": "Chapter Name",
       "chapterNumber": "Chapter Number",
@@ -816,9 +834,26 @@
     "newChapters": "new Chapters",
     "novelsUpdated": "%{num} novels updated",
     "searchbar": "Search updates",
+    "skippedNotInReleasePeriod": {
+      "one": "%{count} novel skipped because no release was expected today",
+      "other": "%{count} novels skipped because no release was expected today"
+    },
     "unableToGetNovel": "Unable to get novel",
     "updatesLower": "updates",
-    "updatingLibrary": "Updating library"
+    "updatingLibrary": "Updating library",
+    "viewUpcoming": "View Upcoming Updates"
+  },
+  "upcomingScreen": {
+    "categoriesDescription": "Titles in excluded categories are not shown, even if they are also in any of the included categories.",
+    "emptyView": "No upcoming updates predicted. Predictions build up as your library updates.",
+    "nextMonth": "Next Month",
+    "previousMonth": "Previous Month",
+    "relativeTime": {
+      "one": "Tomorrow",
+      "other": "In %{count} days"
+    },
+    "title": "Upcoming",
+    "today": "Today"
   },
   "onboardingScreen": {
     "welcome": "Welcome",

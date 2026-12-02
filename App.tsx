@@ -1,9 +1,8 @@
 import 'react-native-url-polyfill/auto';
 import { enableFreeze } from 'react-native-screens';
 import { PropsWithChildren, Suspense, useEffect, useMemo } from 'react';
-import { StatusBar, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   MD3DarkTheme,
@@ -18,7 +17,6 @@ import CrashRecoveryGate from '@components/AppErrorBoundary/CrashRecoveryGate';
 import HiddenWebViewHost from '@components/HiddenWebViewHost';
 
 import Main from './src/navigators/Main';
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useInitDatabase } from '@database/db';
 import { useInitializeAppServices } from '@hooks/common/useInitializeAppServices';
 import { opSqliteAdapter } from './src/rozenite/opSqliteAdapter';
@@ -27,6 +25,10 @@ import { ThemeProvider, useTheme } from '@hooks/persisted/useTheme';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { useAppSettings } from '@hooks/persisted';
+import {
+  hideSplashScreen,
+  hideSplashScreenEventually,
+} from '@utils/splashScreen';
 
 enableFreeze(true);
 const sqliteAdapters = __DEV__ && opSqliteAdapter ? [opSqliteAdapter] : [];
@@ -77,9 +79,13 @@ const Application = () => {
   const { ready: servicesReady, error: servicesError } =
     useInitializeAppServices(Boolean(databaseReady));
 
+  // On success the splash stays up until the library has loaded (see
+  // `HideSplashWhenLibraryReady`), so the first frame shown is the real one.
   useEffect(() => {
-    if ((databaseReady && servicesReady) || databaseError || servicesError) {
-      SplashScreen.hideAsync();
+    if (databaseError || servicesError) {
+      hideSplashScreen();
+    } else if (databaseReady && servicesReady) {
+      hideSplashScreenEventually();
     }
   }, [databaseReady, databaseError, servicesReady, servicesError]);
 
@@ -104,11 +110,8 @@ const Application = () => {
         <AppErrorBoundary>
           <SafeAreaProvider>
             <ThemedPaperProvider>
-              <BottomSheetModalProvider>
-                <StatusBar translucent={true} backgroundColor="transparent" />
-                <Main />
-                <HiddenWebViewHost />
-              </BottomSheetModalProvider>
+              <Main />
+              <HiddenWebViewHost />
             </ThemedPaperProvider>
           </SafeAreaProvider>
         </AppErrorBoundary>

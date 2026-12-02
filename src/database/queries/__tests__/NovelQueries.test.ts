@@ -22,11 +22,18 @@ import {
 import { eq } from 'drizzle-orm';
 import { BUILT_IN_CATEGORY_IDS } from '@database/constants';
 import type { BackupNovel } from '@database/types';
+import {
+  formatDay,
+  startOfLocalDay,
+  toLocalDay,
+} from '@services/updates/releaseSchedule';
+import { setNovelFetchInterval } from '@services/updates/novelSchedule';
 
 import {
   getAllNovels,
   getNovelById,
   getNovelByPath,
+  getNovelByPathPrefix,
   insertNovelAndChapters,
   switchNovelToLibraryQuery,
   removeNovelsFromLibrary,
@@ -113,6 +120,48 @@ describe('NovelQueries', () => {
     });
   });
 
+  describe('getNovelByPathPrefix', () => {
+    it('finds a novel stored under a longer path below the given one', async () => {
+      const testDb = getTestDb();
+      await insertTestNovel(testDb, {
+        path: 'fiction/1/title',
+        pluginId: 'royalroad',
+      });
+
+      expect(getNovelByPathPrefix('fiction/1', 'royalroad')?.path).toBe(
+        'fiction/1/title',
+      );
+    });
+
+    it('prefers the library entry when both path forms are stored', async () => {
+      const testDb = getTestDb();
+      await insertTestNovel(testDb, {
+        path: 'fiction/1',
+        pluginId: 'royalroad',
+      });
+      await insertTestNovel(testDb, {
+        path: 'fiction/1/title',
+        pluginId: 'royalroad',
+        inLibrary: true,
+      });
+
+      expect(getNovelByPathPrefix('fiction/1', 'royalroad')?.path).toBe(
+        'fiction/1/title',
+      );
+    });
+
+    it('ignores sibling paths and other plugins', async () => {
+      const testDb = getTestDb();
+      await insertTestNovel(testDb, {
+        path: 'fiction/12',
+        pluginId: 'royalroad',
+      });
+      await insertTestNovel(testDb, { path: 'fiction/1', pluginId: 'other' });
+
+      expect(getNovelByPathPrefix('fiction/1', 'royalroad')).toBeUndefined();
+    });
+  });
+
   describe('insertNovelAndChapters', () => {
     it('should insert novel and chapters', async () => {
       const sourceNovel = {
@@ -168,6 +217,53 @@ describe('NovelQueries', () => {
       expect(Boolean(result?.inLibrary)).toBe(true);
       const novel = getNovelById(novelId);
       expect(Boolean(novel?.inLibrary)).toBe(true);
+    });
+
+    it('predicts the next release when a novel joins the library', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: false,
+        path: '/test/novel',
+        pluginId: 'test-plugin',
+      });
+      const yesterday = toLocalDay(new Date()) - 1;
+      for (const daysBack of [0, 2, 4, 6, 8]) {
+        await insertTestChapter(testDb, novelId, {
+          releaseTime: formatDay(yesterday - daysBack),
+        });
+      }
+
+      await switchNovelToLibraryQuery('/test/novel', 'test-plugin');
+
+      const novel = getNovelById(novelId);
+      expect(novel?.fetchInterval).toBe(2);
+      expect(novel?.nextUpdate).toBe(
+        startOfLocalDay(yesterday + 2).toISOString(),
+      );
+    });
+
+    it('pins a custom update interval from the last release and can reset it', async () => {
+      const testDb = getTestDb();
+      const yesterday = toLocalDay(new Date()) - 1;
+      // A prediction for tomorrow, made under the old interval
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: true,
+        fetchInterval: 2,
+        nextUpdate: startOfLocalDay(yesterday + 2).toISOString(),
+      });
+      await insertTestChapter(testDb, novelId, {
+        updatedTime: startOfLocalDay(yesterday).toISOString(),
+      });
+
+      const pinned = await setNovelFetchInterval(novelId, 28);
+      expect(pinned).toEqual({
+        fetchInterval: -28,
+        nextUpdate: startOfLocalDay(yesterday + 28).toISOString(),
+      });
+
+      const reset = await setNovelFetchInterval(novelId, 0);
+      // One release day isn't enough history, so the default interval applies
+      expect(reset?.fetchInterval).toBe(7);
     });
 
     it('should remove novel from library', async () => {

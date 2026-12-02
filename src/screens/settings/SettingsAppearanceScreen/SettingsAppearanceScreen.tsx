@@ -18,6 +18,7 @@ import {
 import { Appbar, List, SafeAreaView, SegmentedControl } from '@components';
 import { AppearanceSettingsScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
+import { normalizeThemeSeed, supportsCustomThemeColor } from '@theme/custom';
 import { darkThemes, lightThemes, E_PAPER_THEME_ID } from '@theme/md3';
 import {
   DYNAMIC_THEME_ID,
@@ -40,7 +41,10 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
   ];
   const [isAmoledBlack = false, setAmoledBlack] =
     useMMKVBoolean('AMOLED_BLACK');
-  const [, setCustomAccentColor] = useMMKVString('CUSTOM_ACCENT_COLOR');
+  const [savedThemeColor, setSavedThemeColor] = useMMKVString(
+    'CUSTOM_ACCENT_COLOR',
+  );
+  const themeColor = normalizeThemeSeed(savedThemeColor) ?? theme.primary;
 
   const {
     showHistoryTab,
@@ -60,11 +64,7 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
 
   const colorScheme = Appearance.getColorScheme() ?? 'light';
   const actualThemeMode: Exclude<ThemeMode, 'system'> =
-    themeMode !== 'system'
-      ? themeMode
-      : colorScheme === 'unspecified'
-      ? 'light'
-      : colorScheme;
+    themeMode !== 'system' ? themeMode : colorScheme;
   const availableThemes = useMemo(() => {
     const themes = actualThemeMode === 'light' ? lightThemes : darkThemes;
     if (!isDynamicThemeAvailable) {
@@ -81,12 +81,7 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
     return [dynamicTheme, ...themes];
   }, [actualThemeMode, theme]);
 
-  /**
-   * Accent Color Modal
-   */
-  const [accentColorModal, setAccentColorModal] = useState(false);
-  const showAccentColorModal = () => setAccentColorModal(true);
-  const hideAccentColorModal = () => setAccentColorModal(false);
+  const [themeColorModal, setThemeColorModal] = useState(false);
 
   /**
    * Language Picker Modal
@@ -168,7 +163,7 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
 
   const selectTheme = (selectedTheme: ThemeColors) => {
     setThemeId(selectedTheme.id);
-    setCustomAccentColor(undefined);
+    setSavedThemeColor(undefined);
   };
 
   const handleThemeSelect = (selectedTheme: ThemeColors) => {
@@ -266,14 +261,14 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
               theme={theme}
             />
           ) : null}
-          {theme.id === DYNAMIC_THEME_ID ? null : (
+          {supportsCustomThemeColor(theme.id) ? (
             <List.ColorItem
-              title={getString('appearanceScreen.accentColor')}
-              color={Color(theme.primary)}
-              onPress={showAccentColorModal}
+              title={getString('appearanceScreen.customThemeColor')}
+              color={Color(themeColor)}
+              onPress={() => setThemeColorModal(true)}
               theme={theme}
             />
-          )}
+          ) : null}
           <List.SubHeader theme={theme}>
             {getString('common.display')}
           </List.SubHeader>
@@ -353,11 +348,11 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
       </ScrollView>
 
       <ColorPickerModal
-        title={getString('appearanceScreen.accentColor')}
-        visible={accentColorModal}
-        closeModal={hideAccentColorModal}
-        color={theme.primary}
-        onSubmit={val => setCustomAccentColor(val)}
+        title={getString('appearanceScreen.customThemeColor')}
+        visible={themeColorModal && supportsCustomThemeColor(theme.id)}
+        closeModal={() => setThemeColorModal(false)}
+        color={themeColor}
+        onSubmit={val => setSavedThemeColor(normalizeThemeSeed(val))}
         theme={theme}
         showAccentColors={true}
       />
