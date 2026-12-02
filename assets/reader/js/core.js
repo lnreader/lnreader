@@ -1509,28 +1509,30 @@ var textOptions = (function () {
       html = textVide.textVide(rawHTML);
     }
 
-    if (settings.removeExtraParagraphSpacing) {
-      html = /<br>|(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/.test(html)
-        ? html
-            .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
-            .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
-            .replace(
-              /<br>\s*<br>[^]+/,
-              _ =>
-                `${
-                  /\/p>/.test(_)
-                    ? _.replace(
-                        /<br>\s*<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*<br>\s*<br>))\s*/g,
-                        '',
-                      )
-                    : _
-                }`,
-            ) //if p found, delete all double br near p
-            .replace(
-              /<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*(?:<[^>]+>\s*)*<br>))\s*/g,
-              '',
-            )
-        : html;
+    if (
+      settings.removeExtraParagraphSpacing &&
+      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/.test(html)
+    ) {
+      //verify if the targeted elements exist in the first place.
+      html
+        .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
+        .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
+        .replace(
+          /<br>\s*<br>[^]+/,
+          _ =>
+            `${
+              /\/p>/.test(_)
+                ? _.replace(
+                    /<br>\s*<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*<br>\s*<br>))\s*/g,
+                    '',
+                  )
+                : _
+            }`,
+        ) //if p found, delete all double br near p
+        .replace(
+          /<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*(?:<[^>]+>\s*)*<br>))\s*/g,
+          '',
+        );
     }
     return html;
   };
