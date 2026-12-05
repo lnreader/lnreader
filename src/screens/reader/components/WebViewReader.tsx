@@ -88,7 +88,7 @@ const onLogMessage = (payload: { nativeEvent: { data: string } }) => {
   const dataPayload = JSON.parse(payload.nativeEvent.data);
   if (dataPayload) {
     if (dataPayload.type === 'console') {
-      /* eslint-disable no-console */
+      /* oxlint-disable no-console */
       console.info(`[Console] ${JSON.stringify(dataPayload.msg, null, 2)}`);
     }
   }
@@ -230,7 +230,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   // were swapped into the loaded page.
   const chapterReaderSettings = useMemo(
     () => readReaderSettings(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [documentChapter.id],
   );
 
@@ -238,7 +238,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const pluginCustomJS = useMemo(
     () => hasPluginCustomJS(plugin?.id),
     // Re-checked per chapter, as a plugin update can add or drop its script.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [plugin?.id, documentChapter.id],
   );
   const nextChapterScreenVisible = useRef<boolean>(false);
@@ -687,7 +687,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     };
     webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
     // `createShell` only reads values that are dependencies already.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [
     documentChapter,
     getRebuildTarget,

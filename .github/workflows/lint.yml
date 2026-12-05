@@ -50,5 +50,5 @@ jobs:
       - name: Generate Environment Variables
         run: pnpm generate:env:debug
 
-      - name: Run ESLint
+      - name: Run Oxlint and ESLint
         run: pnpm run lint
