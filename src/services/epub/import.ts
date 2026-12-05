@@ -194,6 +194,18 @@ export const importEpub = async (
       getString('advancedSettingsScreen.importFailed'),
       (error as Error).message,
     );
+  } finally {
+    // The copied EPUB and what is left of its extracted files are only needed
+    // while importing.
+    for (const tempPath of [epubFilePath, epubDirPath]) {
+      try {
+        if (await NativeFile.exists(tempPath)) {
+          await NativeFile.unlink(tempPath);
+        }
+      } catch {
+        // Import cleanup must not replace the import's result.
+      }
+    }
   }
 
   setMeta(meta => ({
