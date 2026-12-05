@@ -1,17 +1,15 @@
 const { defineConfig, globalIgnores } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
-const { FlatCompat } = require('@eslint/eslintrc');
-const tseslint = require('@typescript-eslint/eslint-plugin');
 
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
+const eslintOnlyRules = new Set([
+  'no-dupe-args',
+  'react/no-deprecated',
+  'react/require-render-return',
+  'react-hooks/config',
+  'react-hooks/gating',
+]);
 
-const testFiles = [
-  '**/__tests__/**/*.[jt]s?(x)',
-  '**/?(*.)+(spec|test).[jt]s?(x)',
-];
-
+// Preserve Expo's import resolution and rules Oxlint does not cover.
 module.exports = defineConfig([
   globalIgnores([
     'android/**',
@@ -22,46 +20,17 @@ module.exports = defineConfig([
     'coverage/**',
     'assets/**',
   ]),
-  expoConfig,
-  ...compat
-    .extends('plugin:testing-library/react', 'plugin:jest/recommended')
-    .map(config => ({
-      ...config,
-      files: testFiles,
-    })),
-
-  {
-    files: ['**/*.{js,jsx,ts,tsx}'],
-    plugins: {
-      '@typescript-eslint': tseslint,
-    },
-    rules: {
-      'no-shadow': 'off',
-      'no-undef': 'off',
-      'no-console': 'error',
-
-      '@typescript-eslint/no-shadow': 'warn',
-
-      'react-hooks/exhaustive-deps': 'warn',
-      'react-hooks/static-components': 'warn',
-      'react-hooks/purity': 'warn',
-      'react-hooks/set-state-in-effect': 'warn',
-      'react-hooks/refs': 'warn',
-      'react-hooks/immutability': 'warn',
-      'react/no-children-prop': 'warn',
-
-      'react/display-name': 'off',
-
-      curly: ['error', 'multi-line', 'consistent'],
-      'no-useless-return': 'error',
-      'block-scoped-var': 'error',
-      'no-var': 'error',
-      'prefer-const': 'error',
-      'no-dupe-else-if': 'error',
-      'no-duplicate-imports': 'error',
-
-      '@react-native/no-deep-imports': 'off',
-      '@typescript-eslint/no-require-imports': 'off',
-    },
-  },
+  ...expoConfig.map(config =>
+    config.rules
+      ? {
+          ...config,
+          rules: Object.fromEntries(
+            Object.entries(config.rules).filter(
+              ([rule]) =>
+                rule.startsWith('import/') || eslintOnlyRules.has(rule),
+            ),
+          ),
+        }
+      : config,
+  ),
 ]);

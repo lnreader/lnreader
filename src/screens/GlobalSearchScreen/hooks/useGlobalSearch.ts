@@ -157,7 +157,7 @@ export const useGlobalSearch = ({
   );
 
   const debouncedGlobalSearch = useMemo(
-    () => debounce(globalSearch, 300), // eslint-disable-line react-hooks/refs
+    () => debounce(globalSearch, 300), // oxlint-disable-line react/refs
     [globalSearch],
   );
 
