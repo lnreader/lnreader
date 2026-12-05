@@ -1,0 +1,44 @@
+AGENTS.md
+  s_6cb045ce404170::t_ff7c495ac79985 32-33,47,55-56
+package.json
+  s_6cb045ce404170::t_ff7c495ac79985 26-27,169
+CONTRIBUTING.md
+  s_6cb045ce404170::t_ff7c495ac79985 60-61
+tsconfig.json
+  s_6cb045ce404170::t_ff7c495ac79985 12
+.oxlintrc.json
+  s_6cb045ce404170::t_ff7c495ac79985 3,34-37,82
+.github/workflows/lint.yml
+  s_6cb045ce404170::t_ff7c495ac79985 16,53
+pnpm-lock.yaml
+  s_6cb045ce404170::t_1bea76d124a9cc 9088,9090-9092
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d97946ec2bad1c9f44e9a272673efb5a070e330d",
+  "prompts": {
+    "6cb045ce404170a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
+      "total_additions": 33,
+      "total_deletions": 19,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  },
+  "sessions": {
+    "s_6cb045ce404170": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
