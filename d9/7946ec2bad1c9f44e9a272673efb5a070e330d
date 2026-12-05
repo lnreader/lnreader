@@ -1,44 +1,203 @@
-AGENTS.md
-  s_6cb045ce404170::t_ff7c495ac79985 32-33,47,55-56
-package.json
-  s_6cb045ce404170::t_ff7c495ac79985 26-27,169
-CONTRIBUTING.md
-  s_6cb045ce404170::t_ff7c495ac79985 60-61
 tsconfig.json
   s_6cb045ce404170::t_ff7c495ac79985 12
-.oxlintrc.json
-  s_6cb045ce404170::t_ff7c495ac79985 3,34-37,82
 .github/workflows/lint.yml
   s_6cb045ce404170::t_ff7c495ac79985 16,53
+  human 16,53
+AGENTS.md
+  s_6cb045ce404170::t_ff7c495ac79985 32-33,47,55-56
+  human 32-33,47,55-56
+CONTRIBUTING.md
+  s_6cb045ce404170::t_ff7c495ac79985 60-61
+  human 60-62
+.oxlintrc.json
+  s_6cb045ce404170::t_ff7c495ac79985 3,34-37,82
+  human 3
+package.json
+  s_6cb045ce404170::t_ff7c495ac79985 26-27,169
+  human 26-27,129-130,171-172
 pnpm-lock.yaml
-  s_6cb045ce404170::t_1bea76d124a9cc 9088,9090-9092
+  human 9088,9090-9092
+eslint.config.js
+  human 1-36
+src/screens/more/About.tsx
+  human 14,18
 ---
 {
-  "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.7",
-  "base_commit_sha": "d97946ec2bad1c9f44e9a272673efb5a070e330d",
+  "attestations": [
+    {
+      "entries": [
+        {
+          "accepted_lines": 1,
+          "added_lines": 1,
+          "deleted_lines": 0,
+          "hash": "s_6cb045ce404170::t_ff7c495ac79985",
+          "lines": "12",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "tsconfig.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_6cb045ce404170::t_ff7c495ac79985",
+          "lines": "16,53",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "16,53",
+          "overridden_lines": 0
+        }
+      ],
+      "file": ".github/workflows/lint.yml"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 5,
+          "added_lines": 5,
+          "deleted_lines": 0,
+          "hash": "s_6cb045ce404170::t_ff7c495ac79985",
+          "lines": "32-33,47,55-56",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 5,
+          "hash": "human",
+          "lines": "32-33,47,55-56",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "AGENTS.md"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 2,
+          "added_lines": 2,
+          "deleted_lines": 0,
+          "hash": "s_6cb045ce404170::t_ff7c495ac79985",
+          "lines": "60-61",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 3,
+          "hash": "human",
+          "lines": "60-62",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "CONTRIBUTING.md"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 6,
+          "added_lines": 6,
+          "deleted_lines": 0,
+          "hash": "s_6cb045ce404170::t_ff7c495ac79985",
+          "lines": "3,34-37,82",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 1,
+          "hash": "human",
+          "lines": "3",
+          "overridden_lines": 0
+        }
+      ],
+      "file": ".oxlintrc.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 3,
+          "added_lines": 3,
+          "deleted_lines": 0,
+          "hash": "s_6cb045ce404170::t_ff7c495ac79985",
+          "lines": "26-27,169",
+          "overridden_lines": 0
+        },
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 6,
+          "hash": "human",
+          "lines": "26-27,129-130,171-172",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "package.json"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 4,
+          "added_lines": 4,
+          "deleted_lines": 1321,
+          "hash": "human",
+          "lines": "9088,9090-9092",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "pnpm-lock.yaml"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 36,
+          "hash": "human",
+          "lines": "1-36",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "eslint.config.js"
+    },
+    {
+      "entries": [
+        {
+          "accepted_lines": 0,
+          "added_lines": 0,
+          "deleted_lines": 2,
+          "hash": "human",
+          "lines": "14,18",
+          "overridden_lines": 0
+        }
+      ],
+      "file": "src/screens/more/About.tsx"
+    }
+  ],
+  "base_commit_sha": "d7072a1b6d7b55f877c33d2eb9d47ab6c2649209",
+  "branch": "codex/remove-eslint",
+  "commit_sha": "d97946ec2bad1c9f44e9a272673efb5a070e330d",
+  "commit_time": "2026-12-05T16:20:20+05:30",
+  "commit_type": "direct_commit",
+  "harness_aidlc_version": "1.4.38",
   "prompts": {
-    "6cb045ce404170a1": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
-        "model": "gpt-6.2-sol"
-      },
+    "human": {
+      "accepted_lines": 4,
+      "agent_id": null,
       "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>",
-      "total_additions": 33,
-      "total_deletions": 19,
-      "accepted_lines": 0,
-      "overriden_lines": 0
+      "overriden_lines": 0,
+      "total_additions": 4,
+      "total_deletions": 1376
     }
   },
-  "sessions": {
-    "s_6cb045ce404170": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
-    }
-  }
+  "repo": "https://github.com/LNReader/lnreader",
+  "schema_version": "authorship/3.0.0"
 }
