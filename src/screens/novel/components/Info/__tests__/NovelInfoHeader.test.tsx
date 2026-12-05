@@ -1,15 +1,15 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@test-utils';
 import type { ThemeColors } from '@theme/types';
 import type { NovelInfo } from '@database/types';
 import NovelInfoHeader from '../NovelInfoHeader';
 
 const mockFollowNovel = jest.fn();
 const mockGetDownloadedChapterIds = jest.fn();
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);
 
 jest.mock('@screens/novel/NovelContext', () => ({
   useNovelAction: () => mockFollowNovel,
