@@ -313,6 +313,51 @@ export const createBootstrapService = (
     }
   };
 
+  /**
+   * Re-reads every chapter the list has loaded (`loadedBatch` batches), with a
+   * fresh count: writes can change which chapters a filter keeps.
+   */
+  const reloadLoadedChapters = async ({
+    novel,
+    pages,
+    pageIndex,
+    settingsSort,
+    settingsFilter,
+    loadedBatch,
+    excludedScanlators,
+  }: {
+    novel: NovelInfo;
+    pages: string[];
+    pageIndex: number;
+    settingsSort: ChapterOrderKey;
+    settingsFilter: ChapterFilterKey[];
+    loadedBatch: number;
+    excludedScanlators?: string[];
+  }): Promise<Pick<ChapterLoadResult, 'chapters' | 'batchInformation'>> => {
+    const page = pages[pageIndex] ?? '1';
+    const chapterCount = await deps.getChapterCount(
+      novel.id,
+      page,
+      settingsFilter,
+      excludedScanlators,
+    );
+    const total = getLastBatchIndex(chapterCount);
+    const batch = Math.min(Math.max(loadedBatch, 0), total);
+    const chapters = await deps.getPageChapters(
+      novel.id,
+      settingsSort,
+      settingsFilter,
+      page,
+      undefined,
+      (batch + 1) * CHAPTER_BATCH_SIZE,
+      excludedScanlators,
+    );
+    return {
+      chapters,
+      batchInformation: { batch, total, totalChapters: chapterCount },
+    };
+  };
+
   const bootstrapNovelAsync = async ({
     novel,
     novelPath,
@@ -485,6 +530,7 @@ export const createBootstrapService = (
     getChaptersForPage,
     getNextChapterBatch,
     loadUpToBatch,
+    reloadLoadedChapters,
     bootstrapNovelAsync,
     bootstrapNovelSync,
   };
