@@ -1,0 +1,89 @@
+eslint.config.js
+  s_6cb045ce404170::t_2746bb2f99bd23 12
+  s_6cb045ce404170::t_79d5d14f739145 4-10,23-35
+.oxlintrc.json
+  s_6cb045ce404170::t_2746bb2f99bd23 149-150
+  s_6cb045ce404170::t_748f863b8dbfc5 1-148,151-218
+.github/workflows/lint.yml
+  s_6cb045ce404170::t_ea95c2f385aebe 53
+AGENTS.md
+  s_6cb045ce404170::t_60a0de096b279a 32-33,47,55-56,59
+CONTRIBUTING.md
+  s_6cb045ce404170::t_cc787a5fce8966 60-62
+src/components/AppLock/AppLockGate.tsx
+  s_6cb045ce404170::t_aebce6933ed4dd 69
+src/components/AppUpdateChecker/useAppUpdateChecker.ts
+  s_6cb045ce404170::t_1ebf73d0934c75 132
+src/database/db.ts
+  s_6cb045ce404170::t_6c4adaebff9e0e 1
+src/database/manager/liveQuery.ts
+  s_6cb045ce404170::t_868f6d0a59a0b2 46
+src/database/manager/queue.ts
+  s_6cb045ce404170::t_40cb19e53fb148 39
+src/database/queries/__tests__/CategoryQueries.test.ts
+  s_6cb045ce404170::t_7968b87897a5dd 324,369
+src/database/queries/__tests__/testDb.ts
+  s_6cb045ce404170::t_517ae79df91841 1
+src/hooks/persisted/useSettings.ts
+  s_6cb045ce404170::t_8a2d81f17b7e3c 584
+src/hooks/persisted/useTheme.ts
+  s_6cb045ce404170::t_51b1cb4abddaa2 206
+src/hooks/persisted/useTrackedNovel.ts
+  s_6cb045ce404170::t_fdf2013ff4eaf9 70
+src/navigators/ReaderStack.tsx
+  s_6cb045ce404170::t_fd6372fdbe6846 31
+src/navigators/types/index.ts
+  s_6cb045ce404170::t_c1e651cb449bee 217
+src/screens/GlobalSearchScreen/hooks/useGlobalSearch.ts
+  s_6cb045ce404170::t_7f79d89880ed76 160
+src/screens/browse/discover/AniListTopNovels.tsx
+  s_6cb045ce404170::t_366df9386b3c47 150
+src/screens/browse/discover/MalTopNovels.tsx
+  s_6cb045ce404170::t_759deee75d5dce 73
+src/screens/more/TaskQueueScreen.tsx
+  s_6cb045ce404170::t_d05ddabad72801 41
+src/screens/reader/ReaderScreen.tsx
+  s_6cb045ce404170::t_2ed924b234895d 196,201,208
+src/screens/reader/components/Hooks/useTextModifications.ts
+  s_6cb045ce404170::t_a10fec290c1365 32
+src/screens/reader/components/WebViewReader.tsx
+  s_6cb045ce404170::t_a0d7d83e9c72f5 91,233,241,690
+src/screens/reader/hooks/useTimeTracking.ts
+  s_6cb045ce404170::t_16b02e5915ea41 16
+src/screens/settings/SettingsBackupScreen/Components/GoogleDriveModal.tsx
+  s_6cb045ce404170::t_3971b19fad163e 332
+src/screens/settings/SettingsCustomCodeScreen/Components/SettingsWebView.tsx
+  s_6cb045ce404170::t_4f21de4a97edc3 28
+src/screens/settings/SettingsGeneralScreen/modals/DownloadCooldownModal.tsx
+  s_6cb045ce404170::t_89661bdc36c8fc 55
+src/screens/settings/SettingsReaderScreen/components/SettingsReaderWebView.tsx
+  s_6cb045ce404170::t_6c26a1bba0684f 229
+src/screens/settings/SettingsTrackerScreen.tsx
+  s_6cb045ce404170::t_9bbe9500ea8a9c 80
+src/utils/customCode.ts
+  s_6cb045ce404170::t_6275fb63585a90 57,65
+src/utils/mmkv/zustand-adapter.ts
+  s_6cb045ce404170::t_841486d2f7132c 20,37,52
+src/utils/showToast.ts
+  s_6cb045ce404170::t_9a267b0cc2b6a9 6
+package.json
+  s_6cb045ce404170::t_3a60e8f271f2ea 26-27,131,140,171
+pnpm-lock.yaml
+  s_6cb045ce404170::t_75941ef7b4da3d 282-284,309-311,1950-2071,5607-5619,8925-8981,13303-13324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "86c64ab9c4f10a16199b7e79347e37058b63981d",
+  "prompts": {},
+  "sessions": {
+    "s_6cb045ce404170": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
