@@ -51,8 +51,9 @@ const SwitchItem: React.FC<SwitchItemProps> = ({
     onLongPress={onLongPress}
   >
     {/* Display-only: the Pressable owns touch, long press, ripple and
-        accessibility, so the Compose switch never toggles on its own and the
-        row isn't announced twice. */}
+        accessibility. Compose's ListItem is a Surface that consumes every
+        down, and Host then cancels the JS touch, so native touches must not
+        reach it; this also stops the switch toggling on its own. */}
     <View
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"

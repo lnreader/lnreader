@@ -78,10 +78,13 @@ const Item: React.FC<ItemProps> = ({
       disabled={!pressable}
       onPress={onPress}
     >
-      {/* Display-only: the Pressable owns touch, ripple and accessibility, so
-          the Compose semantics are hidden to avoid announcing the row twice. */}
+      {/* Display-only: the Pressable owns touch, ripple and accessibility.
+          Compose's ListItem is a Surface that consumes every down, and Host
+          then cancels the JS touch, so native touches must not reach it. The
+          Compose semantics are hidden to avoid announcing the row twice. */}
       <View
         importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
         style={description ? styles.twoLineItem : styles.oneLineItem}
       >
         <Host matchContents={{ vertical: true }}>
