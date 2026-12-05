@@ -241,6 +241,8 @@ mark.lnreader-search-match-active {
   left: 0;
   top: 0;
   user-select: none;
+  /* Above the footer, seekbar and TTS controller. */
+  z-index: 2147483647;
 }
 
 #Image-Modal.show {
