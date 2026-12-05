@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
-import { Provider, List as PaperList } from 'react-native-paper';
+import { useState } from 'react';
+import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import { Provider } from 'react-native-paper';
 
 import { getTracker, useTheme, useTracker } from '@hooks/persisted';
 import { Appbar, ConfirmationDialog, List, SafeAreaView } from '@components';
@@ -11,68 +11,20 @@ import { authenticateWithCredentials as mangaUpdatesAuth } from '@services/Track
 import { authenticateWithCredentials as kitsuAuth } from '@services/Trackers/kitsu';
 import { showToast } from '@utils/showToast';
 
-interface TrackerCheckIconProps {
-  theme: any;
-  checked: boolean;
-}
-
-const TrackerCheckIcon = ({
-  theme,
-  checked,
-  ...props
-}: TrackerCheckIconProps) => {
-  if (!checked) {
-    return null;
-  }
-  return (
-    <PaperList.Icon
-      {...props}
-      color={theme.primary}
-      icon="check"
-      style={styles.iconStyle}
-    />
-  );
-};
-
-const AniListLogo = () => (
-  <View style={styles.logoContainer}>
-    <Image
-      source={require('../../../assets/anilist.png')}
-      style={styles.trackerLogo}
-      fadeDuration={0}
-    />
-  </View>
+const TrackerLogo = ({ source }: { source: ImageSourcePropType }) => (
+  <Image source={source} style={styles.trackerLogo} fadeDuration={0} />
 );
 
-const MyAnimeListLogo = () => (
-  <View style={styles.logoContainer}>
-    <Image
-      source={require('../../../assets/mal.png')}
-      style={styles.trackerLogo}
-      fadeDuration={0}
-    />
-  </View>
+const aniListLogo = (
+  <TrackerLogo source={require('../../../assets/anilist.png')} />
 );
-
-const MangaUpdatesLogo = () => (
-  <View style={styles.logoContainer}>
-    <Image
-      source={require('../../../assets/mangaupdates.png')}
-      style={styles.trackerLogo}
-      fadeDuration={0}
-    />
-  </View>
+const myAnimeListLogo = (
+  <TrackerLogo source={require('../../../assets/mal.png')} />
 );
-
-const KitsuLogo = () => (
-  <View style={styles.logoContainer}>
-    <Image
-      source={require('../../../assets/kitsu.png')}
-      style={styles.trackerLogo}
-      fadeDuration={0}
-    />
-  </View>
+const mangaUpdatesLogo = (
+  <TrackerLogo source={require('../../../assets/mangaupdates.png')} />
 );
+const kitsuLogo = <TrackerLogo source={require('../../../assets/kitsu.png')} />;
 
 const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
   const theme = useTheme();
@@ -125,50 +77,6 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
     }
   };
 
-  const renderAniListRight = useCallback(
-    (props: any) => (
-      <TrackerCheckIcon
-        {...props}
-        theme={theme}
-        checked={isTrackerAuthenticated('AniList')}
-      />
-    ),
-    [theme, isTrackerAuthenticated],
-  );
-
-  const renderMyAnimeListRight = useCallback(
-    (props: any) => (
-      <TrackerCheckIcon
-        {...props}
-        theme={theme}
-        checked={isTrackerAuthenticated('MyAnimeList')}
-      />
-    ),
-    [theme, isTrackerAuthenticated],
-  );
-
-  const renderMangaUpdatesRight = useCallback(
-    (props: any) => (
-      <TrackerCheckIcon
-        {...props}
-        theme={theme}
-        checked={isTrackerAuthenticated('MangaUpdates')}
-      />
-    ),
-    [theme, isTrackerAuthenticated],
-  );
-
-  const renderKitsuRight = useCallback(
-    (props: any) => (
-      <TrackerCheckIcon
-        {...props}
-        theme={theme}
-        checked={isTrackerAuthenticated('Kitsu')}
-      />
-    ),
-    [theme, isTrackerAuthenticated],
-  );
-
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   return (
@@ -191,11 +99,10 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             <List.SubHeader theme={theme}>
               {getString('trackingScreen.services')}
             </List.SubHeader>
-            <PaperList.Item
+            <List.Item
               title="AniList"
-              titleStyle={{ color: theme.onSurface }}
-              left={AniListLogo}
-              right={renderAniListRight}
+              left={aniListLogo}
+              right={isTrackerAuthenticated('AniList') ? 'check' : undefined}
               onPress={async () => {
                 if (isTrackerAuthenticated('AniList')) {
                   showModal('AniList');
@@ -206,14 +113,14 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                   }
                 }
               }}
-              rippleColor={theme.rippleColor}
-              style={styles.listItem}
+              theme={theme}
             />
-            <PaperList.Item
+            <List.Item
               title="MyAnimeList"
-              titleStyle={{ color: theme.onSurface }}
-              left={MyAnimeListLogo}
-              right={renderMyAnimeListRight}
+              left={myAnimeListLogo}
+              right={
+                isTrackerAuthenticated('MyAnimeList') ? 'check' : undefined
+              }
               onPress={async () => {
                 if (isTrackerAuthenticated('MyAnimeList')) {
                   showModal('MyAnimeList');
@@ -224,14 +131,14 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                   }
                 }
               }}
-              rippleColor={theme.rippleColor}
-              style={styles.listItem}
+              theme={theme}
             />
-            <PaperList.Item
+            <List.Item
               title="MangaUpdates"
-              titleStyle={{ color: theme.onSurface }}
-              left={MangaUpdatesLogo}
-              right={renderMangaUpdatesRight}
+              left={mangaUpdatesLogo}
+              right={
+                isTrackerAuthenticated('MangaUpdates') ? 'check' : undefined
+              }
               onPress={() => {
                 if (isTrackerAuthenticated('MangaUpdates')) {
                   showModal('MangaUpdates');
@@ -239,14 +146,12 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                   showCredentialLogin('MangaUpdates');
                 }
               }}
-              rippleColor={theme.rippleColor}
-              style={styles.listItem}
+              theme={theme}
             />
-            <PaperList.Item
+            <List.Item
               title="Kitsu"
-              titleStyle={{ color: theme.onSurface }}
-              left={KitsuLogo}
-              right={renderKitsuRight}
+              left={kitsuLogo}
+              right={isTrackerAuthenticated('Kitsu') ? 'check' : undefined}
               onPress={() => {
                 if (isTrackerAuthenticated('Kitsu')) {
                   showModal('Kitsu');
@@ -254,8 +159,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                   showCredentialLogin('Kitsu');
                 }
               }}
-              rippleColor={theme.rippleColor}
-              style={styles.listItem}
+              theme={theme}
             />
             <List.InfoItem
               title={getString('trackingScreen.info')}
@@ -357,20 +261,10 @@ const styles = StyleSheet.create({
   screenPadding: {
     paddingVertical: 8,
   },
-  logoContainer: {
-    paddingLeft: 16,
-    justifyContent: 'center',
-  },
   trackerLogo: {
     width: 32,
     height: 32,
     resizeMode: 'contain',
     borderRadius: 4,
-  },
-  listItem: {
-    paddingVertical: 12,
-  },
-  iconStyle: {
-    margin: 0,
   },
 });

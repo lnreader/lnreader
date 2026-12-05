@@ -27,7 +27,6 @@ import {
   toDynamicThemeColors,
 } from '@theme/dynamic';
 import { ThemeColors } from '@theme/types';
-import Color from 'color';
 import { formatDate, getDateFormatLabel } from '@utils/dateFormat';
 
 type ThemeMode = 'light' | 'dark' | 'system';
@@ -264,7 +263,7 @@ const AppearanceSettings = ({ navigation }: AppearanceSettingsScreenProps) => {
           {supportsCustomThemeColor(theme.id) ? (
             <List.ColorItem
               title={getString('appearanceScreen.customThemeColor')}
-              color={Color(themeColor)}
+              color={themeColor}
               onPress={() => setThemeColorModal(true)}
               theme={theme}
             />
