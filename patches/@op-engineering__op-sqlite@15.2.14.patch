@@ -1,0 +1,32 @@
+diff --git a/ios/OPSQLite.mm b/ios/OPSQLite.mm
+index e4e65e0ec91b42e1aa784093d40756480189b3c3..242810ef2b37debbb9553f7a6bb77e567bb4fa00 100644
+--- a/ios/OPSQLite.mm
++++ b/ios/OPSQLite.mm
+@@ -6,6 +6,12 @@
+ #import <ReactCommon/RCTTurboModule.h>
+ #import <jsi/jsi.h>
+ 
++// RN 0.88 drops RCTCxxBridge
++// Bridgeless _bridge is a proxy that still has runtime
++@interface RCTBridge (OPSQLiteRuntime)
++- (void *)runtime;
++@end
++
+ @implementation OPSQLite
+ 
+ @synthesize bridge = _bridge;
+@@ -33,12 +39,11 @@ - (NSDictionary *)getConstants {
+ }
+ 
+ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install) {
+-  RCTCxxBridge *cxxBridge = (RCTCxxBridge *)_bridge;
+-  if (cxxBridge == nil) {
++  if (_bridge == nil) {
+     return @false;
+   }
+ 
+-  auto jsiRuntime = (facebook::jsi::Runtime *)cxxBridge.runtime;
++  auto jsiRuntime = (facebook::jsi::Runtime *)[_bridge runtime];
+   if (jsiRuntime == nil) {
+     return @false;
+   }

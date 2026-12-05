@@ -3,6 +3,9 @@ import { act, render, screen } from '@testing-library/react-native';
 
 import Slider from '../Slider/Slider';
 
+// Jest prefers .ios files, so test the Android one
+jest.mock('../Slider/Slider', () => jest.requireActual('../Slider/Slider.tsx'));
+
 jest.mock('@hooks/persisted', () => ({
   useTheme: () => ({
     primary: '#6750a4',

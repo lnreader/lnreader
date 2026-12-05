@@ -1,31 +1,75 @@
-const { withDangerousMod } = require('@expo/config-plugins');
+const {
+  IOSConfig,
+  withDangerousMod,
+  withXcodeProject,
+} = require('@expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
-const withReaderAssets = (config) => {
-  config = withDangerousMod(config, [
+const SUBDIRS = ['css', 'js', 'fonts'];
+// A .bundle folder is copied whole, subfolders included
+const IOS_BUNDLE_NAME = 'ReaderAssets.bundle';
+
+const copyReaderAssets = (projectRoot, destRoot) => {
+  const sourceRoot = path.join(projectRoot, 'assets', 'reader');
+  fs.mkdirSync(destRoot, { recursive: true });
+  for (const subdir of SUBDIRS) {
+    const src = path.join(sourceRoot, subdir);
+    const dest = path.join(destRoot, subdir);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, dest, { recursive: true });
+    }
+  }
+};
+
+const withAndroidReaderAssets = config =>
+  withDangerousMod(config, [
     'android',
-    (config) => {
-      const projectRoot = config.modRequest.projectRoot;
-      const platformRoot = config.modRequest.platformProjectRoot;
-      const assetsDir = path.join(platformRoot, 'app', 'src', 'main', 'assets');
-      const sourceRoot = path.join(projectRoot, 'assets', 'reader');
-
-      fs.mkdirSync(assetsDir, { recursive: true });
-
-      for (const subdir of ['css', 'js', 'fonts']) {
-        const src = path.join(sourceRoot, subdir);
-        const dest = path.join(assetsDir, subdir);
-        if (fs.existsSync(src)) {
-          fs.cpSync(src, dest, { recursive: true });
-        }
-      }
-
+    config => {
+      copyReaderAssets(
+        config.modRequest.projectRoot,
+        path.join(
+          config.modRequest.platformProjectRoot,
+          'app',
+          'src',
+          'main',
+          'assets',
+        ),
+      );
       return config;
     },
   ]);
 
-  return config;
+// iOS reader pages inline these, see readerAssets.ts
+const withIosReaderAssets = config => {
+  config = withDangerousMod(config, [
+    'ios',
+    config => {
+      copyReaderAssets(
+        config.modRequest.projectRoot,
+        path.join(
+          config.modRequest.platformProjectRoot,
+          config.modRequest.projectName,
+          IOS_BUNDLE_NAME,
+        ),
+      );
+      return config;
+    },
+  ]);
+
+  return withXcodeProject(config, config => {
+    const { projectName } = config.modRequest;
+    IOSConfig.XcodeUtils.addResourceFileToGroup({
+      filepath: path.join(projectName, IOS_BUNDLE_NAME),
+      groupName: projectName,
+      isBuildFile: true,
+      project: config.modResults,
+    });
+    return config;
+  });
 };
+
+const withReaderAssets = config =>
+  withIosReaderAssets(withAndroidReaderAssets(config));
 
 module.exports = withReaderAssets;

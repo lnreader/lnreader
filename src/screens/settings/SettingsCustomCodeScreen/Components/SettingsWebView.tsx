@@ -15,6 +15,7 @@ import { getBatteryLevelSync } from 'react-native-device-info';
 import * as Speech from 'expo-speech';
 import { dummyHTML } from './dummies';
 import { useTheme } from '@hooks/persisted';
+import { inlineReaderAssets } from '@screens/reader/utils/readerAssets';
 
 type WebViewPostEvent = {
   type: string;
@@ -217,7 +218,7 @@ const SettingsWebView = () => {
 
   const webViewSource = useMemo(
     () => ({
-      html: `
+      html: inlineReaderAssets(`
             <html >
               <head>
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
@@ -302,7 +303,7 @@ const SettingsWebView = () => {
                                 document.addEventListener("DOMContentLoaded", fn);
                             </script>
             </html>
-            `,
+            `),
     }),
     [
       webViewCSS,

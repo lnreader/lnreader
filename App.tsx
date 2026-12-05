@@ -15,6 +15,7 @@ import AppErrorBoundary, {
 } from '@components/AppErrorBoundary/AppErrorBoundary';
 import CrashRecoveryGate from '@components/AppErrorBoundary/CrashRecoveryGate';
 import HiddenWebViewHost from '@components/HiddenWebViewHost';
+import ToastHost from '@components/ToastHost';
 import AppLockGate from '@components/AppLock/AppLockGate';
 
 import Main from './src/navigators/Main';
@@ -117,6 +118,7 @@ const Application = () => {
                 <Main />
               </AppLockGate>
               <HiddenWebViewHost />
+              <ToastHost />
             </ThemedPaperProvider>
           </SafeAreaProvider>
         </AppErrorBoundary>

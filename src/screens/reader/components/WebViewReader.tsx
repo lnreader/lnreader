@@ -13,6 +13,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import WebView from 'react-native-webview';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import color from 'color';
 
@@ -65,6 +66,11 @@ import {
 } from '../utils/ttsControllerPosition';
 import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
 import { createReaderLinkHandlers } from '../utils/handleReaderLink';
+import { inlineReaderAssets } from '../utils/readerAssets';
+
+// currentHeight is Android-only, iOS uses the top inset
+const STATUS_BAR_HEIGHT =
+  StatusBar.currentHeight ?? initialWindowMetrics?.insets.top ?? 0;
 
 export type WebViewPostEvent = {
   type: string;
@@ -685,7 +691,12 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         }
       }, CHAPTER_SWAP_TIMEOUT_MS),
     };
-    webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
+    webViewRef.current?.injectJavaScript(
+      buildSetChapterScript({
+        ...swapPayload,
+        html: inlineReaderAssets(swapPayload.html),
+      }),
+    );
     // `createShell` only reads values that are dependencies already.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [
@@ -720,7 +731,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       headers: shellPlugin?.imageRequestInit?.headers,
       method: shellPlugin?.imageRequestInit?.method,
       body: shellPlugin?.imageRequestInit?.body,
-      html: `
+      html: inlineReaderAssets(`
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
             chapterGeneralSettings.pageReaderDisableAnimation
@@ -735,7 +746,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               <link rel="stylesheet" href="${assetsUriPrefix}/css/tts.css">
               <style>
               :root {
-                --StatusBar-currentHeight: ${StatusBar.currentHeight}px;
+                --StatusBar-currentHeight: ${STATUS_BAR_HEIGHT}px;
                 --readerSettings-theme: ${initialReaderSettings.theme};
                 --readerSettings-padding: ${initialReaderSettings.padding}px;
                 --readerSettings-textSize: ${initialReaderSettings.textSize}px;
@@ -835,7 +846,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                   : ''
               }
           </html>
-          `,
+          `),
     };
   }, [shell]);
 
@@ -911,7 +922,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       inject('append', {
         afterChapterId: chapterId,
         chapter: next.chapter,
-        html: applyTextModifications(next.html, removeText, replaceText),
+        html: inlineReaderAssets(
+          applyTextModifications(next.html, removeText, replaceText),
+        ),
       });
     } catch (e) {
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));

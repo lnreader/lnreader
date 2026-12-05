@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, render, waitFor } from '@test-utils';
-import NativeShareReceiver from '@modules/native-share-receiver';
+import ShareReceiver from '@modules/native-share-receiver';
 import { backgroundTasks } from '@services/backgroundTasks';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
 import type { PluginItem } from '@plugins/types';
@@ -68,6 +68,8 @@ const testSource: PluginItem = {
   iconUrl: 'https://example.com/test-source.png',
 };
 
+// The global mock acts as Android's receiver
+const NativeShareReceiver = ShareReceiver as NonNullable<typeof ShareReceiver>;
 const mockGetMMKVObject = getMMKVObject as jest.Mock;
 const mockNavigate = navigationRef.navigate as jest.Mock;
 
