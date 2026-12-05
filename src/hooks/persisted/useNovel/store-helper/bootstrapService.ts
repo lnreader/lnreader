@@ -471,7 +471,7 @@ export const createBootstrapService = (
         settingsFilter.length === 0 &&
         pages.length === 1 &&
         (!excludedScanlators || excludedScanlators.length === 0)
-          ? novel.totalChapters ?? 0
+          ? (novel.totalChapters ?? 0)
           : deps.getChapterCountSync(
               novel.id,
               page,

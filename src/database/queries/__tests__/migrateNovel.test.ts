@@ -450,7 +450,7 @@ describe('migrateNovel', () => {
 
 describe('matchChapters', () => {
   const chapter = (id: number, chapterNumber: number | null): ChapterInfo =>
-    ({ id, name: `c${id}`, chapterNumber } as ChapterInfo);
+    ({ id, name: `c${id}`, chapterNumber }) as ChapterInfo;
 
   it('pairs chapters by number regardless of input order or gaps', () => {
     const matches = matchChapters(
@@ -491,7 +491,7 @@ describe('matchChapters', () => {
 
   it('never pairs chapters without a number', () => {
     const unnumbered = (id: number, chapterNumber: number | null) =>
-      ({ id, name: 'Prologue', chapterNumber } as ChapterInfo);
+      ({ id, name: 'Prologue', chapterNumber }) as ChapterInfo;
 
     const matches = matchChapters(
       'Novel',

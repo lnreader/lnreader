@@ -800,8 +800,8 @@ describe('selective backup data', () => {
         key === 'INSTALL_PLUGINS'
           ? '[{"id":"source"}]'
           : key === 'OTHER_SETTING'
-          ? 'kept'
-          : undefined,
+            ? 'kept'
+            : undefined,
       );
 
     await prepareBackupData('/cache', {
