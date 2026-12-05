@@ -1,6 +1,13 @@
+import { useEffect } from 'react';
+import { Text as RNText } from 'react-native';
+import { Image } from 'expo-image';
 import { fireEvent, render, screen } from '@test-utils';
 import type { ThemeColors } from '@theme/types';
-import { NovelGenres, NovelThumbnail } from '../NovelInfoComponents';
+import {
+  CoverImage,
+  NovelGenres,
+  NovelThumbnail,
+} from '../NovelInfoComponents';
 
 jest.mock('@hooks/persisted', () => ({
   useTheme: () => ({}),
@@ -40,6 +47,7 @@ jest.mock('react-native-safe-area-context', () => {
 });
 
 const theme = {
+  background: '#FFFBFE',
   onBackground: '#1C1B1F',
 } as ThemeColors;
 
@@ -115,5 +123,31 @@ describe('NovelThumbnail', () => {
     expect(expandedCover.props.iconSize).toBe(64);
     expect(expandedCover.props.contentFit).toBe('contain');
     expect(expandedCover.props.requestInit).toBeUndefined();
+  });
+});
+
+describe('CoverImage', () => {
+  it('keeps the header mounted when the backdrop cover fails to load', () => {
+    const onMount = jest.fn();
+    const HeaderContent = () => {
+      useEffect(onMount, []);
+      return <RNText>Header content</RNText>;
+    };
+
+    render(
+      <CoverImage
+        source={{ uri: 'file:///novels/local/2/' }}
+        theme={theme}
+        hideBackdrop={false}
+      >
+        <HeaderContent />
+      </CoverImage>,
+    );
+
+    fireEvent(screen.UNSAFE_getByType(Image), 'error');
+
+    expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+    expect(screen.getByText('Header content')).toBeTruthy();
+    expect(onMount).toHaveBeenCalledTimes(1);
   });
 });
