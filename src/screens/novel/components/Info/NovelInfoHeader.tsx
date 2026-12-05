@@ -234,23 +234,23 @@ const NovelInfoHeader = ({
                     <NovelInfo theme={theme}>{novel.artist}</NovelInfo>
                   </Row>
                 ) : null}
-                <Row style={styles.infoRow}>
-                  <MaterialCommunityIcons
-                    name={getStatusIcon(novelStatus)}
-                    size={14}
-                    color={theme.onSurfaceVariant}
-                    style={styles.marginRight}
-                  />
-                  <NovelInfo theme={theme}>
-                    {(novelStatus
-                      ? translateNovelStatus(novelStatus)
-                      : getString('novelScreen.unknownStatus')) +
-                      ' • ' +
-                      pluginName}
-                  </NovelInfo>
-                </Row>
               </>
             )}
+            <Row style={styles.infoRow}>
+              <MaterialCommunityIcons
+                name={getStatusIcon(novelStatus)}
+                size={14}
+                color={theme.onSurfaceVariant}
+                style={styles.marginRight}
+              />
+              <NovelInfo theme={theme}>
+                {(novelStatus
+                  ? translateNovelStatus(novelStatus)
+                  : getString('novelScreen.unknownStatus')) +
+                  ' • ' +
+                  pluginName}
+              </NovelInfo>
+            </Row>
           </View>
         </NovelInfoContainer>
       </CoverImage>
