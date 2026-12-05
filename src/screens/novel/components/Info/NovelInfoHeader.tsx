@@ -121,7 +121,7 @@ const NovelInfoHeader = ({
   }, [novel.pluginId, novel.cover]);
 
   const novelStatus = useMemo(
-    () => (novel.id !== 'NO_ID' ? novel.status ?? undefined : undefined),
+    () => (novel.id !== 'NO_ID' ? (novel.status ?? undefined) : undefined),
     [novel.id, novel.status],
   );
 

@@ -668,8 +668,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               nextChapterScreenVisible: nextChapterScreenVisible.current,
             })
           : rebuildTarget
-          ? { ...swapPayload, chapter: rebuildTarget.chapter }
-          : swapPayload;
+            ? { ...swapPayload, chapter: rebuildTarget.chapter }
+            : swapPayload;
       shellReadyRef.current = false;
       setShell(createShell(payload));
       return;
@@ -723,8 +723,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       html: `
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+            chapterGeneralSettings.pageReaderDisableAnimation
+              ? 'no-animation'
+              : ''
+          }">
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
               <link rel="stylesheet" href="${assetsUriPrefix}/css/index.css">
@@ -777,8 +779,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
             <body class="${
               chapterGeneralSettings.pageReader ? 'page-reader' : ''
             } ${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+              chapterGeneralSettings.pageReaderDisableAnimation
+                ? 'no-animation'
+                : ''
+            }">
               <div class="transition-chapter" style="transform: ${
                 isNextChapterScreenVisible
                   ? 'translateX(-100%)'

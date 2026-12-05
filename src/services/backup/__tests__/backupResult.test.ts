@@ -20,7 +20,7 @@ jest.mock('@i18n/translations', () => ({
     const pluralString = pluralStrings[key];
     const template = pluralString
       ? pluralString[options?.count === 1 ? 0 : 1]
-      : strings[key] ?? key;
+      : (strings[key] ?? key);
 
     return Object.entries(options ?? {}).reduce(
       (text, [name, value]) => text.replace(`%{${name}}`, String(value)),

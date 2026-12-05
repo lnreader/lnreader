@@ -70,8 +70,8 @@ export const Checkbox: React.FC<CheckboxProps> = ({
               status === 'indeterminate'
                 ? 'indeterminate'
                 : status
-                ? 'on'
-                : 'off'
+                  ? 'on'
+                  : 'off'
             }
             enabled={!disabled}
             colors={{

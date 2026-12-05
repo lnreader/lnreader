@@ -25,8 +25,8 @@
     "test:rn": "jest --selectProjects rn",
     "lint": "eslint ./src --ext .js,.jsx,.ts,.tsx",
     "lint:fix": "pnpm run lint --fix",
-    "format": "prettier --write \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
-    "format:check": "prettier --check \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
+    "format": "oxfmt --write \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
+    "format:check": "oxfmt --check \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
     "type-check": "tsc --noEmit",
     "clean:generated": "rm -rf .expo .rock android/build android/app/build android/app/.cxx modules/*/android/build modules/*/android/.cxx modules/*/lib src/generated tsconfig.tsbuildinfo modules/*/tsconfig.tsbuildinfo",
     "clean:full": "pnpm run clean:generated && rm -rf node_modules && pnpm install && cd android && ./gradlew clean && cd .. && npx expo start --clear",
@@ -140,6 +140,7 @@
     "jsdom": "20.0.3",
     "lint-staged": "^12.5.0",
     "nitrogen": "^0.37.2",
+    "oxfmt": "0.81.0",
     "react-native-nitro-modules": "^0.37.2",
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
@@ -169,11 +170,11 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
-      "prettier --write",
+      "oxfmt --write",
       "eslint --fix"
     ],
     "*.{json,md,css,scss,yml,yaml}": [
-      "prettier --write"
+      "oxfmt --write"
     ]
   },
   "engines": {

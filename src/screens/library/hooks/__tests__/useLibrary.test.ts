@@ -164,7 +164,7 @@ describe('useLibrary', () => {
 
     const { result } = renderHook(useLibrary);
     const novel = (id: number, genres: string | null) =>
-      ({ id, name: `Novel ${id}`, genres } as NovelInfo);
+      ({ id, name: `Novel ${id}`, genres }) as NovelInfo;
 
     act(() =>
       liveQueries.library([

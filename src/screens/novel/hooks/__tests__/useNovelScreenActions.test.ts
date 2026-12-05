@@ -37,7 +37,7 @@ jest.mock('../../NovelContext', () => ({
 }));
 
 const novel = { id: 1, name: 'Novel', pluginId: 'p', isLocal: false } as any;
-const ch = (id: number) => ({ id, isDownloaded: true } as any);
+const ch = (id: number) => ({ id, isDownloaded: true }) as any;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 const setup = (withNovel = true) =>

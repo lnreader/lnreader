@@ -149,8 +149,8 @@ const SnippetEditor = React.forwardRef<SnippetEditorHandle, SnippetEditorProps>(
                 highlightMode === 'off'
                   ? theme.outline
                   : highlightMode === 'on'
-                  ? theme.primary
-                  : theme.secondary
+                    ? theme.primary
+                    : theme.secondary
               }
               size={24}
               padding={10}
@@ -160,8 +160,8 @@ const SnippetEditor = React.forwardRef<SnippetEditorHandle, SnippetEditorProps>(
                   prev === 'off'
                     ? 'combined'
                     : prev === 'combined'
-                    ? 'on'
-                    : 'off',
+                      ? 'on'
+                      : 'off',
                 )
               }
             />
