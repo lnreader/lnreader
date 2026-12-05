@@ -13,7 +13,6 @@ import {
   StyleProp,
   StyleSheet,
   Text,
-  TextInput,
   TextInputProps,
   TextStyle,
   View,
@@ -21,6 +20,7 @@ import {
   useWindowDimensions,
   type HostInstance,
 } from 'react-native';
+import { TextInput } from 'react-native-gesture-handler';
 import Color from 'color';
 import { refractor } from 'refractor/core';
 import css from 'refractor/css';

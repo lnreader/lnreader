@@ -13,10 +13,20 @@ import { TextInput as PaperTextInput } from 'react-native-paper';
 
 import { useNavigation } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { ScrollView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { Dialog, IconButtonV2 } from '@components';
 import type { HighlightMode } from './Components/SimpleCodeEditor';
 import { useMMKVString } from 'react-native-mmkv';
 import { formatSnippet } from './formatSnippet';
+
+// Gesture Handler lets a drag over the native text input become a scroll.
+const AnimatedGestureScrollView = Animated.createAnimatedComponent(ScrollView);
+const EditorScrollView = React.forwardRef<
+  React.ComponentRef<typeof Animated.ScrollView>,
+  React.ComponentPropsWithoutRef<typeof Animated.ScrollView>
+>((props, ref) => <AnimatedGestureScrollView {...props} ref={ref} />);
+
 export type SnippetEditorHandle = {
   save: () => void;
   setCode: (val: string) => void;
@@ -167,6 +177,7 @@ const SnippetEditor = React.forwardRef<SnippetEditorHandle, SnippetEditorProps>(
             />
           </View>
           <KeyboardAwareScrollView
+            ScrollViewComponent={EditorScrollView}
             style={styles.scrollContainer}
             bottomOffset={100}
             nestedScrollEnabled
