@@ -29,8 +29,8 @@ pnpm install
 Run these from the repo root:
 
 ```bash
-pnpm run lint          # eslint ./src
-pnpm run lint:fix       # eslint --fix
+pnpm run lint          # Oxlint and ESLint
+pnpm run lint:fix       # Oxlint and ESLint with fixes
 pnpm run format:check   # oxfmt --check
 pnpm run format         # oxfmt --write
 pnpm run type-check     # tsc --noEmit
@@ -44,7 +44,7 @@ pnpm run test:coverage
 
 Always run `pnpm run check` (or at minimum lint + type-check + the relevant
 test project) before considering a change complete. A pre-commit hook
-(`husky` + `lint-staged`) runs Oxfmt and ESLint on staged files, and a
+(`husky` + `lint-staged`) runs Oxfmt, Oxlint, and ESLint on staged files, and a
 pre-push hook runs `type-check`, so failures here will also block commits/pushes.
 
 ## Code style
@@ -52,10 +52,11 @@ pre-push hook runs `type-check`, so failures here will also block commits/pushes
 - TypeScript, functional React components, hooks-based state.
 - Formatting is enforced by Oxfmt (`.oxfmtrc.json`) — don't hand-format,
   run `pnpm run format` instead.
-- ESLint config is `eslint.config.js` (flat config, based on `eslint-config-expo`).
+- Oxlint rules are configured in `.oxlintrc.json`. ESLint uses `eslint.config.js`
+  for Expo import resolution and React rules that Oxlint does not cover.
   Notable rules: `no-console` is an error (use the project's logging/toast
   utilities, not `console.*`), `prefer-const`, `no-var`, and several
-  `react-hooks/*` correctness rules are enforced.
+  React Hooks correctness rules are enforced.
 - Use the `@alias/*` path aliases defined in `tsconfig.json` (and mirrored in
   `jest.config.js`) instead of deep relative imports, e.g. `@components`,
   `@hooks`, `@database/*`, `@screens/*`, `@services/*`, `@utils/*`,

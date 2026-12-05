@@ -77,7 +77,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
     }
   };
 
-  // eslint-disable-next-line react-hooks/purity
+  // oxlint-disable-next-line react/purity
   const now = Date.now();
   return (
     <SafeAreaView excludeTop>
