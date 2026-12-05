@@ -3,7 +3,6 @@ import { StyleSheet, View, TextInput } from 'react-native';
 
 import { IconButton } from 'react-native-paper';
 import { ThemeColors } from '@theme/types';
-import { ChapterInfo, NovelInfo } from '@database/types';
 import { getString } from '@i18n/translations';
 import { Dialog } from '@components';
 
@@ -11,17 +10,14 @@ interface DownloadCustomChapterModalProps {
   theme: ThemeColors;
   hideModal: () => void;
   modalVisible: boolean;
-  novel: NovelInfo;
-  chapters: ChapterInfo[];
-  downloadChapters: (novel: NovelInfo, chapters: ChapterInfo[]) => void;
+  /** Downloads the next `amount` unread, undownloaded chapters. */
+  downloadChapters: (amount: number) => void;
 }
 
 const DownloadCustomChapterModal = ({
   theme,
   hideModal,
   modalVisible,
-  novel,
-  chapters,
   downloadChapters,
 }: DownloadCustomChapterModalProps) => {
   const [text, setText] = useState(0);
@@ -33,12 +29,7 @@ const DownloadCustomChapterModal = ({
 
   const onSubmit = () => {
     hideModal();
-    downloadChapters(
-      novel,
-      chapters
-        .filter(chapter => chapter.unread && !chapter.isDownloaded)
-        .slice(0, text),
-    );
+    downloadChapters(text);
   };
 
   const onChangeText = (txt: string) => {

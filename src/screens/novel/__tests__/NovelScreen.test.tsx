@@ -260,12 +260,15 @@ jest.mock('../components/EditInfoModal', () => {
 
 jest.mock('../components/DownloadCustomChapterModal', () => {
   const React = require('react');
-  const { Text } = require('react-native');
-  return () =>
+  const { Pressable, Text } = require('react-native');
+  return ({ downloadChapters }: { downloadChapters: (n: number) => void }) =>
     React.createElement(
-      Text,
-      { testID: 'download-custom-modal' },
-      'download-custom',
+      Pressable,
+      {
+        testID: 'download-custom-modal',
+        onPress: () => downloadChapters(1100),
+      },
+      React.createElement(Text, null, 'download-custom'),
     );
 });
 
@@ -402,11 +405,42 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     expect(mockGetPageChapters).toHaveBeenCalledWith(
       7,
       'positionDesc',
-      ['not-read', 'not-downloaded'],
+      ['not-downloaded', 'not-read'],
       '1',
       undefined,
       5,
       ['Group A'],
+    );
+  });
+
+  it('downloads a custom amount of unread chapters beyond the loaded ones', async () => {
+    const store = createStore();
+    wireStoreSelectors(store);
+    const next = Array.from({ length: 1100 }, (_, index) => ({
+      id: index + 1,
+      isDownloaded: false,
+      unread: true,
+    }));
+    mockGetPageChapters.mockResolvedValue(next);
+
+    render(
+      // @ts-expect-error narrowed test props
+      <NovelScreen navigation={navigation} route={route} />,
+    );
+
+    fireEvent.press(screen.getByTestId('download-custom-modal'));
+
+    await waitFor(() =>
+      expect(mockDownloadChapters).toHaveBeenCalledWith(baseNovel, next),
+    );
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      7,
+      'positionAsc',
+      ['not-downloaded', 'not-read'],
+      '1',
+      undefined,
+      1100,
+      [],
     );
   });
 

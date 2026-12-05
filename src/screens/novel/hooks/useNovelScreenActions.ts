@@ -24,7 +24,10 @@ type SelectionAction = {
 
 interface UseNovelScreenActionsOptions {
   /** The first `limit` undownloaded chapters of the list, loaded or not. */
-  getUndownloadedChapters: (limit: number) => Promise<ChapterInfo[]>;
+  getUndownloadedChapters: (
+    limit: number,
+    options?: { unreadOnly?: boolean },
+  ) => Promise<ChapterInfo[]>;
   clearSelection: () => void;
   novel?: NovelInfo;
   selectedIds: number[];
@@ -49,22 +52,31 @@ export const useNovelScreenActions = ({
   const { downloadChapters } = useDownload();
 
   const downloadAvailableChapters = useCallback(
-    async (amount: number | 'all' | 'unread') => {
+    async (
+      amount: number | 'all' | 'unread',
+      options?: { unreadOnly?: boolean },
+    ) => {
       if (!novel) {
         return;
       }
 
-      let availableChapters: ChapterInfo[] = [];
-      if (amount === 'all') {
-        availableChapters = await getAllUndownloadedChapters(novel.id);
-      } else if (amount === 'unread') {
-        availableChapters = await getAllUndownloadedAndUnreadChapters(novel.id);
-      } else if (isNumber(amount)) {
-        availableChapters = await getUndownloadedChapters(amount);
-      }
+      try {
+        let availableChapters: ChapterInfo[] = [];
+        if (amount === 'all') {
+          availableChapters = await getAllUndownloadedChapters(novel.id);
+        } else if (amount === 'unread') {
+          availableChapters = await getAllUndownloadedAndUnreadChapters(
+            novel.id,
+          );
+        } else if (isNumber(amount) && amount > 0) {
+          availableChapters = await getUndownloadedChapters(amount, options);
+        }
 
-      if (availableChapters.length > 0) {
-        downloadChapters(novel, availableChapters);
+        if (availableChapters.length > 0) {
+          downloadChapters(novel, availableChapters);
+        }
+      } catch (error) {
+        showToast(getErrorMessage(error));
       }
     },
     [downloadChapters, getUndownloadedChapters, novel],

@@ -104,8 +104,27 @@ describe('downloadAvailableChapters', () => {
 
     await setup().downloadAvailableChapters(5);
 
-    expect(mockGetUndownloadedChapters).toHaveBeenCalledWith(5);
+    expect(mockGetUndownloadedChapters).toHaveBeenCalledWith(5, undefined);
     expect(mockDownloadChapters).toHaveBeenCalledWith(novel, next);
+  });
+
+  it('passes the unread-only option through for custom amounts', async () => {
+    mockGetUndownloadedChapters.mockResolvedValue([]);
+
+    await setup().downloadAvailableChapters(1100, { unreadOnly: true });
+
+    expect(mockGetUndownloadedChapters).toHaveBeenCalledWith(1100, {
+      unreadOnly: true,
+    });
+  });
+
+  it('tells the user when the lookup fails instead of failing silently', async () => {
+    mockGetUndownloadedChapters.mockRejectedValue(new Error('db failed'));
+
+    await expect(setup().downloadAvailableChapters(5)).resolves.toBeUndefined();
+
+    expect(mockShowToast).toHaveBeenCalledWith('db failed');
+    expect(mockDownloadChapters).not.toHaveBeenCalled();
   });
 
   it('does nothing when every chapter is downloaded', async () => {

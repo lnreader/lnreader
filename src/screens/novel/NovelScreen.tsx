@@ -16,6 +16,7 @@ import { useBoolean } from '@hooks';
 import NovelScreenLoading from './components/LoadingAnimation/NovelScreenLoading';
 import { NovelScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
+import type { ChapterFilterKey } from '@database/constants';
 import NovelAppbar from './components/NovelAppbar';
 import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
@@ -63,17 +64,21 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   }, [novel, novelSettings, pageIndex, pages]);
 
   const getUndownloadedChapters = useCallback(
-    async (limit: number) => {
+    async (limit: number, options?: { unreadOnly?: boolean }) => {
       if (!novel) {
         return [];
       }
-      const filter = novelSettings.filter.filter(
-        key => key !== 'not-downloaded',
+      const filter: ChapterFilterKey[] = novelSettings.filter.filter(
+        key => key !== 'not-downloaded' && key !== 'not-read',
       );
+      filter.push('not-downloaded');
+      if (options?.unreadOnly || novelSettings.filter.includes('not-read')) {
+        filter.push('not-read');
+      }
       return getPageChapters(
         novel.id,
         novelSettings.sort ?? defaultChapterSort,
-        [...filter, 'not-downloaded'],
+        filter,
         pages[pageIndex],
         undefined,
         limit,
@@ -113,7 +118,6 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const {
     deleteDownloadedChapters,
     downloadAvailableChapters,
-    downloadChapters,
     selectionActions,
     shareNovel,
   } = useNovelScreenActions({
@@ -123,6 +127,11 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     selectedIds: selected,
     selectedChapters,
   });
+  const downloadNextUnreadChapters = useCallback(
+    (amount: number) =>
+      void downloadAvailableChapters(amount, { unreadOnly: true }),
+    [downloadAvailableChapters],
+  );
 
   const setCustomNovelCover = useCustomNovelCover(novel, setNovel);
   const { updating, refresh: onRefresh } = useNovelRefresh({
@@ -279,10 +288,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
               <DownloadCustomChapterModal
                 modalVisible={dlChapterModalVisible}
                 hideModal={closeDlChapterModal}
-                novel={novel}
-                chapters={chapters}
                 theme={theme}
-                downloadChapters={downloadChapters}
+                downloadChapters={downloadNextUnreadChapters}
               />
             </>
           ) : null}
