@@ -23,8 +23,8 @@
     "test:queries": "jest --testPathPatterns=queries",
     "test:db": "jest --selectProjects db",
     "test:rn": "jest --selectProjects rn",
-    "lint": "oxlint ./src && eslint ./src",
-    "lint:fix": "oxlint --fix ./src && eslint --fix ./src",
+    "lint": "oxlint ./src",
+    "lint:fix": "oxlint --fix ./src",
     "format": "oxfmt --write \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
     "format:check": "oxfmt --check \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
     "type-check": "tsc --noEmit",
@@ -126,8 +126,6 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "better-sqlite3": "^12.11.1",
     "drizzle-kit": "1.0.0-beta.20",
-    "eslint": "^9.0.0",
-    "eslint-config-expo": "~58.0.4",
     "eslint-plugin-expo": "1.2.1",
     "eslint-plugin-testing-library": "^7.16.2",
     "husky": "^7.0.4",
@@ -168,8 +166,7 @@
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
       "oxfmt --write",
-      "oxlint --fix",
-      "eslint --fix"
+      "oxlint --fix"
     ],
     "*.{json,md,css,scss,yml,yaml}": [
       "oxfmt --write"

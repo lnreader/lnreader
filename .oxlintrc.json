@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript"],
+  "plugins": ["import", "react", "typescript"],
   "jsPlugins": ["eslint-plugin-expo"],
   "categories": {
     "correctness": "off"
@@ -31,6 +31,10 @@
     "assets/**"
   ],
   "rules": {
+    "import/export": "error",
+    "import/first": "warn",
+    "import/namespace": "error",
+    "import/no-duplicates": "warn",
     "eqeqeq": ["warn", "smart"],
     "no-dupe-class-members": "error",
     "no-dupe-keys": "error",
@@ -75,6 +79,7 @@
     "react/no-find-dom-node": "error",
     "react/no-is-mounted": "error",
     "react/no-render-return-value": "error",
+    "react/require-render-return": "error",
     "react/no-string-refs": "error",
     "react/no-unescaped-entities": "error",
     "react/no-unknown-property": "warn",

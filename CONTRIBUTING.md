@@ -57,9 +57,8 @@ pnpm run dev:android
 Use [Oxfmt](https://oxc.rs/docs/guide/usage/formatter) to format the source code.
 Run `pnpm run format` to apply formatting or `pnpm run format:check` to check it.
 
-Use [Oxlint](https://oxc.rs/docs/guide/usage/linter/) for source linting. ESLint
-checks imports with Expo’s resolver and runs a few additional React rules.
-Run both with:
+Use [Oxlint](https://oxc.rs/docs/guide/usage/linter/) for source linting.
+Run it with:
 
 ```bash
 pnpm run lint
