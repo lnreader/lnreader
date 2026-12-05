@@ -1,0 +1,120 @@
+name: Build Debug
+run-name: Build Debug APK (${{ inputs.architectures }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      architectures:
+        description: Target Android ABIs passed to -PreactNativeArchitectures
+        required: true
+        default: arm64-v8a
+        type: choice
+        options:
+          - arm64-v8a
+          - armeabi-v7a
+          - x86_64
+          - arm64-v8a,armeabi-v7a,x86,x86_64
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: 'true'
+  EXPO_NO_TELEMETRY: '1'
+  NODE_ENV: 'development'
+
+jobs:
+  build-android:
+    name: Debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set Up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set Up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Set Up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Configure Debug Environment
+        env:
+          MYANIMELIST_CLIENT_ID: ${{ vars.MYANIMELIST_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ vars.ANILIST_CLIENT_ID }}
+        run: |
+          pnpm generate:env:debug \
+            --build-type "Debug" \
+            --node-env "development"
+
+      - name: Generate Native Android Project
+        run: |
+          pnpm exec expo prebuild \
+            --platform android \
+            --clean \
+            --no-install \
+            --non-interactive
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: enhanced
+          cache-read-only: >-
+            ${{ github.ref_name != github.event.repository.default_branch }}
+          cache-cleanup: on-success
+          add-job-summary: always
+
+      - name: Generate Debug Metadata
+        env:
+          TARGET_ARCHS: ${{ inputs.architectures }}
+        run: |
+          short_sha="${GITHUB_SHA::8}"
+          arch_tag="$(printf '%s' "$TARGET_ARCHS" | tr ',' '-')"
+
+          echo "DEBUG_ARTIFACT_NAME=LNReader-debug-${arch_tag}-${short_sha}" >> "$GITHUB_ENV"
+          echo "DEBUG_APK_NAME=LNReader-debug-${arch_tag}-r${GITHUB_RUN_NUMBER}-${short_sha}.apk" >> "$GITHUB_ENV"
+
+      - name: Build Debug APK
+        working-directory: android
+        env:
+          TARGET_ARCHS: ${{ inputs.architectures }}
+        run: |
+          ./gradlew :app:assembleDebug \
+            --build-cache \
+            --parallel \
+            -PreactNativeArchitectures="$TARGET_ARCHS" \
+            --stacktrace
+
+          mv \
+            app/build/outputs/apk/debug/app-debug.apk \
+            "app/build/outputs/apk/debug/$DEBUG_APK_NAME"
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DEBUG_ARTIFACT_NAME }}
+          path: android/app/build/outputs/apk/debug/${{ env.DEBUG_APK_NAME }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
