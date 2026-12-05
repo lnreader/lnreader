@@ -243,6 +243,13 @@ mark.lnreader-search-match-active {
   user-select: none;
   /* Above the footer, seekbar and TTS controller. */
   z-index: 2147483647;
+  overscroll-behavior: contain;
+}
+
+/* Keeps the chapter behind the image viewer from scrolling. */
+html.image-modal-open,
+html.image-modal-open body {
+  overflow: hidden;
 }
 
 #Image-Modal.show {

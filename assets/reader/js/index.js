@@ -277,6 +277,7 @@ const ModalWrapper = () => {
   const imgSrc = van.state('');
   const showImage = src => {
     imgSrc.val = src;
+    document.documentElement.classList.add('image-modal-open');
     reader.viewport.setAttribute(
       'content',
       'width=device-width, initial-scale=1.0, maximum-scale=10',
@@ -284,6 +285,7 @@ const ModalWrapper = () => {
   };
   const hideImage = () => {
     imgSrc.val = '';
+    document.documentElement.classList.remove('image-modal-open');
     reader.viewport.setAttribute(
       'content',
       'width=device-width, initial-scale=1.0, maximum-scale=1.0',
