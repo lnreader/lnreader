@@ -2,6 +2,7 @@ import 'react-native-gesture-handler';
 import { registerRootComponent } from 'expo';
 import { AppRegistry, I18nManager } from 'react-native';
 import { i18n } from './src/i18n/translations';
+import { registerInProcessTaskRunner } from './modules/native-background-tasks';
 import { runHeadlessBackgroundTask } from './src/services/backgroundTasks';
 import { installJsCrashHandler } from './src/services/crashLogs/installJsCrashHandler';
 
@@ -11,6 +12,8 @@ AppRegistry.registerHeadlessTask(
   'LNReaderBackgroundTask',
   () => runHeadlessBackgroundTask,
 );
+// iOS runs tasks in the app process
+registerInProcessTaskRunner(taskId => runHeadlessBackgroundTask({ taskId }));
 
 const isRTL = i18n.locale.startsWith('ar') || i18n.locale.startsWith('he');
 I18nManager.allowRTL(isRTL);

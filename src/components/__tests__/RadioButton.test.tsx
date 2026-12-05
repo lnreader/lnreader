@@ -4,6 +4,11 @@ import { fireEvent, render, screen } from '@test-utils';
 import { RadioButton } from '@components/RadioButton/RadioButton';
 import type { ThemeColors } from '@theme/types';
 
+// Jest prefers .ios files, so test the Android one
+jest.mock('@components/RadioButton/RadioButton', () =>
+  jest.requireActual('@components/RadioButton/RadioButton.tsx'),
+);
+
 const mockTheme = {
   onSurface: '#111111',
   onSurfaceVariant: '#555555',
