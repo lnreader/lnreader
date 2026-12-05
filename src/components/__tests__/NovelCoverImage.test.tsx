@@ -78,6 +78,41 @@ describe('NovelCoverImage', () => {
     expectPlaceholder(darkTheme.background, darkTheme.onSurfaceVariant);
   });
 
+  it('keeps a failed local cover on the placeholder after remounting', () => {
+    const uri = 'file:///novels/local/1/';
+    const { unmount } = render(
+      <NovelCoverImage testID="novel-cover" theme={theme} uri={uri} />,
+    );
+
+    fireEvent(screen.getByTestId('novel-cover'), 'error', {
+      nativeEvent: { error: 'Failed to load image' },
+    });
+    unmount();
+
+    render(<NovelCoverImage testID="novel-cover" theme={theme} uri={uri} />);
+
+    expect(screen.getByTestId('novel-cover').props.source).toBeUndefined();
+    expectPlaceholder(theme.background, theme.onSurfaceVariant);
+  });
+
+  it('retries a failed remote cover after remounting', () => {
+    const uri = 'https://example.com/offline.webp';
+    const { unmount } = render(
+      <NovelCoverImage testID="novel-cover" theme={theme} uri={uri} />,
+    );
+
+    fireEvent(screen.getByTestId('novel-cover'), 'error', {
+      nativeEvent: { error: 'Failed to load image' },
+    });
+    unmount();
+
+    render(<NovelCoverImage testID="novel-cover" theme={theme} uri={uri} />);
+
+    expect(screen.getByTestId('novel-cover').props.source).toEqual(
+      expect.arrayContaining([expect.objectContaining({ uri })]),
+    );
+  });
+
   it('preserves request bodies through the React Native compatibility path', () => {
     render(
       <NovelCoverImage
