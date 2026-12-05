@@ -31,7 +31,9 @@ import {
   initialChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
-import { PLUGIN_STORAGE } from '@utils/Storages';
+import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
+import { saveImage, sanitizeFileName } from '@utils/saveImage';
+import { showToast } from '@utils/showToast';
 import { useChapterContext } from '../ChapterContext';
 import { ReaderSearchResult } from '../types';
 import { useTtsSession } from '../hooks/useTtsSession';
@@ -912,6 +914,40 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     }
   };
 
+  const saveChapterImage = async (src: unknown) => {
+    if (typeof src !== 'string' || !src) {
+      return;
+    }
+    let uri = src;
+    if (/^file:/i.test(src)) {
+      // The page is plugin content, so only images of downloaded chapters
+      // may be copied out of the app's storage.
+      const path = decodeURIComponent(src.replace(/^file:\/\//i, ''));
+      if (!path.startsWith(`${NOVEL_STORAGE}/`) || path.includes('..')) {
+        showToast(getString('readerScreen.imageNotSaved'));
+        return;
+      }
+      uri = path;
+    } else if (!/^(https?|data):/i.test(src)) {
+      showToast(getString('readerScreen.imageNotSaved'));
+      return;
+    }
+    try {
+      const saved = await saveImage({
+        uri,
+        baseName: `${sanitizeFileName(novel?.name ?? 'image')}_${Date.now()}`,
+        requestInit: plugin?.imageRequestInit,
+      });
+      showToast(
+        getString(
+          saved ? 'readerScreen.imageSaved' : 'readerScreen.imageNotSaved',
+        ),
+      );
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   return (
     <>
       <WebView
@@ -1122,6 +1158,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               break;
             case 'interaction':
               onUserInteraction();
+              break;
+            case 'save-image':
+              void saveChapterImage(event.data);
               break;
           }
         }}
