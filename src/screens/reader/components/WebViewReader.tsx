@@ -960,6 +960,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         style={{ backgroundColor: readerSettings.theme }}
         allowFileAccess={true}
         originWhitelist={['*']}
+        // Online chapters load under the plugin's https site, and Android
+        // drops http:// images there by default; many old chapters embed them.
+        mixedContentMode="compatibility"
         scalesPageToFit={true}
         showsVerticalScrollIndicator={false}
         javaScriptEnabled={true}
