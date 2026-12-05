@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: ESLint
+    name: Oxlint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -50,5 +50,5 @@ jobs:
       - name: Generate Environment Variables
         run: pnpm generate:env:debug
 
-      - name: Run Oxlint and ESLint
+      - name: Run Oxlint
         run: pnpm run lint
