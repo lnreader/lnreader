@@ -31,8 +31,8 @@ Run these from the repo root:
 ```bash
 pnpm run lint          # eslint ./src
 pnpm run lint:fix       # eslint --fix
-pnpm run format:check   # prettier --check
-pnpm run format         # prettier --write
+pnpm run format:check   # oxfmt --check
+pnpm run format         # oxfmt --write
 pnpm run type-check     # tsc --noEmit
 pnpm run check           # format:check + lint + type-check (run before finishing any change)
 pnpm test                # jest (all projects)
@@ -44,13 +44,13 @@ pnpm run test:coverage
 
 Always run `pnpm run check` (or at minimum lint + type-check + the relevant
 test project) before considering a change complete. A pre-commit hook
-(`husky` + `lint-staged`) runs prettier/eslint on staged files, and a
+(`husky` + `lint-staged`) runs Oxfmt and ESLint on staged files, and a
 pre-push hook runs `type-check`, so failures here will also block commits/pushes.
 
 ## Code style
 
 - TypeScript, functional React components, hooks-based state.
-- Formatting is enforced by Prettier (`.prettierrc.js`) — don't hand-format,
+- Formatting is enforced by Oxfmt (`.oxfmtrc.json`) — don't hand-format,
   run `pnpm run format` instead.
 - ESLint config is `eslint.config.js` (flat config, based on `eslint-config-expo`).
   Notable rules: `no-console` is an error (use the project's logging/toast

@@ -54,6 +54,9 @@ pnpm run dev:android
 
 ### Style & Linting
 
+Use [Oxfmt](https://oxc.rs/docs/guide/usage/formatter) to format the source code.
+Run `pnpm run format` to apply formatting or `pnpm run format:check` to check it.
+
 This codebase's linting rules are enforced using [ESLint](http://eslint.org/).
 
 It is recommended that you install an eslint plugin for your editor of choice when working on this
