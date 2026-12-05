@@ -691,7 +691,12 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         }
       }, CHAPTER_SWAP_TIMEOUT_MS),
     };
-    webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
+    webViewRef.current?.injectJavaScript(
+      buildSetChapterScript({
+        ...swapPayload,
+        html: inlineReaderAssets(swapPayload.html),
+      }),
+    );
     // `createShell` only reads values that are dependencies already.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [
@@ -917,7 +922,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       inject('append', {
         afterChapterId: chapterId,
         chapter: next.chapter,
-        html: applyTextModifications(next.html, removeText, replaceText),
+        html: inlineReaderAssets(
+          applyTextModifications(next.html, removeText, replaceText),
+        ),
       });
     } catch (e) {
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));

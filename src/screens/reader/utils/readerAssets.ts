@@ -11,17 +11,24 @@ const FILE_REFERENCE =
   /<link rel="stylesheet" href="((?:file:|http:\/\/localhost:8081\/)[^"]+)">|<script src="((?:file:|http:\/\/localhost:8081\/)[^"]+)"><\/script>|(src=|url\()(["'])(file:[^"']+)\4/g;
 const READER_ASSET =
   /^(?:file:\/\/\/android_asset|http:\/\/localhost:8081\/assets)\/(.+)/;
-const MIME_TYPES: Record<string, string> = {
-  gif: 'image/gif',
-  jpeg: 'image/jpeg',
-  jpg: 'image/jpeg',
-  png: 'image/png',
-  svg: 'image/svg+xml',
-  ttf: 'font/ttf',
-  webp: 'image/webp',
-};
+// Also the allowlist, so chapters can't inline other app files
+const MIME_TYPES = new Map([
+  ['css', 'text/css'],
+  ['gif', 'image/gif'],
+  ['jpeg', 'image/jpeg'],
+  ['jpg', 'image/jpeg'],
+  ['js', 'text/javascript'],
+  ['png', 'image/png'],
+  ['svg', 'image/svg+xml'],
+  ['ttf', 'font/ttf'],
+  ['webp', 'image/webp'],
+]);
+
+const mimeType = (uri: string) =>
+  MIME_TYPES.get(uri.split('.').pop()?.toLowerCase() ?? '');
 
 const readFile = (uri: string, base64: boolean) => {
+  if (!mimeType(uri)) return undefined;
   try {
     const asset = READER_ASSET.exec(uri)?.[1];
     const file = asset
@@ -45,9 +52,7 @@ const read = (uri: string, base64 = false) => {
 
 const dataUri = (uri: string) => {
   const content = read(uri, true);
-  if (content === undefined) return '';
-  const extension = uri.split('.').pop()?.toLowerCase() ?? '';
-  return `data:${MIME_TYPES[extension] ?? 'application/octet-stream'};base64,${content}`;
+  return content === undefined ? '' : `data:${mimeType(uri)};base64,${content}`;
 };
 
 const inline = (html: string) =>

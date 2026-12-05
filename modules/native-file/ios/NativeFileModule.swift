@@ -293,18 +293,19 @@ public class NativeFileModule: Module {
         request.httpBody = Data(body.utf8)
       }
 
-      let data: Data
+      let downloaded: URL
       let response: URLResponse
       do {
-        (data, response) = try await URLSession.shared.data(for: request)
+        (downloaded, response) = try await URLSession.shared.download(for: request)
       } catch {
         throw fileError("DOWNLOAD_FAILED", error.localizedDescription)
       }
+      defer { try? FileManager.default.removeItem(at: downloaded) }
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         throw fileError("DOWNLOAD_FAILED", "Failed to download: \(http.statusCode)")
       }
       do {
-        try gunzipIfNeeded(data).write(to: resolveFileURL(destPath))
+        try saveDownload(downloaded, to: resolveFileURL(destPath))
       } catch {
         throw fileError("DOWNLOAD_FAILED", error.localizedDescription)
       }
@@ -349,17 +350,49 @@ public class NativeFileModule: Module {
   }
 }
 
-/// Unpacks gzip bodies sent without the header, as Android does
-private func gunzipIfNeeded(_ data: Data) -> Data {
-  guard data.count > 18, data[data.startIndex] == 0x1f, data[data.startIndex + 1] == 0x8b,
-        data[data.startIndex + 2] == 8 else {
-    return data
+/// Moves a download into place, unpacking gzip sent without the header;
+/// bodies never sit in memory
+private func saveDownload(_ source: URL, to destination: URL) throws {
+  let input = try FileHandle(forReadingFrom: source)
+  defer { try? input.close() }
+  let size = Int(try input.seekToEnd())
+  try input.seek(toOffset: 0)
+  let header = [UInt8](try input.read(upToCount: 64 * 1024) ?? Data())
+
+  let fileManager = FileManager.default
+  if fileManager.fileExists(atPath: destination.path) {
+    try fileManager.removeItem(at: destination)
   }
-  let bytes = [UInt8](data)
+  guard let start = gzipHeaderLength(header), start + 8 < size else {
+    try fileManager.moveItem(at: source, to: destination)
+    return
+  }
+
+  // The last 8 bytes are the gzip trailer, not deflate data
+  var remaining = size - start - 8
+  try input.seek(toOffset: UInt64(start))
+  let inflater = try InputFilter(.decompress, using: .zlib) { (length: Int) -> Data? in
+    let count = min(length, remaining)
+    remaining -= count
+    return count > 0 ? try input.read(upToCount: count) : nil
+  }
+  fileManager.createFile(atPath: destination.path, contents: nil)
+  let output = try FileHandle(forWritingTo: destination)
+  defer { try? output.close() }
+  while let chunk = try inflater.readData(ofLength: 64 * 1024), !chunk.isEmpty {
+    try output.write(contentsOf: chunk)
+  }
+}
+
+/// Length of a gzip header, nil when the bytes aren't gzip
+private func gzipHeaderLength(_ bytes: [UInt8]) -> Int? {
+  guard bytes.count > 18, bytes[0] == 0x1f, bytes[1] == 0x8b, bytes[2] == 8 else {
+    return nil
+  }
   let flags = bytes[3]
   var offset = 10
   if flags & 0x04 != 0 {
-    guard offset + 2 <= bytes.count else { return data }
+    guard offset + 2 <= bytes.count else { return nil }
     offset += 2 + Int(bytes[offset]) + Int(bytes[offset + 1]) << 8
   }
   if flags & 0x08 != 0 {
@@ -371,11 +404,5 @@ private func gunzipIfNeeded(_ data: Data) -> Data {
     offset += 1
   }
   if flags & 0x02 != 0 { offset += 2 }
-  guard offset < bytes.count - 8 else { return data }
-
-  let deflated = Data(bytes[offset..<(bytes.count - 8)])
-  guard let inflated = try? (deflated as NSData).decompressed(using: .zlib) else {
-    return data
-  }
-  return inflated as Data
+  return offset < bytes.count ? offset : nil
 }
