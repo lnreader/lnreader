@@ -30,7 +30,7 @@ jest.mock('@i18n/translations', () => ({
       'common.later': 'Later',
       'common.newUpdateAvailable': 'New update available',
       'common.skipVersion': 'Skip version',
-    }[key] ?? key),
+    })[key] ?? key,
 }));
 
 jest.mock('@hooks/persisted', () => ({

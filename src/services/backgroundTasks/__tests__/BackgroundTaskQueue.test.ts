@@ -40,14 +40,14 @@ jest.mock('@i18n/translations', () => ({
     key === 'notifications.taskFailed'
       ? `Failed: ${options?.error}`
       : key === 'notifications.taskQueued'
-      ? `${options?.task} queued`
-      : key === 'notifications.LOCAL_RESTORE'
-      ? 'Local restore'
-      : key === 'notifications.DOWNLOAD_CHAPTER'
-      ? 'Download'
-      : key === 'common.preparing'
-      ? 'Preparing'
-      : 'Completed',
+        ? `${options?.task} queued`
+        : key === 'notifications.LOCAL_RESTORE'
+          ? 'Local restore'
+          : key === 'notifications.DOWNLOAD_CHAPTER'
+            ? 'Download'
+            : key === 'common.preparing'
+              ? 'Preparing'
+              : 'Completed',
 }));
 
 jest.mock('@utils/showToast', () => ({
