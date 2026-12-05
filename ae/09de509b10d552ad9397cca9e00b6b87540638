@@ -1,0 +1,26 @@
+src/screens/settings/SettingsCustomCodeScreen/Components/SimpleCodeEditor.tsx
+  s_b2c05bb08294fa::t_899b96ab81e609 23
+src/screens/settings/SettingsCustomCodeScreen/SnippetEditor.tsx
+  s_b2c05bb08294fa::t_899b96ab81e609 16-17,22-23,29,180
+  s_b2c05bb08294fa::t_192037161aca81 24-28
+src/screens/settings/SettingsRepositoryScreen/SettingsRepositoryScreen.tsx
+  s_b2c05bb08294fa::t_899b96ab81e609 91
+src/navigators/MoreStack.tsx
+  s_b2c05bb08294fa::t_899b96ab81e609 22,30,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ae09de509b10d552ad9397cca9e00b6b87540638",
+  "prompts": {},
+  "sessions": {
+    "s_b2c05bb08294fa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245da-abb5-72d1-92c9-d0f8970b037c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
