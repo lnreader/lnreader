@@ -1,0 +1,117 @@
+src/screens/upcoming/components/UpcomingCalendar.tsx
+  s_6cb045ce404170::t_c573e235feabef 106-107
+src/screens/reader/utils/__tests__/continuousScroll.test.ts
+  s_6cb045ce404170::t_c573e235feabef 21-24
+src/screens/novel/components/NovelBottomSheet.tsx
+  s_6cb045ce404170::t_c573e235feabef 84-85,174-175,190-191
+src/services/backup/__tests__/backupResult.test.ts
+  s_6cb045ce404170::t_c573e235feabef 23
+src/screens/BrowseSourceScreen/useFilterSuggestions.ts
+  s_6cb045ce404170::t_c573e235feabef 145
+src/screens/settings/SettingsCustomCodeScreen/CodeSnippetsScreen.tsx
+  s_6cb045ce404170::t_c573e235feabef 45-46
+src/hooks/persisted/useNovel/store-helper/bootstrapService.ts
+  s_6cb045ce404170::t_c573e235feabef 474
+src/database/queries/__tests__/migrateNovel.test.ts
+  s_6cb045ce404170::t_c573e235feabef 453,494
+src/screens/settings/SettingsLibraryScreen/modals/NovelSortModal.tsx
+  s_6cb045ce404170::t_c573e235feabef 41-42
+src/screens/library/hooks/__tests__/useLibrary.test.ts
+  s_6cb045ce404170::t_c573e235feabef 159
+src/api/drive/__tests__/drive.test.ts
+  s_6cb045ce404170::t_c573e235feabef 19
+src/screens/settings/SettingsCustomCodeScreen/Components/__tests__/SimpleCodeEditor.test.tsx
+  s_6cb045ce404170::t_c573e235feabef 45-50
+src/components/BottomTabBar/index.tsx
+  s_6cb045ce404170::t_c573e235feabef 47-48
+src/components/NovelCoverImage.tsx
+  s_6cb045ce404170::t_c573e235feabef 19-31,80-81,190-193
+src/screens/reader/components/WebViewReader.tsx
+  s_6cb045ce404170::t_c573e235feabef 669-670,724-727,780-783
+src/api/drive/request.ts
+  s_6cb045ce404170::t_c573e235feabef 16-19
+src/screens/reader/components/__tests__/WebViewReader.test.tsx
+  s_6cb045ce404170::t_c573e235feabef 176
+src/screens/reader/utils/ttsQueue.ts
+  s_6cb045ce404170::t_c573e235feabef 20-21
+src/services/backup/__tests__/restoreResult.test.ts
+  s_6cb045ce404170::t_c573e235feabef 41
+src/services/backgroundTasks/__tests__/BackgroundTaskQueue.test.ts
+  s_6cb045ce404170::t_c573e235feabef 43-50
+src/utils/__tests__/useLoadingColors.test.ts
+  s_6cb045ce404170::t_c573e235feabef 9
+src/screens/GlobalSearchScreen/GlobalSearchScreen.tsx
+  s_6cb045ce404170::t_c573e235feabef 126-131
+src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx
+  s_6cb045ce404170::t_c573e235feabef 588-589
+src/database/queries/NovelQueries.ts
+  s_6cb045ce404170::t_c573e235feabef 564
+src/screens/settings/SettingsCustomCodeScreen/Components/__tests__/CustomCodeCards.test.tsx
+  s_6cb045ce404170::t_c573e235feabef 62
+src/services/backup/__tests__/utils.test.ts
+  s_6cb045ce404170::t_c573e235feabef 803-804
+src/screens/settings/SettingsCustomCodeScreen/SnippetEditor.tsx
+  s_6cb045ce404170::t_c573e235feabef 152-153,163-164
+src/components/NovelCover.tsx
+  s_6cb045ce404170::t_c573e235feabef 38-40,42-44,46-48
+src/screens/reader/utils/ttsControllerPosition.ts
+  s_6cb045ce404170::t_c573e235feabef 54
+src/screens/novel/components/Info/NovelInfoHeader.tsx
+  s_6cb045ce404170::t_c573e235feabef 124
+src/components/NovelList.tsx
+  s_6cb045ce404170::t_c573e235feabef 24-27
+src/plugins/__tests__/pluginManager.test.ts
+  s_6cb045ce404170::t_c573e235feabef 147
+src/screens/novel/hooks/__tests__/useNovelScreenActions.test.ts
+  s_6cb045ce404170::t_c573e235feabef 40
+src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx
+  s_6cb045ce404170::t_c573e235feabef 76-77,117-121,211-212,236-237
+src/services/updates/__tests__/index.test.ts
+  s_6cb045ce404170::t_c573e235feabef 60
+src/screens/settings/SettingsLibraryScreen/GlobalUpdateCategoriesDialog.tsx
+  s_6cb045ce404170::t_c573e235feabef 55-56
+src/screens/browse/utils/buildBrowseEntries.ts
+  s_6cb045ce404170::t_c573e235feabef 77,234,243
+src/components/TextInput/index.tsx
+  s_6cb045ce404170::t_c573e235feabef 48-49
+src/screens/reader/utils/__tests__/ttsTraversal.test.ts
+  s_6cb045ce404170::t_c573e235feabef 12-15
+src/screens/settings/SettingsCustomCodeScreen/Components/SimpleCodeEditor.tsx
+  s_6cb045ce404170::t_c573e235feabef 404,686-689
+src/components/Checkbox/Checkbox.tsx
+  s_6cb045ce404170::t_c573e235feabef 73-74
+src/screens/novel/components/__tests__/NovelScreenButtonGroup.test.tsx
+  s_6cb045ce404170::t_c573e235feabef 58
+src/services/updates/releaseSchedule.ts
+  s_6cb045ce404170::t_c573e235feabef 508-509
+src/hooks/persisted/useNovel/__tests__/novelStore.actions.test.ts
+  s_6cb045ce404170::t_c573e235feabef 30
+src/services/backgroundTasks/taskDefinitions.ts
+  s_6cb045ce404170::t_c573e235feabef 156-159
+src/components/Context/__tests__/LibraryContext.test.tsx
+  s_6cb045ce404170::t_c573e235feabef 25
+src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx
+  s_6cb045ce404170::t_c573e235feabef 323
+src/screens/browse/loadingAnimation/SourceScreenSkeletonLoading.tsx
+  s_6cb045ce404170::t_c573e235feabef 35-36
+src/components/NovelCoverLayoutContext.tsx
+  s_6cb045ce404170::t_c573e235feabef 40-43
+src/components/AppUpdateChecker/__tests__/AppUpdateDialog.test.tsx
+  s_6cb045ce404170::t_c573e235feabef 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "59b53160c65120b33f1b56927fa29dbffb9d675f",
+  "prompts": {},
+  "sessions": {
+    "s_6cb045ce404170": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
