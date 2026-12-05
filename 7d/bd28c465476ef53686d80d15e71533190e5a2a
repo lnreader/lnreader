@@ -1,0 +1,32 @@
+AGENTS.md
+  s_6cb045ce404170::t_9fd200e62b830c 34-35,47,53
+.github/workflows/lint.yml
+  s_6cb045ce404170::t_9fd200e62b830c 47-49
+package.json
+  s_6cb045ce404170::t_9fd200e62b830c 28-29,141,171,175
+scripts/generate-string-types.cjs
+  s_6cb045ce404170::t_9fd200e62b830c 3-4,7,31-33,35-46
+  s_6cb045ce404170::t_512fd8d29f0ca5 47
+CONTRIBUTING.md
+  s_6cb045ce404170::t_9fd200e62b830c 57-59
+.oxfmtrc.json
+  s_6cb045ce404170::t_f7baa46df7ea1b 1-17
+pnpm-lock.yaml
+  s_6cb045ce404170::t_0deef8b0d33ffb 312-314,1831-1952,5497-5512,6494-6497,8764-8820,13139-13162,14294-14295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7dbd28c465476ef53686d80d15e71533190e5a2a",
+  "prompts": {},
+  "sessions": {
+    "s_6cb045ce404170": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2456f-cfcd-74a0-9660-23bd392032b2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Rajarshee Chatterjee <rajarshee.adm@gmail.com>"
+    }
+  }
+}
