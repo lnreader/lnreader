@@ -9,6 +9,7 @@ import { setupTestDatabase, getTestDb, teardownTestDatabase } from './setup';
 import { insertTestNovel, insertTestChapter, clearAllTables } from './testData';
 import { chapterSchema } from '@database/schema';
 import { eq } from 'drizzle-orm';
+import NativeFile from '@modules/native-file';
 
 import {
   markChapterRead,
@@ -897,6 +898,78 @@ describe('ChapterQueries', () => {
       const chapters = await getNovelChapters(novelId);
       const deletedChapter = chapters.find(c => c.id === readDownloadedId);
       expect(deletedChapter?.isDownloaded).toBe(false);
+    });
+  });
+
+  describe('imported (local) novels', () => {
+    const insertLocalNovelWithChapters = async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: true,
+        pluginId: 'local',
+        isLocal: true,
+      });
+      const readChapterId = await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+        unread: false,
+      });
+      const unreadChapterId = await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+      });
+      return { novelId, chapterIds: [readChapterId, unreadChapterId] };
+    };
+
+    const allChaptersDownloaded = async (novelId: number) =>
+      (await getNovelChapters(novelId)).every(chapter => chapter.isDownloaded);
+
+    beforeEach(() => {
+      jest.mocked(NativeFile.unlink).mockClear();
+    });
+
+    it('deleteChapter leaves an imported chapter in place', async () => {
+      const { novelId, chapterIds } = await insertLocalNovelWithChapters();
+
+      await deleteChapter('local', novelId, chapterIds[0]);
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deleteChapters leaves imported chapters in place', async () => {
+      const { novelId, chapterIds } = await insertLocalNovelWithChapters();
+
+      await deleteChapters('local', novelId, chapterIds);
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deleteDownloads skips imported chapters', async () => {
+      const { novelId, chapterIds } = await insertLocalNovelWithChapters();
+
+      await deleteDownloads();
+      await deleteDownloads(
+        chapterIds.map(id => ({ id, novelId, pluginId: 'local' })),
+      );
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deleteReadChaptersFromDb skips imported chapters', async () => {
+      const { novelId } = await insertLocalNovelWithChapters();
+
+      await deleteReadChaptersFromDb();
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('are not listed as downloads', async () => {
+      await insertLocalNovelWithChapters();
+
+      expect(await getDownloadsOverview()).toEqual([]);
+      expect(await getDownloadedChapters()).toEqual([]);
     });
   });
 
