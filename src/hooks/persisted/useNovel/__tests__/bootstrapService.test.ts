@@ -538,3 +538,73 @@ describe('bootstrapService', () => {
     );
   });
 });
+
+describe('bootstrapService.reloadLoadedChapters', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('re-reads every loaded batch in one query with a fresh count', async () => {
+    mockGetChapterCount.mockResolvedValue(2500);
+    mockGetPageChapters.mockResolvedValue(mockChapters);
+
+    const result = await createBootstrapService().reloadLoadedChapters({
+      novel: mockNovel,
+      pages: ['1'],
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: ['not-read'],
+      loadedBatch: 1,
+      excludedScanlators: ['Group A'],
+    });
+
+    expect(mockGetChapterCount).toHaveBeenCalledWith(
+      1,
+      '1',
+      ['not-read'],
+      ['Group A'],
+    );
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      1,
+      settingsSort,
+      ['not-read'],
+      '1',
+      undefined,
+      2000,
+      ['Group A'],
+    );
+    expect(result).toEqual({
+      chapters: mockChapters,
+      batchInformation: { batch: 1, total: 2, totalChapters: 2500 },
+    });
+  });
+
+  it('loads fewer batches when a write shrank the filtered list', async () => {
+    mockGetChapterCount.mockResolvedValue(400);
+    mockGetPageChapters.mockResolvedValue(mockChapters);
+
+    const result = await createBootstrapService().reloadLoadedChapters({
+      novel: mockNovel,
+      pages: ['1'],
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: ['not-read'],
+      loadedBatch: 1,
+    });
+
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      1,
+      settingsSort,
+      ['not-read'],
+      '1',
+      undefined,
+      1000,
+      undefined,
+    );
+    expect(result.batchInformation).toEqual({
+      batch: 0,
+      total: 0,
+      totalChapters: 400,
+    });
+  });
+});

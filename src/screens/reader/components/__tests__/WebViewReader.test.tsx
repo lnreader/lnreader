@@ -173,7 +173,7 @@ const makeChapter = (id: number, isDownloaded = false) =>
     path: `/chapter-${id}`,
     progress: 0,
     isDownloaded,
-  } as ChapterInfo);
+  }) as ChapterInfo;
 
 const setContext = (chapter: ChapterInfo, chapterText: string) => {
   mockContext = {

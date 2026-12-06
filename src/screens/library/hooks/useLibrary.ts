@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import {
   getCategoriesFromDb,
   getCategoriesQuery,
+  hasUserCategories,
 } from '@database/queries/CategoryQueries';
 import {
   getLibraryNovelKeysFromDb,
@@ -66,10 +67,10 @@ const toExtendedCategories = (
       return true;
     }
 
-    const hasUserCategories = categories.length > 2;
+    const hasCustomCategories = categories.length > 2;
     const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
 
-    return !hasUserCategories || hasNovels;
+    return !hasCustomCategories || hasNovels;
   });
 };
 
@@ -255,6 +256,12 @@ export const useLibrary = (): UseLibraryReturnType => {
       if (promptForCategoryOnAdd) {
         const novel = await getNovelByPath(novelPath, pluginId);
         if (!novel?.inLibrary) {
+          // With only the built-in categories, every choice ends up in
+          // Default (local novels also always get Local), so don't ask.
+          if (!(await hasUserCategories())) {
+            return performLibrarySwitch(novelPath, pluginId, []);
+          }
+
           return new Promise<boolean>(resolve => {
             pendingLibraryAdditionRef.current?.resolve(false);
             pendingLibraryAdditionRef.current = {

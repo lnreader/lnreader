@@ -51,4 +51,4 @@ export const withTtsControllerPosition = (
       ...settings?.tts,
       controllerPosition: position,
     },
-  } as ChapterReaderSettings);
+  }) as ChapterReaderSettings;

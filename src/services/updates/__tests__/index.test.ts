@@ -57,7 +57,7 @@ const novel = (id: number, pluginId: string, name: string): LibraryNovel =>
     pluginId,
     name,
     path: `/${name}`,
-  } as LibraryNovel);
+  }) as LibraryNovel;
 
 const flushPromises = () => new Promise(resolve => setImmediate(resolve));
 

@@ -153,10 +153,10 @@ export const createBackgroundTaskMetadata = (
     task.name === 'DOWNLOAD_CHAPTER'
       ? task.data.chapters[0]?.chapterName
       : task.name === 'IMPORT_EPUB'
-      ? task.data.files[0]?.filename
-      : task.name === 'EXPORT_EPUB'
-      ? getString('novelScreen.epub.preparingExport')
-      : undefined,
+        ? task.data.files[0]?.filename
+        : task.name === 'EXPORT_EPUB'
+          ? getString('novelScreen.epub.preparingExport')
+          : undefined,
 });
 
 export const fromNativeTaskRecord = (

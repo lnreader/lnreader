@@ -32,8 +32,8 @@ const SourceScreenSkeletonLoading: React.FC<Props> = ({
       displayMode === DisplayModes.List
         ? 1
         : orientation === 'landscape'
-        ? 6
-        : novelsPerRow,
+          ? 6
+          : novelsPerRow,
     [displayMode, orientation, novelsPerRow],
   );
 

@@ -73,8 +73,8 @@ const genreState = (
   includedGenres.includes(name)
     ? 'include'
     : excludedGenres.includes(name)
-    ? 'exclude'
-    : undefined;
+      ? 'exclude'
+      : undefined;
 
 const FirstRoute = ({ scrollRef }: { scrollRef: Ref<LegendListRef> }) => {
   const theme = useTheme();
@@ -114,9 +114,11 @@ const FirstRoute = ({ scrollRef }: { scrollRef: Ref<LegendListRef> }) => {
       }
     }
     return [
-      ...libraryFilterList.map(
-        ({ key, label }): FilterRow => ({ type: 'filter', key, label }),
-      ),
+      ...libraryFilterList.map(({ key, label }): FilterRow => ({
+        type: 'filter',
+        key,
+        label,
+      })),
       ...(genres.length
         ? [
             { type: 'genresHeader' } as const,
@@ -206,8 +208,8 @@ const FirstRoute = ({ scrollRef }: { scrollRef: Ref<LegendListRef> }) => {
           item.type === 'filter'
             ? `filter_${item.key}`
             : item.type === 'genre'
-            ? `genre_${item.genre.name}`
-            : item.type
+              ? `genre_${item.genre.name}`
+              : item.type
         }
         renderItem={renderItem}
       />
@@ -231,8 +233,8 @@ const SecondRoute = ({ scrollRef }: RouteProps) => {
             sortOrder === item.ASC
               ? 'asc'
               : sortOrder === item.DESC
-              ? 'desc'
-              : undefined
+                ? 'desc'
+                : undefined
           }
           onPress={() =>
             setLibrarySettings({
