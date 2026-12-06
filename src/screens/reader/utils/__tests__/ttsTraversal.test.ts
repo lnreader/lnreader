@@ -225,6 +225,27 @@ describe('reader TTS traversal', () => {
       },
     );
 
+    it.each([
+      ['<User: Quinn Talen>', 'User: Quinn Talen'],
+      ['<Race: Human>', 'Race: Human'],
+      ['< Level 1>', 'Level 1'],
+      ['<0/100 exp>', '0/100 exp'],
+      ['<HP 10/10>', 'HP 10/10'],
+      ['<Strength: 10>', 'Strength: 10'],
+      ['<"Status">', 'Status'],
+      ['HP<30%', 'HP<30%'],
+      ['a>b', 'a>b'],
+      ['a<b and c>d', 'a<b and c>d'],
+      ['HP≤30%', 'HP≤30%'],
+      ['1 < 2', '1 < 2'],
+      ['1 < 2 and 3 > 2', '1 < 2 and 3 > 2'],
+    ])(
+      'strips angle brackets only when they wrap a label in %s',
+      (input, expected) => {
+        expect(tts.normalizeText(input)).toBe(expected);
+      },
+    );
+
     it('strips asterisk emphasis but keeps the word', () => {
       expect(tts.normalizeText('*Important* announcement')).toBe(
         'Important announcement',
