@@ -760,6 +760,76 @@ describe('ChapterQueries', () => {
         expect(updated['/chapter/2']).not.toBeNull();
         expect(updated['/chapter/3']).not.toBeNull();
       });
+
+      it('rolls back a failed rename batch and preserves reader state after retry', async () => {
+        const testDb = getTestDb();
+        const novelId = await insertTestNovel(testDb, { inLibrary: true });
+        const readId = await insertTestChapter(testDb, novelId, {
+          path: '/chapter/1',
+          name: 'Locked 1',
+          unread: false,
+          bookmark: true,
+          progress: 40,
+          isDownloaded: true,
+          readTime: ISO,
+        });
+        const unreadId = await insertTestChapter(testDb, novelId, {
+          path: '/chapter/2',
+          name: 'Locked 2',
+          unread: true,
+        });
+        const getNovelStats = () =>
+          testDb.sqlite.executeSync(
+            'SELECT chaptersUnread, chaptersDownloaded, lastReadAt, lastUpdatedAt FROM Novel WHERE id = ?',
+            [novelId],
+          ).rows[0];
+        const renamed = [
+          { path: '/chapter/1', name: 'Unlocked 1' },
+          { path: '/chapter/2', name: 'Unlocked 2' },
+        ];
+
+        testDb.sqlite.executeSync(
+          `CREATE TRIGGER fail_rename_stats BEFORE UPDATE OF lastUpdatedAt ON Novel
+           BEGIN SELECT RAISE(ABORT, 'forced failure'); END`,
+        );
+        try {
+          await expect(
+            insertChapters(novelId, renamed, touch),
+          ).rejects.toThrow();
+        } finally {
+          testDb.sqlite.executeSync('DROP TRIGGER fail_rename_stats');
+        }
+        expect(await getChapter(readId)).toMatchObject({
+          name: 'Locked 1',
+          updatedTime: null,
+        });
+
+        await insertChapters(novelId, renamed, touch);
+
+        expect(await getChapter(readId)).toMatchObject({
+          name: 'Unlocked 1',
+          unread: false,
+          bookmark: true,
+          progress: 40,
+          isDownloaded: true,
+          readTime: ISO,
+          updatedTime: expect.any(String),
+        });
+        expect(await getChapter(unreadId)).toMatchObject({
+          name: 'Unlocked 2',
+          unread: true,
+          updatedTime: expect.any(String),
+        });
+        expect(getNovelStats()).toEqual({
+          chaptersUnread: 1,
+          chaptersDownloaded: 1,
+          lastReadAt: ISO,
+          lastUpdatedAt: expect.any(String),
+        });
+
+        await markChapterRead(unreadId);
+        expect(getNovelStats()).toMatchObject({ chaptersUnread: 0 });
+      });
     });
   });
 
