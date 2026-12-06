@@ -380,10 +380,10 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     mockSnackbarVisible = false;
   });
 
-  it('downloads the next undownloaded chapters of the open page, loaded or not', async () => {
+  it('downloads the next unread chapters in reading order, whatever the list sort or filter', async () => {
     const store = createStore({
       novelSettings: {
-        filter: ['not-read'],
+        filter: [],
         excludedScanlators: ['Group A'],
         sort: 'positionDesc',
       },
@@ -404,7 +404,7 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     );
     expect(mockGetPageChapters).toHaveBeenCalledWith(
       7,
-      'positionDesc',
+      'positionAsc',
       ['not-downloaded', 'not-read'],
       '1',
       undefined,
