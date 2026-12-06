@@ -40,6 +40,7 @@ export const normalizeTtsText = (text: string) => {
     // Keep in step with tts.normalizeText in assets/reader/js/core.js, which
     // builds the queue for the chapter shown in the WebView.
     .replace(/\.{2,}/g, '…')
+    .replace(/(?<![\p{L}\p{N}])<([^<>]*[^\s<>])>(?![\p{L}\p{N}])/gu, ' $1 ')
     .replace(
       /(?![%$+/@＠&=°§·…×÷<>≤≥≈≠±‰€£¥₹₩¢。、！？；：「」『』（）【】，．･＋／＝％＆＜＞￥＄〜～√⁄⋅‱′″∞.,!?;:'"“”‘’\-‐‑‒–—―−⁓⸺⸻﹘﹣－])[\p{S}\p{P}\p{C}]/gu,
       ' ',

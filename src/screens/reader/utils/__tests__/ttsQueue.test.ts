@@ -51,6 +51,24 @@ describe('background TTS queue', () => {
     ]);
   });
 
+  it.each([
+    ['<User: Quinn Talen>', 'User: Quinn Talen'],
+    ['<Race: Human>', 'Race: Human'],
+    ['< Level 1>', 'Level 1'],
+    ['<0/100 exp>', '0/100 exp'],
+    ['<HP 10/10>', 'HP 10/10'],
+    ['<Strength: 10>', 'Strength: 10'],
+    ['<"Status">', 'Status'],
+    ['HP<30%', 'HP<30%'],
+    ['a>b', 'a>b'],
+    ['a<b and c>d', 'a<b and c>d'],
+    ['HP≤30%', 'HP≤30%'],
+    ['1 < 2', '1 < 2'],
+    ['1 < 2 and 3 > 2', '1 < 2 and 3 > 2'],
+  ])('matches the WebView angle-bracket rule for %s', (input, expected) => {
+    expect(normalizeTtsText(input)).toBe(expected);
+  });
+
   it('preserves word boundaries across line breaks', () => {
     expect(
       buildTtsQueueFromHtml('<p>Hello<br>world</p><p>One<br><br>more line</p>'),

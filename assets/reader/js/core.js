@@ -278,6 +278,10 @@ window.tts = new (function () {
       // Dot runs are a character's hesitation or silence: fold them into a
       // single ellipsis so engines pause instead of saying "dot dot dot".
       .replace(/\.{2,}/g, '…')
+      // Angle brackets wrapping a whole label (<Race: Human>) are decoration,
+      // but < and > are also comparisons (HP<30%, 1 < 2), so only a pair that
+      // touches no letter or digit outside and ends on a non-space inside goes.
+      .replace(/(?<![\p{L}\p{N}])<([^<>]*[^\s<>])>(?![\p{L}\p{N}])/gu, ' $1 ')
       // Drop decorative symbols engines pronounce literally (brackets,
       // asterisks, bullets, box-drawing, ...). Glyphs that carry meaning
       // (currencies, math relations, @/＠, ° § · … ‰ ‱ ′ ″ ∞, CJK and
