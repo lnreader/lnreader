@@ -91,6 +91,14 @@ int main(int argc, char** argv) {
   assert(contains(looseHtml, "<div><p>unclosed <b>bold</b></p></div>"));
   assert(contains(looseHtml, "<p title=\"say &quot;hi&quot;\">tail</p>"));
 
+  // Custom but well-formed tags (e.g. game-style system messages) are kept.
+  const std::string customTags = prepare(
+      "<body><p>Hi <system>Ding!</system> <Skill name=\"x\">Fireball</Skill>"
+      "</p><status><p>HP 10</p></status></body>");
+  assert(contains(customTags, "<system>Ding!</system>"));
+  assert(contains(customTags, "<Skill name=\"x\">Fireball</Skill>"));
+  assert(contains(customTags, "<status><p>HP 10</p></status>"));
+
   // Namespace prefixes are only kept while a declaration is in scope.
   const std::string namespaces = prepare(
       "<body><m:math xmlns:m=\"http://www.w3.org/1998/Math/MathML\">"
