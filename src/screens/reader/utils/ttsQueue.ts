@@ -37,7 +37,17 @@ export const normalizeTtsText = (text: string) => {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    // Keep in step with tts.normalizeText in assets/reader/js/core.js, which
+    // builds the queue for the chapter shown in the WebView.
+    .replace(/\.{2,}/g, '…')
+    .replace(
+      /(?![%$+/@＠&=°§·…×÷<>≤≥≈≠±‰€£¥₹₩¢。、！？；：「」『』（）【】，．･＋／＝％＆＜＞￥＄〜～√⁄⋅‱′″∞.,!?;:'"“”‘’\-‐‑‒–—―−⁓⸺⸻﹘﹣－])[\p{S}\p{P}\p{C}]/gu,
+      ' ',
+    )
     .replace(/\s*([.,!?;:])\s*/g, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
     .trim();
 
   const dashOnlyText = normalized.replace(/\s/g, '');
