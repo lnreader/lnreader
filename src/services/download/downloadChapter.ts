@@ -4,14 +4,21 @@ import { Plugin, PluginError } from '@plugins/types';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { getPlugin } from '@plugins/pluginManager';
 import { getString } from '@i18n/translations';
-import { getChapter } from '@database/queries/ChapterQueries';
+import {
+  deleteChapter as removeChapterContent,
+  getChapter,
+} from '@database/queries/ChapterQueries';
 import { sleep } from '@utils/sleep';
-import { getChapterDownloadCooldownMs } from '@hooks/persisted/useSettings';
+import {
+  getAutoDeleteReadChapters,
+  getChapterDownloadCooldownMs,
+} from '@hooks/persisted/useSettings';
 import { getNovelById } from '@database/queries/NovelQueries';
 import { dbManager } from '@database/db';
 import { chapterSchema } from '@database/schema';
 import type {
   BackgroundTaskExecutionContext,
+  ChapterDownload,
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
 import NativeFile from '@modules/native-file';
@@ -64,7 +71,10 @@ const downloadFiles = async (
   await NativeFile.writeFile(folder + '/index.html', loadedCheerio.html());
 };
 
-const downloadChapter = async (chapterId: number) => {
+const downloadChapter = async ({
+  chapterId,
+  queuedUnread,
+}: ChapterDownload) => {
   const chapter = await getChapter(chapterId);
   if (!chapter) {
     throw new Error('Chapter not found with id: ' + chapterId);
@@ -91,6 +101,15 @@ const downloadChapter = async (chapterId: number) => {
         .run();
     });
 
+    // Read online while the download waited: the reader had nothing on disk
+    // to delete at that moment.
+    if (queuedUnread && getAutoDeleteReadChapters()) {
+      const current = await getChapter(chapter.id);
+      if (current && !current.unread) {
+        await removeChapterContent(novel.pluginId, novel.id, chapter.id);
+      }
+    }
+
     await sleep(getChapterDownloadCooldownMs());
   } else {
     throw new Error(getString('downloadScreen.chapterEmptyOrScrapeError'));
@@ -114,7 +133,7 @@ export const downloadChapters = async (
     chapters,
   }: {
     novelName: string;
-    chapters: { chapterId: number; chapterName: string }[];
+    chapters: ChapterDownload[];
   },
   setMeta: TaskProgressUpdater,
   context: BackgroundTaskExecutionContext,
@@ -144,7 +163,7 @@ export const downloadChapters = async (
     }));
 
     try {
-      await downloadChapter(chapter.chapterId);
+      await downloadChapter(chapter);
     } catch (error) {
       if (isRateLimitError(error)) {
         await sleep(Math.max(getChapterDownloadCooldownMs() * 2, 3500));
@@ -157,7 +176,7 @@ export const downloadChapters = async (
           }`,
         }));
         try {
-          await downloadChapter(chapter.chapterId);
+          await downloadChapter(chapter);
         } catch (retryError) {
           recordFailure(retryError);
         }
