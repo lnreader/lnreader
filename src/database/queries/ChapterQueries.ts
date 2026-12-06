@@ -940,7 +940,7 @@ export const getPrevChapter = async (
     .get();
 };
 
-export const getNextChapter = async (
+const followingChaptersQuery = (
   novelId: number,
   chapterPosition: number,
   page: string,
@@ -966,10 +966,36 @@ export const getNextChapter = async (
       asc(castInt(chapterSchema.page)),
       asc(castInt(chapterSchema.position)),
       asc(chapterSchema.id),
-    )
+    );
+};
+
+export const getNextChapter = async (
+  novelId: number,
+  chapterPosition: number,
+  page: string,
+  excludedScanlators?: string[],
+) =>
+  followingChaptersQuery(novelId, chapterPosition, page, excludedScanlators)
     .limit(1)
     .get();
-};
+
+/**
+ * The next `limit` chapters in the order the reader navigates them. Read state
+ * is ignored on purpose: a chapter read online but never downloaded is still
+ * opened next, so it must be available offline.
+ */
+export const getFollowingChapters = async (
+  novelId: number,
+  chapterPosition: number,
+  page: string,
+  limit: number,
+  excludedScanlators?: string[],
+): Promise<ChapterInfo[]> =>
+  limit > 0
+    ? followingChaptersQuery(novelId, chapterPosition, page, excludedScanlators)
+        .limit(limit)
+        .all()
+    : [];
 
 const getReadDownloadedChapters = async () =>
   dbManager
