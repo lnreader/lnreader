@@ -22,7 +22,7 @@ const libraryWith = (overrides: Record<string, unknown>) =>
     categories: [],
     isLoading: false,
     ...overrides,
-  } as unknown as ReturnType<typeof useLibrary>);
+  }) as unknown as ReturnType<typeof useLibrary>;
 
 describe('useLibraryActions', () => {
   it('keeps its identity across library reloads and calls the latest implementation', async () => {

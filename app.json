@@ -1,6 +1,6 @@
 {
   "expo": {
-    "version": "2.1.4",
+    "version": "2.1.5",
     "name": "LNReader",
     "slug": "LNReader",
     "scheme": "lnreader",
@@ -33,8 +33,7 @@
       [
         "expo-navigation-bar",
         {
-          "enforceContrast": false,
-          "style": "light"
+          "enforceContrast": false
         }
       ],
       "expo-web-browser",
@@ -52,10 +51,11 @@
             "enableShrinkResourcesInReleaseBuilds": true
           }
         }
-      ]
+      ],
+      "expo-image"
     ],
     "android": {
-      "versionCode": 4196356,
+      "versionCode": 4196357,
       "package": "com.rajarsheechatterjee.LNReader",
       "adaptiveIcon": {
         "foregroundImage": "./assets/native/ic_launcher_foreground.png",
@@ -70,11 +70,31 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.POST_NOTIFICATIONS"
       ],
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.DETECT_SCREEN_CAPTURE"
+      ],
       "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT", "BROWSABLE"],
+          "data": [
+            {
+              "mimeType": "application/epub+zip"
+            },
+            {
+              "mimeType": "application/epub"
+            }
+          ]
+        },
         {
           "action": "SEND",
           "category": ["DEFAULT"],
-          "data": [{ "mimeType": "text/plain" }]
+          "data": [
+            {
+              "mimeType": "text/plain"
+            }
+          ]
         }
       ]
     },

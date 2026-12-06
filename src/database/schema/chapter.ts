@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -35,6 +36,9 @@ export const chapter = sqliteTable(
       table.page,
       table.id,
     ),
+    index('chapterDownloadedNovelIndex')
+      .on(table.novelId)
+      .where(sql`"isDownloaded" = 1`),
   ],
 );
 

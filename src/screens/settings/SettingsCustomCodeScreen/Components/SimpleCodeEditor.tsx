@@ -13,13 +13,14 @@ import {
   StyleProp,
   StyleSheet,
   Text,
-  TextInput,
   TextInputProps,
   TextStyle,
   View,
   ViewStyle,
   useWindowDimensions,
+  type HostInstance,
 } from 'react-native';
+import { TextInput } from 'react-native-gesture-handler';
 import Color from 'color';
 import { refractor } from 'refractor/core';
 import css from 'refractor/css';
@@ -85,7 +86,7 @@ type PrismStylesheet = Record<string, React.CSSProperties>;
 const stylesheetCache = new WeakMap<PrismStylesheet, RNStylesheet>();
 
 function cssToTextStyle(cssStyle: HLStyle): TextStyle {
-  const rn: TextStyle = {};
+  const rn: { -readonly [K in keyof TextStyle]: TextStyle[K] } = {};
 
   for (const [key, value] of Object.entries(cssStyle)) {
     switch (key) {
@@ -400,7 +401,7 @@ function HighlightedCode({
 }: MemoizedHighlightedCodeProps) {
   // Never call a hook conditionally; with externally supplied lines, feed it an
   // empty string so the text isn't split a second time on every keystroke.
-  const generatedLines = useStableLineModels(lines ? '' : value ?? '');
+  const generatedLines = useStableLineModels(lines ? '' : (value ?? ''));
   const resolvedLines = lines ?? generatedLines;
 
   const opacityStyle = useMemo(() => extractOpacityStyle(style), [style]);
@@ -408,8 +409,8 @@ function HighlightedCode({
 
   const { height: viewportHeight } = useWindowDimensions();
 
-  const layerRef = useRef<View>(null);
-  const firstRowRef = useRef<View>(null);
+  const layerRef = useRef<HostInstance>(null);
+  const firstRowRef = useRef<HostInstance>(null);
   const lastScrollYRef = useRef<number | null>(null);
   const layerContentYRef = useRef<number | null>(null);
   const viewportHRef = useRef(viewportHeight);
@@ -682,8 +683,10 @@ export function SimpleCodeEditor({
     highlightMode === 'off'
       ? textStyle.color
       : highlightMode === 'combined'
-      ? Color(textStyle.color).alpha(0.4).string()
-      : 'rgba(0, 0, 0, 0.1)';
+        ? Color(textStyle.color as string | undefined)
+            .alpha(0.4)
+            .string()
+        : 'rgba(0, 0, 0, 0.1)';
 
   return (
     <View style={[styles.container, containerStyle]}>

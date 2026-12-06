@@ -89,7 +89,6 @@ const initPlugin = (pluginId: string, rawCode: string) => {
       }
       return packages[packageName];
     };
-    /* eslint no-new-func: "off", curly: "error" */
     const plugin: Plugin = Function(
       'require',
       'module',

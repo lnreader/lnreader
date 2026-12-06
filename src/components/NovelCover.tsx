@@ -35,20 +35,17 @@ interface DownloadBadgeProps {
   theme: ThemeColors;
 }
 
-type CoverItemDB =
-  | DBNovelInfo & {
-      completeRow?: number;
-    };
+type CoverItemDB = DBNovelInfo & {
+  completeRow?: number;
+};
 
-type CoverItemLibrary =
-  | NovelInfo & {
-      completeRow?: number;
-    };
+type CoverItemLibrary = NovelInfo & {
+  completeRow?: number;
+};
 
-type CoverItemPlugin =
-  | NovelItem & {
-      completeRow?: number;
-    };
+type CoverItemPlugin = NovelItem & {
+  completeRow?: number;
+};
 
 interface INovelCover<TNovel> {
   item: TNovel;
@@ -57,6 +54,7 @@ interface INovelCover<TNovel> {
   theme: ThemeColors;
   isSelected: boolean;
   addSkeletonLoading?: boolean;
+  skeletonTint?: string;
   inActivity?: boolean;
   onLongPress: (item: TNovel) => void;
   hasSelection?: boolean;
@@ -81,6 +79,7 @@ function NovelCover<
   theme,
   isSelected,
   addSkeletonLoading,
+  skeletonTint,
   inActivity,
   onLongPress,
   hasSelection,
@@ -139,6 +138,7 @@ function NovelCover<
       <SourceScreenSkeletonLoading
         theme={theme}
         completeRow={item.completeRow}
+        tintColor={skeletonTint}
       />
     );
   }
@@ -258,6 +258,7 @@ function NovelCover<
       onLongPress={selectNovel}
       isSelected={isSelected}
       continueReadingButton={continueReadingButton}
+      requestInit={requestInit}
     />
   );
 }

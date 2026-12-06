@@ -45,7 +45,7 @@
   },
   "appearance": "Appearance",
   "appearanceScreen": {
-    "accentColor": "Accent Color",
+    "customThemeColor": "Custom theme color",
     "alwaysShowNavLabels": "Always show nav labels",
     "appLanguage": "App language",
     "languagePickerModal": {
@@ -176,8 +176,12 @@
       "backup": "Drive Backup",
       "backupInterruped": "Drive Backup Interrupted",
       "googleDriveBackup": "Google Drive Backup",
+      "loadBackupsFailed": "Couldn't load backups: %{error}",
+      "permissionRequired": "Google Drive access is required. Sign in again and allow LNReader to access its Drive files.",
+      "prepareFailed": "Couldn't create the backup folder: %{error}",
       "restore": "Drive Restore",
-      "restoreInterruped": "Drive Restore Interrupted"
+      "restoreInterruped": "Drive Restore Interrupted",
+      "signInFailed": "Google sign-in failed: %{error}"
     },
     "googeDrive": "Google Drive",
     "googeDriveDesc": "Backup to your Google Drive",
@@ -249,6 +253,10 @@
       "selectSource": "Select Source",
       "selectSourceDesc": "Select a Source To Migrate From",
       "success": "Migration complete",
+      "unmatchedReadChapters": {
+        "one": "Migrated. %{count} read chapter had no match in the new source, so its read state was not transferred.",
+        "other": "Migrated. %{count} read chapters had no match in the new source, so their read state was not transferred."
+      },
       "useDestination": "Use destination source"
     },
     "noSource": "Your library does not have any novels from this source",
@@ -336,6 +344,7 @@
     "downloads": "Downloads",
     "edit": "Edit",
     "example": "Example",
+    "excludedItem": "%{name}, excluded",
     "filter": "Filter",
     "globally": "globally",
     "install": "Install",
@@ -470,6 +479,7 @@
     "refreshMetadataDescription": "Check for new cover and details when updating library",
     "smartUpdate": "Smart update",
     "smartUpdateSkipCompleted": "Skip entries with \"Completed\" status",
+    "smartUpdateSkipNotDue": "Predict next release time",
     "smartUpdateSkipUnstarted": "Skip unstarted entries",
     "smartUpdateSkipWithUnread": "Skip entries with unread chapter(s)",
     "sortOrder": "Sort Order",
@@ -483,7 +493,20 @@
     "enableTimeTrackingDesc": "Tracks time spent reading and displays it in the statistics screen",
     "inactivityTimeout": "Inactivity Timeout",
     "inactivityTimeoutNever": "Never",
-    "inactivityTimeoutDesc": "Automatically pause time tracking after a period of inactivity"
+    "inactivityTimeoutDesc": "Automatically pause time tracking after a period of inactivity",
+    "security": "Security",
+    "appLock": "Require unlock",
+    "appLockDesc": "Use your fingerprint, face, or screen lock to open the app",
+    "appLockDelay": "Lock when idle",
+    "appLockDelayDesc": "How long the app can stay in the background before it asks you to unlock it again",
+    "appLockDelayImmediately": "Always",
+    "appLockDelayOnLaunch": "Only when the app is opened",
+    "appLockDelayAfter": "After %{duration}",
+    "appLockNoDeviceLock": "Set up a screen lock on your device to use this",
+    "appLockEnablePrompt": "Confirm to turn on app lock",
+    "appLockDisablePrompt": "Confirm to turn off app lock",
+    "secureScreen": "Secure screen",
+    "secureScreenDesc": "Hide app content in recent apps and block screenshots and screen recordings"
   },
   "globalSearch": {
     "allSources": "all sources",
@@ -504,6 +527,8 @@
   },
   "library": "Library",
   "libraryScreen": {
+    "removeSelectedTitle": "Remove from library?",
+    "removeSelectedMessage": "Selected entries: %{count}",
     "bottomSheet": {
       "display": {
         "badges": "Badges",
@@ -523,7 +548,9 @@
       },
       "filters": {
         "completed": "Completed",
+        "customUpdateFrequency": "Customized update frequency",
         "downloaded": "Downloaded",
+        "genres": "Genres",
         "started": "Started",
         "unread": "Unread"
       },
@@ -631,6 +658,14 @@
       "title": "Title: %{title}"
     },
     "inLibaray": "In library",
+    "nextUpdate": {
+      "customInterval": "Custom update frequency:",
+      "default": "Default",
+      "expected": "New chapters predicted to be released in around %{nextUpdate}, checking around every %{interval}.",
+      "expectedNull": "This novel is either completed, or there is no predicted release date.",
+      "notApplicable": "N/A",
+      "soon": "Soon"
+    },
     "jumpToChapterModal": {
       "chapterName": "Chapter Name",
       "chapterNumber": "Chapter Number",
@@ -726,11 +761,14 @@
     },
     "emptyChapterMessage": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='%{reportUrl}'>report the plugin issue</a>.</p><p><a href='%{refreshUrl}'>Refresh chapter</a></p><p>Plugin: %{pluginId}<br>Novel: %{novelName}<br>Chapter: %{chapterName}</p>",
     "finished": "Finished",
+    "imageNotSaved": "Image not saved",
+    "imageSaved": "Image saved",
     "loadingNextChapter": "Loading the next chapter…",
     "nextChapter": "Next: %{name}",
     "nextChapterLoadFailed": "Couldn't load the next chapter",
     "noNextChapter": "There's no next chapter",
     "noPreviousChapter": "There's no previous chapter",
+    "saveImage": "Save image",
     "searchMinLength": "Enter at least %{count} characters to search",
     "searchPlaceholder": "Search chapter",
     "ttsSleepTimer": {
@@ -819,9 +857,26 @@
     "newChapters": "new Chapters",
     "novelsUpdated": "%{num} novels updated",
     "searchbar": "Search updates",
+    "skippedNotInReleasePeriod": {
+      "one": "%{count} novel skipped because no release was expected today",
+      "other": "%{count} novels skipped because no release was expected today"
+    },
     "unableToGetNovel": "Unable to get novel",
     "updatesLower": "updates",
-    "updatingLibrary": "Updating library"
+    "updatingLibrary": "Updating library",
+    "viewUpcoming": "View Upcoming Updates"
+  },
+  "upcomingScreen": {
+    "categoriesDescription": "Titles in excluded categories are not shown, even if they are also in any of the included categories.",
+    "emptyView": "No upcoming updates predicted. Predictions build up as your library updates.",
+    "nextMonth": "Next Month",
+    "previousMonth": "Previous Month",
+    "relativeTime": {
+      "one": "Tomorrow",
+      "other": "In %{count} days"
+    },
+    "title": "Upcoming",
+    "today": "Today"
   },
   "onboardingScreen": {
     "welcome": "Welcome",
@@ -979,5 +1034,11 @@
     "noChaptersThisWeek": "No chapters read this week",
     "incognito": "Incognito mode is on",
     "incognitoDesc": "Reading history is hidden"
+  },
+  "appLock": {
+    "locked": "LNReader is locked",
+    "unlock": "Unlock",
+    "unlockPrompt": "Unlock LNReader",
+    "disabledNoDeviceLock": "App lock was turned off because your device no longer has a screen lock"
   }
 }

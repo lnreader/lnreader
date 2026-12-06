@@ -27,7 +27,7 @@ const chapter = (id: number): ChapterInfo =>
     bookmark: false,
     progress: 0,
     page: String(id),
-  } as ChapterInfo);
+  }) as ChapterInfo;
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;

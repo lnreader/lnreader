@@ -73,6 +73,8 @@ jest.mock('@modules/native-share-receiver', () => ({
   __esModule: true,
   default: {
     getInitialSharedText: jest.fn(async () => null),
+    takeOpenedEpubs: jest.fn(async () => []),
+    stageOpenedEpub: jest.fn(),
     addListener: jest.fn(() => ({ remove: jest.fn() })),
     removeListeners: jest.fn(),
   },
@@ -104,3 +106,36 @@ jest.mock('@modules/native-zip-archive', () => ({
     remoteZip: jest.fn().mockResolvedValue(''),
   },
 }));
+
+jest.mock('@lodev09/react-native-true-sheet', () =>
+  jest.requireActual('@lodev09/react-native-true-sheet/mock'),
+);
+
+jest.mock('@expo/ui/jetpack-compose', () => {
+  const React = require('react');
+  const { Text, View } = require('react-native');
+  const passthrough = ({ children }) =>
+    React.createElement(React.Fragment, null, children);
+  const ListItem = ({ children }) => React.createElement(View, null, children);
+  ListItem.HeadlineContent = passthrough;
+  ListItem.OverlineContent = passthrough;
+  ListItem.SupportingContent = passthrough;
+  ListItem.LeadingContent = passthrough;
+  ListItem.TrailingContent = passthrough;
+  return {
+    Host: ({ children }) => React.createElement(View, null, children),
+    ListItem,
+    RNHostView: passthrough,
+    Text: ({ children }) => React.createElement(Text, null, children),
+    TriStateCheckbox: ({ state }) =>
+      React.createElement(View, { testID: `checkbox-${state}` }),
+    Slider: props =>
+      React.createElement(View, { testID: 'native-slider', ...props }),
+    Switch: ({ value }) =>
+      React.createElement(View, { testID: `switch-${value ? 'on' : 'off'}` }),
+    RadioButton: ({ selected }) =>
+      React.createElement(View, {
+        testID: `radio-${selected ? 'selected' : 'unselected'}`,
+      }),
+  };
+});

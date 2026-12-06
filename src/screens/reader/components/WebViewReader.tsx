@@ -21,7 +21,7 @@ import { getString } from '@i18n/translations';
 
 import { INSTALLED_PLUGINS_KEY, getPlugin } from '@plugins/pluginManager';
 import type { Plugin, PluginItem } from '@plugins/types';
-import { MMKVStorage, getMMKVObject } from '@utils/mmkv/mmkv';
+import { MMKVStorage, getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 import {
   CHAPTER_GENERAL_SETTINGS,
   CHAPTER_READER_SETTINGS,
@@ -31,20 +31,19 @@ import {
   initialChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
-import { PLUGIN_STORAGE } from '@utils/Storages';
+import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
+import { saveImage, sanitizeFileName } from '@utils/saveImage';
+import { showToast } from '@utils/showToast';
 import { useChapterContext } from '../ChapterContext';
 import { ReaderSearchResult } from '../types';
 import { useTtsSession } from '../hooks/useTtsSession';
+import useNovelLinkNavigation from '../hooks/useNovelLinkNavigation';
 import type { TtsSettings } from '@modules/nitro-tts';
 import { ChapterInfo } from '@database/types';
 import { Dialog } from '@components/Dialog';
 import { TextInput } from 'react-native-paper';
 import useCustomCode from './Hooks/useCustomCode';
 import useTextModifications from './Hooks/useTextModifications';
-import {
-  isChapterRefreshUrl,
-  isPluginIssueReportUrl,
-} from '../utils/sanitizeChapterText';
 import { buildTtsQueueFromHtml } from '../utils/ttsQueue';
 import { applyTextModifications } from '@utils/customCode';
 import TtsSleepTimerDialog from './TtsSleepTimerDialog';
@@ -59,6 +58,13 @@ import {
   serializeForScript,
   shouldReloadShell,
 } from '../utils/readerShell';
+import {
+  TTS_CONTROLLER_POSITION_MESSAGE,
+  normalizeTtsControllerPosition,
+  withTtsControllerPosition,
+} from '../utils/ttsControllerPosition';
+import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
+import { createReaderLinkHandlers } from '../utils/handleReaderLink';
 
 export type WebViewPostEvent = {
   type: string;
@@ -70,6 +76,8 @@ export type WebViewPostEvent = {
 };
 
 type WebViewReaderProps = {
+  hiddenRef: React.RefObject<boolean>;
+  searchVisibleRef: React.RefObject<boolean>;
   onPress(): void;
   onTouchStart?(): void;
   onSearchResult(result: ReaderSearchResult): void;
@@ -80,7 +88,7 @@ const onLogMessage = (payload: { nativeEvent: { data: string } }) => {
   const dataPayload = JSON.parse(payload.nativeEvent.data);
   if (dataPayload) {
     if (dataPayload.type === 'console') {
-      /* eslint-disable no-console */
+      /* oxlint-disable no-console */
       console.info(`[Console] ${JSON.stringify(dataPayload.msg, null, 2)}`);
     }
   }
@@ -141,7 +149,9 @@ const buildAdjacentChapterScript = (
 `;
 
 const { RNDeviceInfo } = NativeModules;
-const deviceInfoEmitter = new NativeEventEmitter(RNDeviceInfo);
+const deviceInfoEmitter = new NativeEventEmitter<{
+  RNDeviceInfo_batteryLevelDidChange: [number];
+}>(RNDeviceInfo);
 
 /**
  * Last level seen, so a chapter can be rendered without the synchronous native
@@ -193,6 +203,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   onTouchStart,
   onSearchResult,
   searchTextRef,
+  searchVisibleRef,
+  hiddenRef,
 }) => {
   const {
     novel,
@@ -213,11 +225,12 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     refetch,
   } = useChapterContext();
   const theme = useTheme();
+  const openNovelLink = useNovelLinkNavigation(novel);
   // Custom code snippets apply from the next chapter on, like before chapters
   // were swapped into the loaded page.
   const chapterReaderSettings = useMemo(
     () => readReaderSettings(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [documentChapter.id],
   );
 
@@ -225,7 +238,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const pluginCustomJS = useMemo(
     () => hasPluginCustomJS(plugin?.id),
     // Re-checked per chapter, as a plugin update can add or drop its script.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [plugin?.id, documentChapter.id],
   );
   const nextChapterScreenVisible = useRef<boolean>(false);
@@ -260,6 +273,23 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     cancelTtsTransition();
     runTtsCommand('stop');
   }, [cancelTtsTransition, runTtsCommand]);
+
+  const linkHandlers = () =>
+    createReaderLinkHandlers({
+      openNovel: url => {
+        if (!openNovelLink(url)) {
+          return false;
+        }
+        // The linked novel covers this reader, so its speech stops.
+        stopTts();
+        return true;
+      },
+      openExternal: url => {
+        void Linking.openURL(url).catch(() => undefined);
+      },
+      inject: script => webViewRef.current?.injectJavaScript(script),
+      refresh: refetch,
+    });
 
   useEffect(
     () => () => {
@@ -638,8 +668,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               nextChapterScreenVisible: nextChapterScreenVisible.current,
             })
           : rebuildTarget
-          ? { ...swapPayload, chapter: rebuildTarget.chapter }
-          : swapPayload;
+            ? { ...swapPayload, chapter: rebuildTarget.chapter }
+            : swapPayload;
       shellReadyRef.current = false;
       setShell(createShell(payload));
       return;
@@ -657,7 +687,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     };
     webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
     // `createShell` only reads values that are dependencies already.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [
     documentChapter,
     getRebuildTarget,
@@ -693,8 +723,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       html: `
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+            chapterGeneralSettings.pageReaderDisableAnimation
+              ? 'no-animation'
+              : ''
+          }">
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
               <link rel="stylesheet" href="${assetsUriPrefix}/css/index.css">
@@ -747,8 +779,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
             <body class="${
               chapterGeneralSettings.pageReader ? 'page-reader' : ''
             } ${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+              chapterGeneralSettings.pageReaderDisableAnimation
+                ? 'no-animation'
+                : ''
+            }">
               <div class="transition-chapter" style="transform: ${
                 isNextChapterScreenVisible
                   ? 'translateX(-100%)'
@@ -884,6 +918,40 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     }
   };
 
+  const saveChapterImage = async (src: unknown) => {
+    if (typeof src !== 'string' || !src) {
+      return;
+    }
+    let uri = src;
+    if (/^file:/i.test(src)) {
+      // The page is plugin content, so only images of downloaded chapters
+      // may be copied out of the app's storage.
+      const path = decodeURIComponent(src.replace(/^file:\/\//i, ''));
+      if (!path.startsWith(`${NOVEL_STORAGE}/`) || path.includes('..')) {
+        showToast(getString('readerScreen.imageNotSaved'));
+        return;
+      }
+      uri = path;
+    } else if (!/^(https?|data):/i.test(src)) {
+      showToast(getString('readerScreen.imageNotSaved'));
+      return;
+    }
+    try {
+      const saved = await saveImage({
+        uri,
+        baseName: `${sanitizeFileName(novel?.name ?? 'image')}_${Date.now()}`,
+        requestInit: plugin?.imageRequestInit,
+      });
+      showToast(
+        getString(
+          saved ? 'readerScreen.imageSaved' : 'readerScreen.imageNotSaved',
+        ),
+      );
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   return (
     <>
       <WebView
@@ -896,19 +964,24 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         showsVerticalScrollIndicator={false}
         javaScriptEnabled={true}
         webviewDebuggingEnabled={__DEV__}
-        onShouldStartLoadWithRequest={({ url }) => {
-          if (isPluginIssueReportUrl(url)) {
-            void Linking.openURL(url);
-            return false;
-          }
-          if (isChapterRefreshUrl(url)) {
-            refetch();
-            return false;
-          }
-          return true;
+        onShouldStartLoadWithRequest={({ url }) =>
+          linkHandlers().shouldStartLoad(url)
+        }
+        // Android sends a target="_blank" link to the browser unless the app
+        // handles the new window, so the app sends other links there itself.
+        onOpenWindow={({ nativeEvent: { targetUrl } }) => {
+          linkHandlers().openWindow(targetUrl);
         }}
         onLoadEnd={() => {
           shellReadyRef.current = true;
+          // A reloaded page starts with its controls hidden, so send the
+          // app's controls state to it.
+          webViewRef.current?.injectJavaScript(
+            buildReaderChromeScript(
+              hiddenRef.current,
+              searchVisibleRef.current,
+            ),
+          );
           measureChapterShown('reload');
           afterChapterShown();
         }}
@@ -916,6 +989,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           __DEV__ && onLogMessage(ev);
           const event: WebViewPostEvent = JSON.parse(ev.nativeEvent.data);
           switch (event.type) {
+            case 'link':
+              linkHandlers().handlePage(event.data);
+              break;
             case 'tts-queue': {
               cancelTtsTransition();
               const payload = event.data as
@@ -942,6 +1018,22 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                 toNativeTtsSettings(readerSettingsRef.current.tts),
                 readerSettingsRef.current.tts?.autoPageAdvance === true,
               );
+              break;
+            }
+            case TTS_CONTROLLER_POSITION_MESSAGE: {
+              // The floating TTS button was relocated. Persist the position
+              // so the page can restore it, including after it is reloaded.
+              const position = normalizeTtsControllerPosition(event.data);
+              if (position) {
+                const current =
+                  getMMKVObject<ChapterReaderSettings>(
+                    CHAPTER_READER_SETTINGS,
+                  ) ?? initialChapterReaderSettings;
+                setMMKVObject(
+                  CHAPTER_READER_SETTINGS,
+                  withTtsControllerPosition(current, position),
+                );
+              }
               break;
             }
             case 'tts-command': {
@@ -1070,6 +1162,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               break;
             case 'interaction':
               onUserInteraction();
+              break;
+            case 'save-image':
+              void saveChapterImage(event.data);
               break;
           }
         }}

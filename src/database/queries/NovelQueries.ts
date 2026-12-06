@@ -1,10 +1,23 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { eq, and, sql, inArray, ne, getColumns, is, SQL } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  or,
+  like,
+  desc,
+  sql,
+  inArray,
+  ne,
+  getColumns,
+  is,
+  SQL,
+} from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { Scalar, Transaction } from '@op-engineering/op-sqlite';
 
 import { fetchNovel } from '@services/plugin/fetch';
 import { insertChapters } from './ChapterQueries';
+import { updateNovelSchedule } from '@services/updates/novelSchedule';
 
 import { showToast } from '@utils/showToast';
 import { getString } from '@i18n/translations';
@@ -171,6 +184,31 @@ export const getNovelByPath = (
 };
 
 /**
+ * Finds a stored novel by its path or a longer path below it, library entries
+ * first. Shared URLs store a site's long form ("fiction/1/title") while browse
+ * results use the short one ("fiction/1"), so both can name one novel.
+ */
+export const getNovelByPathPrefix = (
+  novelPath: string,
+  pluginId: string,
+): DBNovelInfo | undefined =>
+  dbManager.getSync(
+    dbManager
+      .select()
+      .from(novelSchema)
+      .where(
+        and(
+          eq(novelSchema.pluginId, pluginId),
+          or(
+            eq(novelSchema.path, novelPath),
+            like(novelSchema.path, `${novelPath}/%`),
+          ),
+        ),
+      )
+      .orderBy(desc(novelSchema.inLibrary), novelSchema.id),
+  );
+
+/**
  * Toggles a novel's presence in the library.
  * Manages category associations and novel info retrieval if it doesn't exist.
  */
@@ -225,6 +263,9 @@ export const switchNovelToLibraryQuery = async (
         showToast(getString('browseScreen.addedToLibrary'));
       }
     });
+    if (newInLibrary) {
+      await updateNovelSchedule(novel.id);
+    }
     return { ...novel, inLibrary: newInLibrary };
   } else {
     const sourceNovel = await fetchNovel(pluginId, novelPath);
@@ -251,6 +292,7 @@ export const switchNovelToLibraryQuery = async (
             .run();
         }
       });
+      await updateNovelSchedule(novelId);
       showToast(getString('browseScreen.addedToLibrary'));
       return getNovelById(novelId);
     }
@@ -519,7 +561,7 @@ const rowPlaceholders = (columnCount: number) =>
 // Encodes a backup value the way Drizzle's insert builder does: a missing
 // value falls back to the column default (else NULL) and booleans become 0/1.
 const toDriverValue = (column: SQLiteColumn, value: unknown): Scalar => {
-  const resolved = value === undefined ? column.default ?? null : value;
+  const resolved = value === undefined ? (column.default ?? null) : value;
   return resolved === null
     ? null
     : (column.mapToDriverValue(resolved) as Scalar);
