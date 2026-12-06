@@ -187,8 +187,16 @@ describe('reader TTS traversal', () => {
       expect(tts.normalizeText('It is 36°')).toBe('It is 36°');
       expect(tts.normalizeText('§ 12')).toBe('§ 12');
       expect(tts.normalizeText('a · b')).toBe('a · b');
-      expect(tts.normalizeText('「你好，世界。」')).toBe('「你好，世界。」');
-      expect(tts.normalizeText('（注）【第12章】')).toBe('（注）【第12章】');
+      expect(tts.normalizeText('「你好，世界。」')).toBe('你好，世界。');
+    });
+
+    it.each([
+      ['【Status Window】', 'Status Window'],
+      ['（注）【第12章】', '注 第12章'],
+      ['『再见！』他说。', '再见！ 他说。'],
+      ['【】「」', ''],
+    ])('drops CJK bracket and quote wrappers in %s', (input, expected) => {
+      expect(tts.normalizeText(input)).toBe(expected);
     });
 
     it.each([

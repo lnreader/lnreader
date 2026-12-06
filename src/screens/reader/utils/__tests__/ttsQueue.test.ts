@@ -37,6 +37,7 @@ describe('background TTS queue', () => {
           '<p>Tom &amp; Jerry, @reader</p>',
           '<p>He hesitated... then spoke.</p>',
           '<p>✦✦✦</p>',
+          '<p>【】「」</p>',
           '<p>「你好，世界。」</p>',
         ].join(''),
       ),
@@ -47,7 +48,7 @@ describe('background TTS queue', () => {
       'Important HP 100/100, ATK +5, 99%, $50',
       'Tom & Jerry, @reader',
       'He hesitated… then spoke.',
-      '「你好，世界。」',
+      '你好，世界。',
     ]);
   });
 
@@ -65,7 +66,10 @@ describe('background TTS queue', () => {
     ['HP≤30%', 'HP≤30%'],
     ['1 < 2', '1 < 2'],
     ['1 < 2 and 3 > 2', '1 < 2 and 3 > 2'],
-  ])('matches the WebView angle-bracket rule for %s', (input, expected) => {
+    ['【Status Window】', 'Status Window'],
+    ['（注）【第12章】', '注 第12章'],
+    ['『再见！』他说。', '再见！ 他说。'],
+  ])('matches the WebView symbol rules for %s', (input, expected) => {
     expect(normalizeTtsText(input)).toBe(expected);
   });
 
