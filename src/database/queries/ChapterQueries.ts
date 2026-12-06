@@ -296,6 +296,30 @@ export const markAllChaptersUnread = async (
   });
 };
 
+// Imported (local) novels have no source to re-download from, so their
+// chapter files are the only copy and must never be deleted one by one.
+const notLocalNovel = sql`${novelSchema.isLocal} IS NOT 1`;
+
+const getLocalNovelIds = async (novelIds: number[]) => {
+  if (!novelIds.length) {
+    return new Set<number>();
+  }
+  const rows = await dbManager
+    .select({ id: novelSchema.id })
+    .from(novelSchema)
+    .where(
+      and(
+        inArray(
+          novelSchema.id,
+          sql`(SELECT value FROM json_each(${JSON.stringify([...new Set(novelIds)])}))`,
+        ),
+        eq(novelSchema.isLocal, true),
+      ),
+    )
+    .all();
+  return new Set(rows.map(row => row.id));
+};
+
 const deleteDownloadedFiles = async (
   pluginId: string,
   novelId: number,
@@ -315,6 +339,9 @@ export const deleteChapter = async (
   novelId: number,
   chapterId: number,
 ): Promise<void> => {
+  if ((await getLocalNovelIds([novelId])).size) {
+    return;
+  }
   await deleteDownloadedFiles(pluginId, novelId, chapterId);
   await dbManager.write(async tx => {
     await tx
@@ -330,7 +357,7 @@ export const deleteChapters = async (
   novelId: number,
   chapterIds?: number[],
 ): Promise<void> => {
-  if (!chapterIds?.length) {
+  if (!chapterIds?.length || (await getLocalNovelIds([novelId])).size) {
     return;
   }
 
@@ -381,10 +408,14 @@ export const deleteDownloads = async (
     })
     .from(chapterSchema)
     .innerJoin(novelSchema, eq(novelSchema.id, chapterSchema.novelId))
-    .where(downloadedChapterFilter)
+    .where(and(downloadedChapterFilter, notLocalNovel))
     .all();
 
-  if (!chapters?.length) {
+  const localNovelIds = await getLocalNovelIds(
+    chapters.map(chapter => chapter.novelId),
+  );
+  chapters = chapters.filter(chapter => !localNovelIds.has(chapter.novelId));
+  if (!chapters.length) {
     return;
   }
   await Promise.all(
@@ -582,10 +613,10 @@ export const getNovelChapters = async (
  * Returns every chapter row for a novel.
  *
  * This is intentionally separate from getNovelChapters, whose default limit is
- * used to keep interactive screens responsive. Backup creation must never use
- * a paginated UI query because doing so silently produces incomplete backups.
+ * used to keep interactive screens responsive. Backup creation and migration
+ * must never use a paginated UI query because doing so silently drops chapters.
  */
-export const getAllNovelChaptersForBackup = async (
+export const getAllNovelChapters = async (
   novelId: number,
 ): Promise<ChapterInfo[]> =>
   dbManager
@@ -983,6 +1014,7 @@ const getReadDownloadedChapters = async () =>
       and(
         eq(chapterSchema.unread, false),
         eq(chapterSchema.isDownloaded, true),
+        notLocalNovel,
       ),
     )
     .all();
@@ -998,7 +1030,8 @@ export const getDownloadsOverview = async () => {
         firstChapterId: min(chapterSchema.id).as('first_chapter_id'),
       })
       .from(chapterSchema)
-      .where(downloadedChapterFilter)
+      .innerJoin(novelSchema, eq(novelSchema.id, chapterSchema.novelId))
+      .where(and(downloadedChapterFilter, notLocalNovel))
       .groupBy(chapterSchema.novelId),
   );
 
@@ -1042,6 +1075,7 @@ export const getDownloadedChapters = async (novelIds?: readonly number[]) =>
     .where(
       and(
         downloadedChapterFilter,
+        notLocalNovel,
         novelIds
           ? inArray(
               chapterSchema.novelId,

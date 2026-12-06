@@ -54,7 +54,7 @@ export const safeApplyRegex = (
   const flags = match[2] ?? '';
   const hasInvalidFlags = [...flags].some(f => !validFlags.has(f));
   if (hasInvalidFlags) {
-    /* eslint-disable-next-line no-console */
+    /* oxlint-disable-next-line no-console */
     console.warn('Invalid regex flags:', match[0]);
     return text;
   }
@@ -62,7 +62,7 @@ export const safeApplyRegex = (
     const r = new RegExp(match[1], flags);
     return text.replace(r, replacement);
   } catch {
-    /* eslint-disable-next-line no-console */
+    /* oxlint-disable-next-line no-console */
     console.warn('Invalid regex pattern:', match[0]);
   }
   return text;

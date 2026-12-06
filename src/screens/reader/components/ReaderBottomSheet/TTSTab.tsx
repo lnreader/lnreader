@@ -7,7 +7,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
 } from 'react-native';
-import { Dialog, List, Slider } from '@components';
+import { Dialog, List, Slider, SwitchItem } from '@components';
 import { getLocales } from 'expo-localization';
 import { Tts, TtsEngine, TtsVoice } from '@modules/nitro-tts';
 import {
@@ -17,7 +17,6 @@ import {
 } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { Chip } from 'react-native-paper';
-import ReaderSheetPreferenceItem from './ReaderSheetPreferenceItem';
 
 interface VoicePickerModalProps {
   visible: boolean;
@@ -356,7 +355,7 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
         <View style={styles.section}>
           <List.SubHeader theme={theme}>Text to Speech</List.SubHeader>
 
-          <ReaderSheetPreferenceItem
+          <SwitchItem
             label="Enable TTS"
             value={TTSEnable}
             onPress={() => setChapterGeneralSettings({ TTSEnable: !TTSEnable })}
@@ -419,7 +418,7 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
                 />
               </View>
 
-              <ReaderSheetPreferenceItem
+              <SwitchItem
                 description={getString(
                   'readerScreen.bottomSheet.ttsAutoPageAdvanceDescription',
                 )}
@@ -436,7 +435,7 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
                 theme={theme}
               />
 
-              <ReaderSheetPreferenceItem
+              <SwitchItem
                 description={getString(
                   'readerScreen.bottomSheet.ttsScrollToTopDescription',
                 )}

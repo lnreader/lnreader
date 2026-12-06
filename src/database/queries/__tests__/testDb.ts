@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* oxlint-disable no-console */
 /**
  * Test database factory for creating in-memory SQLite databases
  * Uses op-sqlite Node runtime for Jest testing environment

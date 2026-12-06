@@ -74,7 +74,7 @@ export const buildSourceEntries = ({
             key: `search-${plugin.id}`,
             plugin,
             type: 'source',
-          } as const),
+          }) as const,
       ),
     ];
   }
@@ -231,7 +231,7 @@ export const buildPluginEntries = ({
             plugin,
             status: plugin.hasUpdate ? 'update' : 'installed',
             type: 'plugin',
-          } as const),
+          }) as const,
       ),
       ...availableMatches.map(
         plugin =>
@@ -240,7 +240,7 @@ export const buildPluginEntries = ({
             plugin,
             status: 'available',
             type: 'plugin',
-          } as const),
+          }) as const,
       ),
     ];
   }

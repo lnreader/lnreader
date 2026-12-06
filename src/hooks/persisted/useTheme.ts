@@ -203,7 +203,7 @@ export const ThemeProvider = ({ children }: PropsWithChildren) => {
 export const useTheme = (): ThemeColors => {
   const theme = useContext(ThemeContext);
   if (!theme) {
-    // eslint-disable-next-line no-console
+    // oxlint-disable-next-line no-console
     console.error('useTheme must be used within a <ThemeProvider />');
     return {} as ThemeColors;
   }
