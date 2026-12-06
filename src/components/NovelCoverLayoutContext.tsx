@@ -37,10 +37,10 @@ export const useNovelCoverLayoutValue = (
     const numColumns = globalSearch
       ? 3
       : orientation === 'landscape'
-      ? 6
-      : displayMode === DisplayModes.List
-      ? 1
-      : novelsPerRow;
+        ? 6
+        : displayMode === DisplayModes.List
+          ? 1
+          : novelsPerRow;
     const coverWidth = globalSearch ? width / 3 - 16 : undefined;
     const coverHeight = (coverWidth ?? width / numColumns) * (4 / 3);
 

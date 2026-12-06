@@ -1,0 +1,17 @@
+{
+  "tabWidth": 2,
+  "bracketSpacing": true,
+  "useTabs": false,
+  "bracketSameLine": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "arrowParens": "avoid",
+  "quoteProps": "preserve",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "**/node_modules",
+    "android/**/js/van.js",
+    "android/**/js/text-vibe.js"
+  ]
+}

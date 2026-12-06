@@ -59,7 +59,7 @@ jest.mock('@i18n/translations', () => ({
       'common.edit': 'Edit',
       'customCodeSettings.renameHint': 'Long press to rename',
       'customCodeSettings.replace': 'Replace',
-    }[key] ?? key),
+    })[key] ?? key,
 }));
 
 describe('custom code cards', () => {

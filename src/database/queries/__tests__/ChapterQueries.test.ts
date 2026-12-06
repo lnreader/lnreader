@@ -9,6 +9,7 @@ import { setupTestDatabase, getTestDb, teardownTestDatabase } from './setup';
 import { insertTestNovel, insertTestChapter, clearAllTables } from './testData';
 import { chapterSchema } from '@database/schema';
 import { eq } from 'drizzle-orm';
+import NativeFile from '@modules/native-file';
 
 import {
   markChapterRead,
@@ -18,7 +19,7 @@ import {
   markAllChaptersRead,
   markAllChaptersUnread,
   getNovelChapters,
-  getAllNovelChaptersForBackup,
+  getAllNovelChapters,
   getUnreadNovelChapters,
   getFollowingChapters,
   getAllUndownloadedChapters,
@@ -154,8 +155,8 @@ describe('ChapterQueries', () => {
     });
   });
 
-  describe('getAllNovelChaptersForBackup', () => {
-    it('returns chapters beyond the 1000-row UI query limit', async () => {
+  describe('getAllNovelChapters', () => {
+    it('returns every chapter, beyond the 1000-row UI query limit', async () => {
       const testDb = getTestDb();
       // No Novel row is needed for this selector test. Keeping the id orphaned
       // also avoids running aggregate-stat triggers 1001 times during setup.
@@ -185,9 +186,66 @@ describe('ChapterQueries', () => {
         ),
       ).toBe(true);
 
-      const backupChapters = await getAllNovelChaptersForBackup(novelId);
-      expect(backupChapters).toHaveLength(1001);
-      expect(backupChapters.at(-1)?.name).toBe('Chapter 1001');
+      const allChapters = await getAllNovelChapters(novelId);
+      expect(allChapters).toHaveLength(1001);
+      expect(allChapters.at(-1)?.name).toBe('Chapter 1001');
+    });
+  });
+
+  describe('filtered batches after a bulk write', () => {
+    it('continues without a gap once the loaded range is re-read', async () => {
+      const testDb = getTestDb();
+      const novelId = 123457;
+      const values = Array.from(
+        { length: 1500 },
+        (_, position) =>
+          `(${novelId}, '/chapter/${position + 1}', ` +
+          `'Chapter ${position + 1}', ${position + 1}, '1', ${position})`,
+      ).join(',');
+      testDb.sqlite.executeSync(
+        `INSERT INTO Chapter
+          (novelId, path, name, chapterNumber, page, position)
+         VALUES ${values}`,
+      );
+      const filter = ['not-read'] as const;
+      const loaded = await getPageChaptersBatched(
+        novelId,
+        'positionAsc',
+        [...filter],
+        '1',
+        0,
+      );
+
+      await markChaptersRead(loaded.slice(0, 100).map(c => c.id));
+
+      // Without re-reading, the next offset skips chapters 1001-1100.
+      const staleNext = await getPageChaptersBatched(
+        novelId,
+        'positionAsc',
+        [...filter],
+        '1',
+        1,
+      );
+      expect(staleNext[0].name).toBe('Chapter 1101');
+
+      const reloaded = await getPageChapters(
+        novelId,
+        'positionAsc',
+        [...filter],
+        '1',
+        undefined,
+        1000,
+      );
+      const next = await getPageChaptersBatched(
+        novelId,
+        'positionAsc',
+        [...filter],
+        '1',
+        1,
+      );
+      expect(reloaded.concat(next).map(c => c.name)).toEqual(
+        Array.from({ length: 1400 }, (_, i) => `Chapter ${i + 101}`),
+      );
     });
   });
 
@@ -841,6 +899,78 @@ describe('ChapterQueries', () => {
       const chapters = await getNovelChapters(novelId);
       const deletedChapter = chapters.find(c => c.id === readDownloadedId);
       expect(deletedChapter?.isDownloaded).toBe(false);
+    });
+  });
+
+  describe('imported (local) novels', () => {
+    const insertLocalNovelWithChapters = async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: true,
+        pluginId: 'local',
+        isLocal: true,
+      });
+      const readChapterId = await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+        unread: false,
+      });
+      const unreadChapterId = await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+      });
+      return { novelId, chapterIds: [readChapterId, unreadChapterId] };
+    };
+
+    const allChaptersDownloaded = async (novelId: number) =>
+      (await getNovelChapters(novelId)).every(chapter => chapter.isDownloaded);
+
+    beforeEach(() => {
+      jest.mocked(NativeFile.unlink).mockClear();
+    });
+
+    it('deleteChapter leaves an imported chapter in place', async () => {
+      const { novelId, chapterIds } = await insertLocalNovelWithChapters();
+
+      await deleteChapter('local', novelId, chapterIds[0]);
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deleteChapters leaves imported chapters in place', async () => {
+      const { novelId, chapterIds } = await insertLocalNovelWithChapters();
+
+      await deleteChapters('local', novelId, chapterIds);
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deleteDownloads skips imported chapters', async () => {
+      const { novelId, chapterIds } = await insertLocalNovelWithChapters();
+
+      await deleteDownloads();
+      await deleteDownloads(
+        chapterIds.map(id => ({ id, novelId, pluginId: 'local' })),
+      );
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deleteReadChaptersFromDb skips imported chapters', async () => {
+      const { novelId } = await insertLocalNovelWithChapters();
+
+      await deleteReadChaptersFromDb();
+
+      expect(await allChaptersDownloaded(novelId)).toBe(true);
+      expect(NativeFile.unlink).not.toHaveBeenCalled();
+    });
+
+    it('are not listed as downloads', async () => {
+      await insertLocalNovelWithChapters();
+
+      expect(await getDownloadsOverview()).toEqual([]);
+      expect(await getDownloadedChapters()).toEqual([]);
     });
   });
 

@@ -88,7 +88,7 @@ const SettingsBrowseScreen = ({
   const renderRepository = useCallback(
     ({ item }: ListRenderItemInfo<Repository>) => (
       <RepositoryCard
-        repository={item}
+        repository={{ ...item, enabled: Boolean(item.enabled) }}
         refetchRepositories={refreshPlugins}
         toggleRepository={toggleRepository}
         upsertRepository={upsertRepository}

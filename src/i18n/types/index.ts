@@ -220,6 +220,8 @@ export interface StringMap {
   'browseScreen.migration.reviewTitle': 'string';
   'browseScreen.migration.selectSource': 'string';
   'browseScreen.migration.selectSourceDesc': 'string';
+  'browseScreen.migration.unmatchedReadChapters.one': 'string';
+  'browseScreen.migration.unmatchedReadChapters.other': 'string';
   'browseScreen.migration.useDestination': 'string';
   'browseScreen.noSource': 'string';
   'browseScreen.noPlugins': 'string';
@@ -432,6 +434,19 @@ export interface StringMap {
   'generalSettingsScreen.inactivityTimeout': 'string';
   'generalSettingsScreen.inactivityTimeoutNever': 'string';
   'generalSettingsScreen.inactivityTimeoutDesc': 'string';
+  'generalSettingsScreen.security': 'string';
+  'generalSettingsScreen.appLock': 'string';
+  'generalSettingsScreen.appLockDesc': 'string';
+  'generalSettingsScreen.appLockDelay': 'string';
+  'generalSettingsScreen.appLockDelayDesc': 'string';
+  'generalSettingsScreen.appLockDelayImmediately': 'string';
+  'generalSettingsScreen.appLockDelayOnLaunch': 'string';
+  'generalSettingsScreen.appLockDelayAfter': 'string';
+  'generalSettingsScreen.appLockNoDeviceLock': 'string';
+  'generalSettingsScreen.appLockEnablePrompt': 'string';
+  'generalSettingsScreen.appLockDisablePrompt': 'string';
+  'generalSettingsScreen.secureScreen': 'string';
+  'generalSettingsScreen.secureScreenDesc': 'string';
   'globalSearch.allSources': 'string';
   'globalSearch.searchIn': 'string';
   'globalSearch.openNovel': 'string';
@@ -636,11 +651,14 @@ export interface StringMap {
   'readerScreen.drawer.scrollToTop': 'string';
   'readerScreen.emptyChapterMessage': 'string';
   'readerScreen.finished': 'string';
+  'readerScreen.imageNotSaved': 'string';
+  'readerScreen.imageSaved': 'string';
   'readerScreen.loadingNextChapter': 'string';
   'readerScreen.nextChapter': 'string';
   'readerScreen.nextChapterLoadFailed': 'string';
   'readerScreen.noNextChapter': 'string';
   'readerScreen.noPreviousChapter': 'string';
+  'readerScreen.saveImage': 'string';
   'readerScreen.searchMinLength': 'string';
   'readerScreen.searchPlaceholder': 'string';
   'readerScreen.ttsSleepTimer.title': 'string';
@@ -858,4 +876,8 @@ export interface StringMap {
   'widgets.noChaptersThisWeek': 'string';
   'widgets.incognito': 'string';
   'widgets.incognitoDesc': 'string';
+  'appLock.locked': 'string';
+  'appLock.unlock': 'string';
+  'appLock.unlockPrompt': 'string';
+  'appLock.disabledNoDeviceLock': 'string';
 }

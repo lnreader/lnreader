@@ -321,7 +321,7 @@ const SettingsLibraryScreen = ({ navigation }: LibrarySettingsScreenProps) => {
             description={
               promptForCategoryOnAdd
                 ? getString('categories.alwaysAsk')
-                : selectedDefaultCategory?.name ?? appDefaultCategory?.name
+                : (selectedDefaultCategory?.name ?? appDefaultCategory?.name)
             }
             onPress={defaultCategoryDialog.setTrue}
             theme={theme}

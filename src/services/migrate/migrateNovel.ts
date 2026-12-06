@@ -1,11 +1,16 @@
 import { ChapterInfo } from '@database/types';
 import {
+  getNovelById,
   getNovelByPath,
   insertNovelAndChapters,
 } from '@database/queries/NovelQueries';
-import { getNovelChapters } from '@database/queries/ChapterQueries';
+import {
+  getAllNovelChapters,
+  getCustomPages,
+  insertChapters,
+} from '@database/queries/ChapterQueries';
 
-import { fetchNovel } from '@services/plugin/fetch';
+import { fetchNovel, fetchPage } from '@services/plugin/fetch';
 import { parseChapterNumber } from '@utils/parseChapterNumber';
 
 import {
@@ -22,27 +27,114 @@ import type {
 } from '@services/backgroundTasks/contracts';
 import { dbManager } from '@database/db';
 import {
-  chapterSchema,
-  novelCategorySchema,
-  novelSchema,
-} from '@database/schema';
-import { eq } from 'drizzle-orm';
+  createNovelTriggerQueryDelete,
+  createNovelTriggerQueryUpdate,
+} from '@database/queryStrings/triggers';
+import { getString } from '@i18n/translations';
 
-const sortChaptersByNumber = (novelName: string, chapters: ChapterInfo[]) => {
-  for (let i = 0; i < chapters.length; ++i) {
-    if (!chapters[i].chapterNumber) {
-      chapters[i].chapterNumber = parseChapterNumber(
-        novelName,
-        chapters[i].name,
-      );
+type NumberedChapter = Pick<ChapterInfo, 'name' | 'chapterNumber'>;
+
+const isValidChapterNumber = (value: number | null | undefined) =>
+  value !== null && value !== undefined && Number.isFinite(value) && value >= 0;
+
+// A stored number wins, 0 included; a missing or negative one falls back to
+// the chapter name. Chapters with neither are left out.
+const numberChapters = <T extends NumberedChapter>(
+  novelName: string,
+  chapters: T[],
+) =>
+  chapters
+    .map(chapter => ({
+      chapter,
+      number: isValidChapterNumber(chapter.chapterNumber)
+        ? (chapter.chapterNumber as number)
+        : parseChapterNumber(novelName, chapter.name),
+    }))
+    .filter(({ number }) => isValidChapterNumber(number))
+    .sort((a, b) => a.number - b.number);
+
+export type ChapterMatch<F, T> = { from: F; to: T };
+
+/**
+ * Pairs chapters of the current and destination novel by chapter number.
+ * Chapters without a number are never paired. The inputs are not modified.
+ */
+export const matchChapters = <
+  F extends NumberedChapter,
+  T extends NumberedChapter,
+>(
+  fromNovelName: string,
+  fromChapters: F[],
+  toNovelName: string,
+  toChapters: T[],
+): ChapterMatch<F, T>[] => {
+  const sortedFrom = numberChapters(fromNovelName, fromChapters);
+  const sortedTo = numberChapters(toNovelName, toChapters);
+
+  const matches: ChapterMatch<F, T>[] = [];
+  let fromPointer = 0,
+    toPointer = 0;
+  while (fromPointer < sortedFrom.length && toPointer < sortedTo.length) {
+    const from = sortedFrom[fromPointer];
+    const to = sortedTo[toPointer];
+    if (from.number < to.number) {
+      ++fromPointer;
+    } else if (from.number > to.number) {
+      ++toPointer;
+    } else {
+      matches.push({ from: from.chapter, to: to.chapter });
+      ++fromPointer;
+      ++toPointer;
     }
   }
-  return chapters.sort((a, b) => {
-    if (a.chapterNumber && b.chapterNumber) {
-      return a.chapterNumber - b.chapterNumber;
+  return matches;
+};
+
+type SourceChapterRow = {
+  id: number;
+  name: string;
+  chapterNumber: number | null;
+  bookmark: number | null;
+  unread: number | null;
+  readTime: string | null;
+  progress: number | null;
+  isDownloaded: number | null;
+};
+
+const MIGRATE_UPDATE_BATCH_SIZE = 100;
+const migrateUpdateSql = (rowCount: number) =>
+  `WITH m(id, bookmark, unread, readTime, progress) AS (VALUES ${new Array(
+    rowCount,
+  )
+    .fill('(?, ?, ?, ?, ?)')
+    .join(', ')})
+   UPDATE Chapter
+   SET bookmark = m.bookmark, unread = m.unread, readTime = m.readTime,
+       progress = m.progress
+   FROM m
+   WHERE Chapter.id = m.id`;
+const fullMigrateUpdateSql = migrateUpdateSql(MIGRATE_UPDATE_BATCH_SIZE);
+
+// Chapters on pages that were never opened are not in the database yet, so
+// they could not be matched. A page that fails to load aborts the migration
+// before anything is written.
+const loadAllPages = async (
+  pluginId: string,
+  novel: { id: number; path: string; totalPages?: number | null },
+) => {
+  const totalPages = novel.totalPages ?? 0;
+  if (totalPages <= 1) {
+    return;
+  }
+  const loadedPages = new Set(getCustomPages(novel.id).map(({ page }) => page));
+  for (let page = 2; page <= totalPages; page++) {
+    const pageName = String(page);
+    if (loadedPages.has(pageName)) {
+      continue;
     }
-    return 0;
-  });
+    const sourcePage = await fetchPage(pluginId, novel.path, pageName);
+    await insertChapters(novel.id, sourcePage.chapters, { page: pageName });
+  }
 };
 
 const LEGACY_MIGRATION_OPTIONS: MigrationNovelOptions = {
@@ -75,65 +167,127 @@ export const migrateNovel = async (
     isRunning: true,
   }));
 
-  let fromChapters = await getNovelChapters(fromNovel.id);
+  // A repeated or stale task must not resurrect or overwrite from a novel
+  // that an earlier migration already consumed.
+  if (!getNovelById(fromNovel.id)) {
+    throw new Error(`Novel ${fromNovel.id} no longer exists`);
+  }
+
   let toNovel = await getNovelByPath(toNovelPath, pluginId);
-  let toChapters: ChapterInfo[];
-  if (toNovel) {
-    toChapters = await getNovelChapters(toNovel.id);
-  } else {
+  if (!toNovel) {
     const fetchedNovel = await fetchNovel(pluginId, toNovelPath);
     await insertNovelAndChapters(pluginId, fetchedNovel);
     toNovel = await getNovelByPath(toNovelPath, pluginId);
-    if (!toNovel) {
-      return;
-    }
-    toChapters = await getNovelChapters(toNovel.id);
   }
+  if (!toNovel) {
+    throw new Error(`Could not load ${toNovelPath} from ${pluginId}`);
+  }
+  const destination = toNovel;
+  await loadAllPages(pluginId, destination);
+  const toChapters = await getAllNovelChapters(destination.id);
 
-  await dbManager.write(async tx => {
-    await tx
-      .update(novelSchema)
-      .set({
-        cover: selectMigrationValue(
-          fromNovel.cover,
-          toNovel!.cover,
-          options.cover,
-        ),
-        summary: selectMigrationValue(
+  // One transaction, with the source novel deleted last: a failure rolls
+  // everything back and leaves the source novel and its progress untouched.
+  // writeRaw, not write: Drizzle's op-sqlite transaction commits before an
+  // async body finishes, so it would not roll anything back.
+  const { fromChapters, matches } = await dbManager.writeRaw(async tx => {
+    // Read inside the transaction: progress saved while the destination was
+    // being fetched must not be lost when the source chapters are deleted.
+    const sourceChapters = (
+      await tx.execute(
+        `SELECT id, name, chapterNumber, bookmark, unread, readTime, progress,
+                isDownloaded
+         FROM Chapter WHERE novelId = ? ORDER BY id`,
+        [fromNovel.id],
+      )
+    ).rows as unknown as SourceChapterRow[];
+    const chapterMatches = matchChapters(
+      fromNovel.name,
+      sourceChapters,
+      destination.name,
+      toChapters,
+    );
+
+    await tx.execute(
+      `UPDATE Novel
+       SET cover = ?, summary = ?, author = ?, artist = ?, status = ?,
+           genres = ?, inLibrary = 1
+       WHERE id = ?`,
+      [
+        selectMigrationValue(fromNovel.cover, destination.cover, options.cover),
+        selectMigrationValue(
           fromNovel.summary,
-          toNovel!.summary,
+          destination.summary,
           options.metadata,
         ),
-        author: selectMigrationValue(
+        selectMigrationValue(
           fromNovel.author,
-          toNovel!.author,
+          destination.author,
           options.metadata,
         ),
-        artist: selectMigrationValue(
+        selectMigrationValue(
           fromNovel.artist,
-          toNovel!.artist,
+          destination.artist,
           options.metadata,
         ),
-        status: selectMigrationValue(
+        selectMigrationValue(
           fromNovel.status,
-          toNovel!.status,
+          destination.status,
           options.metadata,
         ),
-        genres: selectMigrationValue(
+        selectMigrationValue(
           fromNovel.genres,
-          toNovel!.genres,
+          destination.genres,
           options.metadata,
         ),
-        inLibrary: true,
-      })
-      .where(eq(novelSchema.id, toNovel!.id));
-    await tx
-      .update(novelCategorySchema)
-      .set({
-        novelId: toNovel!.id,
-      })
-      .where(eq(novelCategorySchema.novelId, fromNovel.id));
-    await tx.delete(novelSchema).where(eq(novelSchema.id, fromNovel.id));
+        destination.id,
+      ],
+    );
+    // OR IGNORE: the destination may already sit in one of the same categories.
+    await tx.execute(
+      'UPDATE OR IGNORE NovelCategory SET novelId = ? WHERE novelId = ?',
+      [destination.id, fromNovel.id],
+    );
+    await tx.execute('DELETE FROM NovelCategory WHERE novelId = ?', [
+      fromNovel.id,
+    ]);
+    // Both triggers recompute the novel's counters once per chapter row, which
+    // is quadratic here. Dropping them is rolled back with the transaction.
+    await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_update');
+    await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_delete');
+    for (let i = 0; i < chapterMatches.length; i += MIGRATE_UPDATE_BATCH_SIZE) {
+      const batch = chapterMatches.slice(i, i + MIGRATE_UPDATE_BATCH_SIZE);
+      await tx.execute(
+        batch.length === MIGRATE_UPDATE_BATCH_SIZE
+          ? fullMigrateUpdateSql
+          : migrateUpdateSql(batch.length),
+        batch.flatMap(({ from, to }) => [
+          to.id,
+          from.bookmark,
+          from.unread,
+          from.readTime,
+          from.progress,
+        ]),
+      );
+    }
+    await tx.execute('DELETE FROM Chapter WHERE novelId = ?', [fromNovel.id]);
+    const { rowsAffected } = await tx.execute(
+      'DELETE FROM Novel WHERE id = ?',
+      [fromNovel.id],
+    );
+    if (!rowsAffected) {
+      throw new Error(`Novel ${fromNovel.id} no longer exists`);
+    }
+    await tx.execute(createNovelTriggerQueryUpdate);
+    await tx.execute(createNovelTriggerQueryDelete);
+    if (chapterMatches.length) {
+      // No-op write that fires the restored trigger once, refreshing the
+      // destination's counters from the migrated chapters.
+      await tx.execute('UPDATE Chapter SET unread = unread WHERE id = ?', [
+        chapterMatches[0].to.id,
+      ]);
+    }
+    return { fromChapters: sourceChapters, matches: chapterMatches };
   });
 
   const fromPersistenceInput: NovelPersistenceInput = {
@@ -141,83 +295,50 @@ export const migrateNovel = async (
     novelPath: fromNovel.path,
   };
   const toPersistenceInput: NovelPersistenceInput = {
-    pluginId: toNovel!.pluginId,
-    novelPath: toNovel!.path,
+    pluginId: destination.pluginId,
+    novelPath: destination.path,
   };
 
   novelPersistence.copySettings(fromPersistenceInput, toPersistenceInput);
 
   const lastRead = novelPersistence.readLastRead(fromPersistenceInput);
-
-  const setLastRead = (chapter: ChapterInfo) => {
-    novelPersistence.writeLastRead(toPersistenceInput, chapter);
-  };
-
-  fromChapters = sortChaptersByNumber(fromNovel.name, fromChapters);
-  toChapters = sortChaptersByNumber(toNovel.name, toChapters);
-
-  let fromPointer = 0,
-    toPointer = 0;
-  const chaptersToDownload: ChapterDownload[] = [];
-  while (fromPointer < fromChapters.length && toPointer < toChapters.length) {
-    const fromChapter = fromChapters[fromPointer];
-    const toChapter = toChapters[toPointer];
-    if (fromChapter.chapterNumber && toChapter.chapterNumber) {
-      if (fromChapter.chapterNumber < toChapter.chapterNumber) {
-        ++fromPointer;
-        continue;
-      }
-      if (fromChapter.chapterNumber > toChapter.chapterNumber) {
-        ++toPointer;
-        continue;
-      }
-    } else {
-      ++fromPointer;
-      ++toPointer;
-      continue;
-    }
-
-    await dbManager.write(async tx => {
-      await tx
-        .update(chapterSchema)
-        .set({
-          bookmark: fromChapter.bookmark,
-          unread: fromChapter.unread,
-          readTime: fromChapter.readTime,
-          progress: fromChapter.progress,
-        })
-        .where(eq(chapterSchema.id, toChapter.id));
-    });
-
-    if (options.redownloadChapters && fromChapter.isDownloaded) {
-      chaptersToDownload.push({
-        chapterId: toChapter.id,
-        chapterName: toChapter.name,
-      });
-    }
-
-    if (lastRead && fromChapter.id === lastRead.id) {
-      setLastRead(toChapter);
-    }
-
-    ++fromPointer;
-    ++toPointer;
+  const lastReadMatch = lastRead
+    ? matches.find(({ from }) => from.id === lastRead.id)
+    : undefined;
+  if (lastReadMatch) {
+    novelPersistence.writeLastRead(toPersistenceInput, lastReadMatch.to);
   }
+
+  const chaptersToDownload: ChapterDownload[] = options.redownloadChapters
+    ? matches
+        .filter(({ from }) => from.isDownloaded)
+        .map(({ to }) => ({ chapterId: to.id, chapterName: to.name }))
+    : [];
 
   if (chaptersToDownload.length) {
     enqueue({
       name: 'DOWNLOAD_CHAPTER',
       data: {
-        novelName: toNovel.name,
-        novelId: toNovel.id,
-        pluginId: toNovel.pluginId,
+        novelName: destination.name,
+        novelId: destination.id,
+        pluginId: destination.pluginId,
         chapters: chaptersToDownload,
       },
     });
   }
 
+  const matchedFromIds = new Set(matches.map(({ from }) => from.id));
+  const unmatchedReadChapters = fromChapters.filter(
+    chapter => chapter.unread === 0 && !matchedFromIds.has(chapter.id),
+  ).length;
+
   setMeta(meta => ({
     ...meta,
     isRunning: false,
+    completionText: unmatchedReadChapters
+      ? getString('browseScreen.migration.unmatchedReadChapters', {
+          count: unmatchedReadChapters,
+        })
+      : meta.completionText,
   }));
 };
