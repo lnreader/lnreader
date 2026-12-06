@@ -596,7 +596,7 @@ const rowPlaceholders = (columnCount: number) =>
 // Encodes a backup value the way Drizzle's insert builder does: a missing
 // value falls back to the column default (else NULL) and booleans become 0/1.
 const toDriverValue = (column: SQLiteColumn, value: unknown): Scalar => {
-  const resolved = value === undefined ? column.default ?? null : value;
+  const resolved = value === undefined ? (column.default ?? null) : value;
   return resolved === null
     ? null
     : (column.mapToDriverValue(resolved) as Scalar);

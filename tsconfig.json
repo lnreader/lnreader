@@ -9,6 +9,7 @@
   ],
   "compilerOptions": {
     "noUnusedLocals": true,
+    "noUncheckedSideEffectImports": true,
     "skipLibCheck": true,
     "incremental": true,
     "module": "ES2022",

@@ -1,19 +1,27 @@
 import React from 'react';
 import {
   Pressable,
+  StyleProp,
   StyleSheet,
   View,
-  Text,
   ViewStyle,
-  StyleProp,
 } from 'react-native';
-import Switch from './Switch';
-import { ThemeColors } from '../../theme/types';
+import {
+  Host,
+  ListItem,
+  Switch as NativeSwitch,
+  Text,
+} from '@expo/ui/jetpack-compose';
+import { ThemeColors } from '@theme/types';
+import { getSwitchColors } from './Switch';
+import { ListSlot } from '../List/ListSlot';
 
 interface SwitchItemProps {
   value: boolean;
   label: string;
   description?: string;
+  /** Material Design Icons name shown in the leading slot. */
+  icon?: string;
   descriptionNumberOfLines?: number;
   onPress: () => void;
   onLongPress?: () => void;
@@ -24,6 +32,7 @@ interface SwitchItemProps {
 const SwitchItem: React.FC<SwitchItemProps> = ({
   label,
   description,
+  icon,
   descriptionNumberOfLines,
   onPress,
   onLongPress,
@@ -33,55 +42,74 @@ const SwitchItem: React.FC<SwitchItemProps> = ({
 }) => (
   <Pressable
     accessibilityLabel={label}
+    accessibilityHint={description}
     accessibilityRole="switch"
     accessibilityState={{ checked: value }}
     android_ripple={{ color: theme.rippleColor }}
-    style={[styles.container, style]}
+    style={style}
     onPress={onPress}
     onLongPress={onLongPress}
   >
-    <View style={styles.labelContainer}>
-      <Text style={[{ color: theme.onSurface }, styles.label]}>{label}</Text>
-      {description ? (
-        <Text
-          numberOfLines={descriptionNumberOfLines}
-          style={[styles.description, { color: theme.onSurfaceVariant }]}
+    {/* Display-only: the Pressable owns touch, long press, ripple and
+        accessibility. Compose's ListItem is a Surface that consumes every
+        down, and Host then cancels the JS touch, so native touches must not
+        reach it; this also stops the switch toggling on its own. */}
+    <View
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={description ? styles.twoLineItem : styles.oneLineItem}
+    >
+      <Host matchContents={{ vertical: true }}>
+        <ListItem
+          colors={{
+            // Transparent so the screen background and the Pressable ripple
+            // behind the Compose view stay visible.
+            containerColor: 'transparent',
+            contentColor: theme.onSurface,
+            supportingContentColor: theme.onSurfaceVariant,
+            leadingContentColor: theme.primary,
+          }}
         >
-          {description}
-        </Text>
-      ) : null}
+          <ListItem.HeadlineContent>
+            <Text color={theme.onSurface} style={{ typography: 'bodyLarge' }}>
+              {label}
+            </Text>
+          </ListItem.HeadlineContent>
+          {description ? (
+            <ListItem.SupportingContent>
+              <Text
+                color={theme.onSurfaceVariant}
+                maxLines={descriptionNumberOfLines}
+                overflow={descriptionNumberOfLines ? 'ellipsis' : undefined}
+                style={{ typography: 'bodyMedium' }}
+              >
+                {description}
+              </Text>
+            </ListItem.SupportingContent>
+          ) : null}
+          {icon ? (
+            <ListItem.LeadingContent>
+              <ListSlot content={icon} color={theme.primary} />
+            </ListItem.LeadingContent>
+          ) : null}
+          <ListItem.TrailingContent>
+            <NativeSwitch value={value} colors={getSwitchColors(theme)} />
+          </ListItem.TrailingContent>
+        </ListItem>
+      </Host>
     </View>
-    <Switch
-      accessible={false}
-      value={value}
-      onValueChange={onPress}
-      style={styles.switch}
-    />
   </Pressable>
 );
 
 export default SwitchItem;
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  // Reserve the MD3 one/two-line heights so rows don't jump before Compose
+  // measures; longer descriptions still grow the row.
+  oneLineItem: {
+    minHeight: 56,
   },
-  description: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  label: {
-    fontSize: 16,
-  },
-  labelContainer: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  switch: {
-    marginStart: 8,
+  twoLineItem: {
+    minHeight: 72,
   },
 });

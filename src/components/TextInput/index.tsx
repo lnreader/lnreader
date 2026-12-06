@@ -45,8 +45,8 @@ const TextInput = ({
           borderColor: error
             ? theme.error
             : isFocused
-            ? theme.primary
-            : theme.outline,
+              ? theme.primary
+              : theme.outline,
           borderWidth: borderWidth,
           margin: margin,
         },

@@ -31,7 +31,9 @@ import {
   initialChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
-import { PLUGIN_STORAGE } from '@utils/Storages';
+import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
+import { saveImage, sanitizeFileName } from '@utils/saveImage';
+import { showToast } from '@utils/showToast';
 import { useChapterContext } from '../ChapterContext';
 import { ReaderSearchResult } from '../types';
 import { useTtsSession } from '../hooks/useTtsSession';
@@ -86,7 +88,7 @@ const onLogMessage = (payload: { nativeEvent: { data: string } }) => {
   const dataPayload = JSON.parse(payload.nativeEvent.data);
   if (dataPayload) {
     if (dataPayload.type === 'console') {
-      /* eslint-disable no-console */
+      /* oxlint-disable no-console */
       console.info(`[Console] ${JSON.stringify(dataPayload.msg, null, 2)}`);
     }
   }
@@ -228,7 +230,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   // were swapped into the loaded page.
   const chapterReaderSettings = useMemo(
     () => readReaderSettings(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [documentChapter.id],
   );
 
@@ -236,7 +238,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const pluginCustomJS = useMemo(
     () => hasPluginCustomJS(plugin?.id),
     // Re-checked per chapter, as a plugin update can add or drop its script.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [plugin?.id, documentChapter.id],
   );
   const nextChapterScreenVisible = useRef<boolean>(false);
@@ -666,8 +668,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               nextChapterScreenVisible: nextChapterScreenVisible.current,
             })
           : rebuildTarget
-          ? { ...swapPayload, chapter: rebuildTarget.chapter }
-          : swapPayload;
+            ? { ...swapPayload, chapter: rebuildTarget.chapter }
+            : swapPayload;
       shellReadyRef.current = false;
       setShell(createShell(payload));
       return;
@@ -685,7 +687,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     };
     webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
     // `createShell` only reads values that are dependencies already.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [
     documentChapter,
     getRebuildTarget,
@@ -721,8 +723,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       html: `
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+            chapterGeneralSettings.pageReaderDisableAnimation
+              ? 'no-animation'
+              : ''
+          }">
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
               <link rel="stylesheet" href="${assetsUriPrefix}/css/index.css">
@@ -775,8 +779,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
             <body class="${
               chapterGeneralSettings.pageReader ? 'page-reader' : ''
             } ${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+              chapterGeneralSettings.pageReaderDisableAnimation
+                ? 'no-animation'
+                : ''
+            }">
               <div class="transition-chapter" style="transform: ${
                 isNextChapterScreenVisible
                   ? 'translateX(-100%)'
@@ -909,6 +915,40 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       });
     } catch (e) {
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const saveChapterImage = async (src: unknown) => {
+    if (typeof src !== 'string' || !src) {
+      return;
+    }
+    let uri = src;
+    if (/^file:/i.test(src)) {
+      // The page is plugin content, so only images of downloaded chapters
+      // may be copied out of the app's storage.
+      const path = decodeURIComponent(src.replace(/^file:\/\//i, ''));
+      if (!path.startsWith(`${NOVEL_STORAGE}/`) || path.includes('..')) {
+        showToast(getString('readerScreen.imageNotSaved'));
+        return;
+      }
+      uri = path;
+    } else if (!/^(https?|data):/i.test(src)) {
+      showToast(getString('readerScreen.imageNotSaved'));
+      return;
+    }
+    try {
+      const saved = await saveImage({
+        uri,
+        baseName: `${sanitizeFileName(novel?.name ?? 'image')}_${Date.now()}`,
+        requestInit: plugin?.imageRequestInit,
+      });
+      showToast(
+        getString(
+          saved ? 'readerScreen.imageSaved' : 'readerScreen.imageNotSaved',
+        ),
+      );
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -1122,6 +1162,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               break;
             case 'interaction':
               onUserInteraction();
+              break;
+            case 'save-image':
+              void saveChapterImage(event.data);
               break;
           }
         }}

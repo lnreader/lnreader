@@ -17,8 +17,8 @@ const nodeName = (node: AnyNode) =>
   node.type === 'text'
     ? '#text'
     : 'name' in node
-    ? node.name.toUpperCase()
-    : '';
+      ? node.name.toUpperCase()
+      : '';
 
 const isElement = (node: AnyNode): node is Element => node.type === 'tag';
 

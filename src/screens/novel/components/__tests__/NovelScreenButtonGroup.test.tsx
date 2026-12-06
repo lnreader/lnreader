@@ -64,7 +64,7 @@ jest.mock('@hooks/persisted', () => ({
       surfaceContainerHigh: '#666666',
       onSurfaceVariant: '#777777',
       scrim: '#000000',
-    } as ThemeColors),
+    }) as ThemeColors,
 }));
 
 jest.mock('react-native-device-info', () => ({

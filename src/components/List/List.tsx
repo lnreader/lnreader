@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback } from 'react';
+import React, { ReactElement, ReactNode } from 'react';
 import {
   Pressable,
   StyleProp,
@@ -8,23 +8,17 @@ import {
   ViewStyle,
 } from 'react-native';
 import MaterialIcon from '@react-native-vector-icons/material-design-icons';
+import {
+  Host,
+  ListItem as ComposeListItem,
+  Text as ComposeText,
+} from '@expo/ui/jetpack-compose';
 
-import { List as PaperList, Divider as PaperDivider } from 'react-native-paper';
-import { ThemeColors } from '../../theme/types';
-import { ColorInstance } from 'color';
-
-interface ListItemProps {
-  title: string;
-  description?: string | null;
-  icon?: string;
-  onPress?: () => void;
-  theme: ThemeColors;
-  disabled?: boolean;
-  right?: string;
-}
+import { ThemeColors } from '@theme/types';
+import { ListSlot, ListSlotContent } from './ListSlot';
 
 const Section = ({ children }: { children: ReactNode }) => (
-  <PaperList.Section style={styles.listSection}>{children}</PaperList.Section>
+  <View style={styles.listSection}>{children}</View>
 );
 
 const SubHeader = ({
@@ -34,69 +28,114 @@ const SubHeader = ({
   children: ReactNode;
   theme: ThemeColors;
 }) => (
-  <PaperList.Subheader style={{ color: theme.primary }}>
+  <Text
+    accessibilityRole="header"
+    numberOfLines={1}
+    style={[styles.subHeader, { color: theme.primary }]}
+  >
     {children}
-  </PaperList.Subheader>
+  </Text>
 );
 
-const Item: React.FC<ListItemProps> = ({
+interface ItemProps {
+  title: string;
+  description?: string | null;
+  /** Material Design Icons name shown in the leading slot. */
+  icon?: string;
+  /** Custom leading content (e.g. a logo); takes precedence over `icon`. */
+  left?: ReactElement;
+  /** Trailing content: an icon name or a custom element. */
+  right?: ListSlotContent;
+  onPress?: () => void;
+  theme: ThemeColors;
+  disabled?: boolean;
+}
+
+const Item: React.FC<ItemProps> = ({
   title,
   description,
   icon,
+  left,
+  right,
   onPress,
   theme,
   disabled,
-  right,
 }) => {
-  const left = useCallback(() => {
-    if (icon) {
-      return (
-        <PaperList.Icon
-          color={theme.primary}
-          icon={icon}
-          style={styles.iconCtn}
-        />
-      );
-    }
-  }, [icon, theme.primary]);
-  const rightIcon = useCallback(() => {
-    if (right) {
-      return (
-        <PaperList.Icon
-          color={theme.primary}
-          icon={right}
-          style={styles.iconCtn}
-        />
-      );
-    }
-  }, [right, theme.primary]);
+  const headlineColor = disabled ? theme.onSurfaceDisabled : theme.onSurface;
+  const supportingColor = disabled
+    ? theme.onSurfaceDisabled
+    : theme.onSurfaceVariant;
+  const iconColor = disabled ? theme.onSurfaceDisabled : theme.primary;
+  const pressable = !!onPress && !disabled;
+  const leading = left ?? icon;
+
   return (
-    <PaperList.Item
-      title={title}
-      titleStyle={{
-        color: disabled ? theme.onSurfaceDisabled : theme.onSurface,
-      }}
-      description={description}
-      descriptionStyle={[
-        styles.description,
-        {
-          color: disabled ? theme.onSurfaceDisabled : theme.onSurfaceVariant,
-        },
-      ]}
-      left={left}
-      right={rightIcon}
-      disabled={disabled}
+    <Pressable
+      accessibilityLabel={description ? `${title}, ${description}` : title}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={onPress ? { disabled: !!disabled } : undefined}
+      android_ripple={pressable ? { color: theme.rippleColor } : undefined}
+      disabled={!pressable}
       onPress={onPress}
-      rippleColor={theme.rippleColor}
-      style={styles.listItemCtn}
-    />
+    >
+      {/* Display-only: the Pressable owns touch, ripple and accessibility.
+          Compose's ListItem is a Surface that consumes every down, and Host
+          then cancels the JS touch, so native touches must not reach it. The
+          Compose semantics are hidden to avoid announcing the row twice. */}
+      <View
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        style={description ? styles.twoLineItem : styles.oneLineItem}
+      >
+        <Host matchContents={{ vertical: true }}>
+          <ComposeListItem
+            colors={{
+              // Transparent so the screen background and the Pressable
+              // ripple behind the Compose view stay visible.
+              containerColor: 'transparent',
+              contentColor: headlineColor,
+              supportingContentColor: supportingColor,
+              leadingContentColor: iconColor,
+              trailingContentColor: iconColor,
+            }}
+          >
+            <ComposeListItem.HeadlineContent>
+              <ComposeText
+                color={headlineColor}
+                style={{ typography: 'bodyLarge' }}
+              >
+                {title}
+              </ComposeText>
+            </ComposeListItem.HeadlineContent>
+            {description ? (
+              <ComposeListItem.SupportingContent>
+                <ComposeText
+                  color={supportingColor}
+                  style={{ typography: 'bodyMedium' }}
+                >
+                  {description}
+                </ComposeText>
+              </ComposeListItem.SupportingContent>
+            ) : null}
+            {leading ? (
+              <ComposeListItem.LeadingContent>
+                <ListSlot content={leading} color={iconColor} />
+              </ComposeListItem.LeadingContent>
+            ) : null}
+            {right ? (
+              <ComposeListItem.TrailingContent>
+                <ListSlot content={right} color={iconColor} />
+              </ComposeListItem.TrailingContent>
+            ) : null}
+          </ComposeListItem>
+        </Host>
+      </View>
+    </Pressable>
   );
 };
 
 const Divider = ({ theme }: { theme: ThemeColors }) => (
-  <PaperDivider
-    style={[styles.divider, { backgroundColor: theme.outlineVariant }]}
-  />
+  <View style={[styles.divider, { backgroundColor: theme.outlineVariant }]} />
 );
 
 const InfoItem = ({
@@ -105,7 +144,6 @@ const InfoItem = ({
   style,
 }: {
   title: string;
-  icon?: string;
   theme: ThemeColors;
   style?: StyleProp<ViewStyle>;
 }) => (
@@ -121,40 +159,29 @@ const InfoItem = ({
   </View>
 );
 
-const Icon = ({ icon, theme }: { icon: string; theme: ThemeColors }) => (
-  <PaperList.Icon color={theme.primary} icon={icon} style={styles.margin0} />
-);
-
 interface ColorItemProps {
   title: string;
-  color: ColorInstance;
+  /** Any React Native colour string; shown as the description and swatch. */
+  color: string;
   theme: ThemeColors;
   onPress: () => void;
 }
 
 const ColorItem = ({ title, color, theme, onPress }: ColorItemProps) => (
-  <Pressable
-    style={styles.pressable}
-    android_ripple={{ color: theme.rippleColor }}
+  <Item
+    title={title}
+    description={color.toUpperCase()}
+    right={
+      <View
+        style={[
+          styles.colorSwatch,
+          { backgroundColor: color, borderColor: theme.outlineVariant },
+        ]}
+      />
+    }
     onPress={onPress}
-  >
-    <View>
-      <Text style={[{ color: theme.onSurface }, styles.fontSize16]}>
-        {title}
-      </Text>
-      <Text style={{ color: theme.onSurfaceVariant }}>
-        {color.rgb().toString().toUpperCase()}
-      </Text>
-    </View>
-    <View
-      style={[
-        {
-          backgroundColor: color.hex(),
-        },
-        styles.descriptionView,
-      ]}
-    />
-  </Pressable>
+    theme={theme}
+  />
 );
 
 export default {
@@ -163,30 +190,18 @@ export default {
   Item,
   Divider,
   InfoItem,
-  Icon,
   ColorItem,
 };
 
 const styles = StyleSheet.create({
-  margin0: { margin: 0 },
-  fontSize16: {
-    fontSize: 16,
-  },
-  descriptionView: {
+  colorSwatch: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     height: 24,
     width: 24,
-    borderRadius: 50,
-    marginEnd: 16,
-  },
-  description: {
-    fontSize: 14,
-    lineHeight: 20,
   },
   divider: {
     height: 1,
-  },
-  iconCtn: {
-    paddingStart: 16,
   },
   infoCtn: {
     paddingHorizontal: 16,
@@ -196,17 +211,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 12,
   },
-  listItemCtn: {
-    paddingVertical: 12,
-  },
   listSection: {
     flex: 1,
-    marginVertical: 0,
   },
-  pressable: {
-    padding: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  // Reserve the MD3 one/two-line heights so rows don't jump before Compose
+  // measures; longer descriptions still grow the row.
+  oneLineItem: {
+    minHeight: 56,
+  },
+  // Matches the MD3 list subheader that react-native-paper rendered.
+  subHeader: {
+    fontSize: 14,
+    letterSpacing: 0.25,
+    lineHeight: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  twoLineItem: {
+    minHeight: 72,
   },
 });
