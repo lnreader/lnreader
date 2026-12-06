@@ -144,6 +144,9 @@
     "autolinking": {
       "exclude": [
         "@expo/dom-webview"
+      ],
+      "buildFromSource": [
+        "expo-screen-capture"
       ]
     },
     "doctor": {
