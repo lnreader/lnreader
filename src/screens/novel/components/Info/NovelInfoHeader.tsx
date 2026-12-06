@@ -150,6 +150,7 @@ const NovelInfoHeader = ({
       // Only the first chapter batch is loaded, so ask the database.
       if (
         wasInLibrary &&
+        !novel.isLocal &&
         novel.id !== 'NO_ID' &&
         (await getDownloadedChapterIds(novel.id)).length > 0
       ) {
@@ -167,6 +168,7 @@ const NovelInfoHeader = ({
     isLoading,
     followNovel,
     novel.inLibrary,
+    novel.isLocal,
     novel.id,
     deleteDownloadSnackbar,
   ]);
