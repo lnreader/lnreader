@@ -9,6 +9,7 @@ import { setupTestDatabase, getTestDb, teardownTestDatabase } from './setup';
 import { insertTestNovel, insertTestChapter, clearAllTables } from './testData';
 import { chapterSchema } from '@database/schema';
 import { eq } from 'drizzle-orm';
+import { updateNovelSchedule } from '@services/updates/novelSchedule';
 import NativeFile from '@modules/native-file';
 import dayjs from 'dayjs';
 
@@ -759,6 +760,90 @@ describe('ChapterQueries', () => {
         expect(updated['/chapter/1']).toBeNull();
         expect(updated['/chapter/2']).not.toBeNull();
         expect(updated['/chapter/3']).not.toBeNull();
+      });
+
+      it('schedules from the completed rename batch when a refresh overlaps', async () => {
+        const testDb = getTestDb();
+        const novelId = await insertTestNovel(testDb, { fetchInterval: -7 });
+        for (const path of ['/chapter/1', '/chapter/2']) {
+          await insertTestChapter(testDb, novelId, { path, name: 'Locked' });
+        }
+        const lastUpdate = new Date();
+        lastUpdate.setDate(lastUpdate.getDate() - 6);
+        testDb.sqlite.executeSync(
+          'UPDATE Novel SET lastUpdatedAt = ? WHERE id = ?',
+          [lastUpdate.toISOString(), novelId],
+        );
+
+        let marksApplied!: () => void;
+        let resumeBatch!: () => void;
+        let scheduleQueued!: () => void;
+        const marked = new Promise<void>(resolve => {
+          marksApplied = resolve;
+        });
+        const resume = new Promise<void>(resolve => {
+          resumeBatch = resolve;
+        });
+        const queued = new Promise<void>(resolve => {
+          scheduleQueued = resolve;
+        });
+        const transaction = testDb.sqlite.transaction.bind(testDb.sqlite);
+        const write = testDb.dbManager.write.bind(testDb.dbManager);
+        const batch = jest
+          .spyOn(testDb.sqlite, 'transaction')
+          .mockImplementationOnce(run =>
+            transaction(tx =>
+              run({
+                ...tx,
+                execute: async (query, params) => {
+                  const result = await tx.execute(query, params);
+                  if (query.startsWith('UPDATE Chapter')) {
+                    marksApplied();
+                    await resume;
+                  }
+                  return result;
+                },
+              }),
+            ),
+          );
+        const schedule = jest
+          .spyOn(testDb.dbManager, 'write')
+          .mockImplementationOnce(fn => {
+            const result = write(fn);
+            scheduleQueued();
+            return result;
+          });
+        try {
+          const rename = insertChapters(
+            novelId,
+            [
+              { path: '/chapter/1', name: 'Unlocked 1' },
+              { path: '/chapter/2', name: 'Unlocked 2' },
+            ],
+            touch,
+          );
+          await marked;
+          const refresh = updateNovelSchedule(novelId, { manual: true });
+          await queued;
+          resumeBatch();
+          await Promise.all([rename, refresh]);
+
+          const novel = testDb.sqlite.executeSync(
+            'SELECT lastUpdatedAt, nextUpdate FROM Novel WHERE id = ?',
+            [novelId],
+          ).rows[0];
+          if (typeof novel.lastUpdatedAt !== 'string') {
+            throw new Error('The rename batch must set lastUpdatedAt');
+          }
+          const next = new Date(novel.lastUpdatedAt);
+          next.setHours(0, 0, 0, 0);
+          next.setDate(next.getDate() + 7);
+          expect(novel.nextUpdate).toBe(next.toISOString());
+        } finally {
+          resumeBatch();
+          batch.mockRestore();
+          schedule.mockRestore();
+        }
       });
 
       it('rolls back a failed rename batch and preserves reader state after retry', async () => {
