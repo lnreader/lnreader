@@ -354,10 +354,8 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   );
 
   const handleLeftIconPress = useCallback(() => {
-    if (selectedNovelIds.length > 0) {
-      setSelectedNovelIds([]);
-    }
-  }, [selectedNovelIds.length]);
+    setSelectedNovelIds([]);
+  }, []);
 
   const rightIcons = useMemo(
     () =>
@@ -500,7 +498,9 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         searchText={searchText}
         clearSearchbar={clearSearchbar}
         placeholder={searchbarPlaceholder}
-        onLeftIconPress={handleLeftIconPress}
+        onLeftIconPress={
+          selectedNovelIds.length ? handleLeftIconPress : undefined
+        }
         onChangeText={setSearchText}
         leftIcon={selectedNovelIds.length ? 'close' : 'magnify'}
         rightIcons={rightIcons}
