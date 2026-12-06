@@ -62,7 +62,9 @@ describe('SwitchItem', () => {
         theme={mockTheme}
       />,
     );
-    expect(screen.getByText('Test Label')).toBeTruthy();
+    expect(
+      screen.getByText('Test Label', { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 
   it('renders description when provided', () => {
@@ -75,7 +77,11 @@ describe('SwitchItem', () => {
         theme={mockTheme}
       />,
     );
-    expect(screen.getByText('A helpful description')).toBeTruthy();
+    expect(
+      screen.getByText('A helpful description', {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
   });
 
   it('does not render description when omitted', () => {
@@ -87,7 +93,11 @@ describe('SwitchItem', () => {
         theme={mockTheme}
       />,
     );
-    expect(screen.queryByText('A helpful description')).toBeNull();
+    expect(
+      screen.queryByText('A helpful description', {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
   });
 
   it('calls onPress on press', () => {
@@ -100,7 +110,7 @@ describe('SwitchItem', () => {
         theme={mockTheme}
       />,
     );
-    fireEvent.press(screen.getByText('Pressable'));
+    fireEvent.press(screen.getByRole('switch', { name: 'Pressable' }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
@@ -115,7 +125,10 @@ describe('SwitchItem', () => {
         theme={mockTheme}
       />,
     );
-    fireEvent(screen.getByText('Long Press'), 'onLongPress');
+    fireEvent(
+      screen.getByRole('switch', { name: 'Long Press' }),
+      'onLongPress',
+    );
     expect(onLongPress).toHaveBeenCalledTimes(1);
   });
 
@@ -129,6 +142,9 @@ describe('SwitchItem', () => {
       />,
     );
     const element = screen.getByRole('switch', { name: 'Accessible' });
-    expect(element).toBeTruthy();
+    expect(element.props.accessibilityState).toEqual({ checked: false });
+    expect(
+      screen.getByTestId('switch-off', { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 });

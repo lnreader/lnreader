@@ -13,7 +13,10 @@ const MEDIA_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
 const FILE_FIELDS = 'id, name, description, createdTime, parents';
 
 export class DriveRequestError extends Error {
-  constructor(message: string, public readonly status?: number) {
+  constructor(
+    message: string,
+    public readonly status?: number,
+  ) {
     super(message);
     this.name = 'DriveRequestError';
   }

@@ -113,9 +113,20 @@ jest.mock('@lodev09/react-native-true-sheet', () =>
 
 jest.mock('@expo/ui/jetpack-compose', () => {
   const React = require('react');
-  const { View } = require('react-native');
+  const { Text, View } = require('react-native');
+  const passthrough = ({ children }) =>
+    React.createElement(React.Fragment, null, children);
+  const ListItem = ({ children }) => React.createElement(View, null, children);
+  ListItem.HeadlineContent = passthrough;
+  ListItem.OverlineContent = passthrough;
+  ListItem.SupportingContent = passthrough;
+  ListItem.LeadingContent = passthrough;
+  ListItem.TrailingContent = passthrough;
   return {
     Host: ({ children }) => React.createElement(View, null, children),
+    ListItem,
+    RNHostView: passthrough,
+    Text: ({ children }) => React.createElement(Text, null, children),
     TriStateCheckbox: ({ state }) =>
       React.createElement(View, { testID: `checkbox-${state}` }),
     Slider: props =>

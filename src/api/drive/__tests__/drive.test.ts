@@ -16,7 +16,7 @@ const jsonResponse = (body: unknown, status = 200) =>
     status,
     statusText: 'status text',
     json: () => Promise.resolve(body),
-  } as Response);
+  }) as Response;
 
 const folder = (id: string, name: string, createdTime: string) => ({
   id,

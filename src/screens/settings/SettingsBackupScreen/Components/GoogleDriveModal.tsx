@@ -329,7 +329,7 @@ export default function GoogleDriveModal({
     if (isSignedIn) {
       const localUser = GoogleSignin.getCurrentUser();
       if (localUser?.scopes.includes(DRIVE_SCOPE)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+        // oxlint-disable-next-line react/set-state-in-effect
         setUser(localUser);
         setBackupModal(BackupModal.AUTHORIZED);
       }
