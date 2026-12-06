@@ -25,14 +25,16 @@ const onLogMessage = (payload: { nativeEvent: { data: string } }) => {
   const dataPayload = JSON.parse(payload.nativeEvent.data);
   if (dataPayload) {
     if (dataPayload.type === 'console') {
-      /* eslint-disable no-console */
+      /* oxlint-disable no-console */
       console.info(`[Console] ${JSON.stringify(dataPayload.msg, null, 2)}`);
     }
   }
 };
 
 const { RNDeviceInfo } = NativeModules;
-const deviceInfoEmitter = new NativeEventEmitter(RNDeviceInfo);
+const deviceInfoEmitter = new NativeEventEmitter<{
+  RNDeviceInfo_batteryLevelDidChange: [number];
+}>(RNDeviceInfo);
 
 const assetsUriPrefix = __DEV__
   ? 'http://localhost:8081/assets'

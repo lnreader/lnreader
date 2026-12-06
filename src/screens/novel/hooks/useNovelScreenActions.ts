@@ -6,10 +6,13 @@ import {
   getAllUndownloadedAndUnreadChapters,
   getAllUndownloadedChapters,
   getChaptersByIds,
+  getNovelDownloadedChapters,
 } from '@database/queries/ChapterQueries';
 import { ChapterInfo, NovelInfo } from '@database/types';
 import { useDownload } from '@hooks/persisted';
 import { resolveUrl } from '@services/plugin/fetch';
+import { getErrorMessage } from '@utils/error';
+import { showToast } from '@utils/showToast';
 import { MaterialDesignIconName } from '@type/icon';
 
 import { useNovelActions } from '../NovelContext';
@@ -20,18 +23,20 @@ type SelectionAction = {
 };
 
 interface UseNovelScreenActionsOptions {
-  chapters: ChapterInfo[];
+  /** The first `limit` undownloaded chapters of the list, loaded or not. */
+  getUndownloadedChapters: (
+    limit: number,
+    options?: { unreadOnly?: boolean },
+  ) => Promise<ChapterInfo[]>;
   clearSelection: () => void;
-  excludedScanlators?: string[];
   novel?: NovelInfo;
   selectedIds: number[];
   selectedChapters: ChapterInfo[];
 }
 
 export const useNovelScreenActions = ({
-  chapters,
+  getUndownloadedChapters,
   clearSelection,
-  excludedScanlators,
   novel,
   selectedIds,
   selectedChapters,
@@ -47,43 +52,51 @@ export const useNovelScreenActions = ({
   const { downloadChapters } = useDownload();
 
   const downloadAvailableChapters = useCallback(
-    async (amount: number | 'all' | 'unread') => {
+    async (
+      amount: number | 'all' | 'unread',
+      options?: { unreadOnly?: boolean },
+    ) => {
       if (!novel) {
         return;
       }
 
-      let availableChapters = chapters;
-      if (amount === 'all') {
-        availableChapters = await getAllUndownloadedChapters(novel.id);
-      } else if (amount === 'unread') {
-        availableChapters = await getAllUndownloadedAndUnreadChapters(novel.id);
-      } else if (isNumber(amount)) {
-        // Read from the database in reading order rather than from the list on
-        // screen, which may be sorted descending or hold only some pages.
-        // Read chapters are skipped, so "next N" continues after the user's
-        // progress even when earlier chapters were deleted. Hidden scanlator
-        // groups stay excluded, as they are in the list.
-        availableChapters = await getAllUndownloadedAndUnreadChapters(
-          novel.id,
-          amount,
-          excludedScanlators,
-        );
-      }
+      try {
+        let availableChapters: ChapterInfo[] = [];
+        if (amount === 'all') {
+          availableChapters = await getAllUndownloadedChapters(novel.id);
+        } else if (amount === 'unread') {
+          availableChapters = await getAllUndownloadedAndUnreadChapters(
+            novel.id,
+          );
+        } else if (isNumber(amount) && amount > 0) {
+          availableChapters = await getUndownloadedChapters(amount, options);
+        }
 
-      if (availableChapters.length > 0) {
-        downloadChapters(novel, availableChapters);
+        if (availableChapters.length > 0) {
+          downloadChapters(novel, availableChapters);
+        }
+      } catch (error) {
+        showToast(getErrorMessage(error));
       }
     },
-    [chapters, downloadChapters, excludedScanlators, novel],
+    [downloadChapters, getUndownloadedChapters, novel],
   );
 
   const deleteDownloadedChapters = useCallback(() => {
-    deleteChapters(
-      chapters
-        .filter(chapter => chapter.isDownloaded)
-        .map(chapter => chapter.id),
-    );
-  }, [chapters, deleteChapters]);
+    if (!novel) {
+      return;
+    }
+
+    // The list on screen only holds the chapters loaded so far, so asking the
+    // database is the only way to delete every download of a long novel.
+    getNovelDownloadedChapters(novel.id)
+      .then(downloaded => {
+        if (downloaded.length > 0) {
+          deleteChapters(downloaded.map(chapter => chapter.id));
+        }
+      })
+      .catch(error => showToast(getErrorMessage(error)));
+  }, [deleteChapters, novel]);
 
   const shareNovel = useCallback(() => {
     if (novel) {

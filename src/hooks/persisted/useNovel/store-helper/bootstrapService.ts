@@ -21,7 +21,7 @@ import {
   fetchPage as defaultFetchPage,
 } from '@services/plugin/fetch';
 import { getString as defaultGetString } from '@i18n/translations';
-import { BatchInfo } from '../types';
+import { BatchInfo, CHAPTER_BATCH_SIZE } from '../types';
 
 export interface ChapterLoadResult {
   chapters: ChapterInfo[];
@@ -29,7 +29,7 @@ export interface ChapterLoadResult {
   firstUnreadChapter: ChapterInfo | undefined;
 }
 
-export const CHAPTER_BATCH_SIZE = 1000;
+export { CHAPTER_BATCH_SIZE };
 
 export interface BootstrapSuccessResult extends ChapterLoadResult {
   ok: true;
@@ -120,7 +120,7 @@ export const createBootstrapService = (
         .filter((page): page is string => page !== null);
     }
 
-    return tmpPages.length > 1 ? tmpPages : ['1'];
+    return tmpPages.length > 0 ? tmpPages : ['1'];
   };
 
   const resolveNovel = async (
@@ -313,6 +313,51 @@ export const createBootstrapService = (
     }
   };
 
+  /**
+   * Re-reads every chapter the list has loaded (`loadedBatch` batches), with a
+   * fresh count: writes can change which chapters a filter keeps.
+   */
+  const reloadLoadedChapters = async ({
+    novel,
+    pages,
+    pageIndex,
+    settingsSort,
+    settingsFilter,
+    loadedBatch,
+    excludedScanlators,
+  }: {
+    novel: NovelInfo;
+    pages: string[];
+    pageIndex: number;
+    settingsSort: ChapterOrderKey;
+    settingsFilter: ChapterFilterKey[];
+    loadedBatch: number;
+    excludedScanlators?: string[];
+  }): Promise<Pick<ChapterLoadResult, 'chapters' | 'batchInformation'>> => {
+    const page = pages[pageIndex] ?? '1';
+    const chapterCount = await deps.getChapterCount(
+      novel.id,
+      page,
+      settingsFilter,
+      excludedScanlators,
+    );
+    const total = getLastBatchIndex(chapterCount);
+    const batch = Math.min(Math.max(loadedBatch, 0), total);
+    const chapters = await deps.getPageChapters(
+      novel.id,
+      settingsSort,
+      settingsFilter,
+      page,
+      undefined,
+      (batch + 1) * CHAPTER_BATCH_SIZE,
+      excludedScanlators,
+    );
+    return {
+      chapters,
+      batchInformation: { batch, total, totalChapters: chapterCount },
+    };
+  };
+
   const bootstrapNovelAsync = async ({
     novel,
     novelPath,
@@ -426,7 +471,7 @@ export const createBootstrapService = (
         settingsFilter.length === 0 &&
         pages.length === 1 &&
         (!excludedScanlators || excludedScanlators.length === 0)
-          ? novel.totalChapters ?? 0
+          ? (novel.totalChapters ?? 0)
           : deps.getChapterCountSync(
               novel.id,
               page,
@@ -485,6 +530,7 @@ export const createBootstrapService = (
     getChaptersForPage,
     getNextChapterBatch,
     loadUpToBatch,
+    reloadLoadedChapters,
     bootstrapNovelAsync,
     bootstrapNovelSync,
   };

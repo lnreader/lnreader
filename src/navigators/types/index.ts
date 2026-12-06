@@ -30,6 +30,7 @@ export type RootStackParamList = {
     pluginId: string;
     isNovel?: boolean;
   };
+  Upcoming: undefined;
 };
 
 export type BottomNavigatorParamList = {
@@ -164,6 +165,10 @@ export type WebviewScreenProps = NativeStackScreenProps<
   RootStackParamList,
   'WebviewScreen'
 >;
+export type UpcomingScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  'Upcoming'
+>;
 export type SettingsScreenProps = CompositeScreenProps<
   NativeStackScreenProps<SettingsStackParamList, 'Settings'>,
   NativeStackScreenProps<MoreStackParamList, 'SettingsStack'>
@@ -209,7 +214,7 @@ export type CodeSnippetsScreenProps = NativeStackScreenProps<
 
 declare global {
   namespace ReactNavigation {
-    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    // oxlint-disable-next-line typescript/no-empty-object-type
     interface RootParamList extends RootStackParamList {}
   }
 }

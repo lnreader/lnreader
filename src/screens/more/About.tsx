@@ -11,11 +11,9 @@ import { MoreHeader } from './components/MoreHeader';
 import { AboutScreenProps } from '@navigators/types';
 import Config from '@env';
 
-/* eslint-disable import/no-named-as-default-member */
 const GIT_HASH = Config.GIT_HASH;
 const RELEASE_DATE = Config.RELEASE_DATE;
 const BUILD_TYPE = Config.BUILD_TYPE;
-/* eslint-enable import/no-named-as-default-member */
 
 const AboutScreen = ({ navigation }: AboutScreenProps) => {
   const theme = useTheme();

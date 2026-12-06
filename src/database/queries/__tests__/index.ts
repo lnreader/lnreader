@@ -81,7 +81,7 @@ export const testModules = {
       'clearUpdates',
       'getCustomPages',
       'getNovelChapters',
-      'getAllNovelChaptersForBackup',
+      'getAllNovelChapters',
       'getUnreadNovelChapters',
       'getAllUndownloadedChapters',
       'getAllUndownloadedAndUnreadChapters',
@@ -127,7 +127,7 @@ export const testModules = {
       'pickCustomNovelCover',
       'updateNovelCategoryById',
       'updateNovelCategories',
-      '_restoreNovelAndChapters',
+      '_restoreNovelsAndChapters',
     ],
   },
   RepositoryQueries: {

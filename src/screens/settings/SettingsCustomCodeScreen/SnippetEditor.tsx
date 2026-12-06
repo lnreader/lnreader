@@ -1,6 +1,11 @@
 import { getString } from '@i18n/translations';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  StyleSheet,
+  View,
+} from 'react-native';
 import CodeInput from './Components/CodeInput';
 import { showToast } from '@utils/showToast';
 import { useChapterReaderSettings, useTheme } from '@hooks/persisted';
@@ -8,10 +13,20 @@ import { TextInput as PaperTextInput } from 'react-native-paper';
 
 import { useNavigation } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { ScrollView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { Dialog, IconButtonV2 } from '@components';
 import type { HighlightMode } from './Components/SimpleCodeEditor';
 import { useMMKVString } from 'react-native-mmkv';
 import { formatSnippet } from './formatSnippet';
+
+// Gesture Handler lets a drag over the native text input become a scroll.
+const AnimatedGestureScrollView = Animated.createAnimatedComponent(ScrollView);
+const EditorScrollView = React.forwardRef<
+  React.ComponentRef<typeof Animated.ScrollView>,
+  React.ComponentPropsWithoutRef<typeof Animated.ScrollView>
+>((props, ref) => <AnimatedGestureScrollView {...props} ref={ref} />);
+
 export type SnippetEditorHandle = {
   save: () => void;
   setCode: (val: string) => void;
@@ -51,6 +66,12 @@ const SnippetEditor = React.forwardRef<SnippetEditorHandle, SnippetEditorProps>(
     const [showNameModal, setShowNameModal] = React.useState(false);
 
     const editorScrollSink = React.useRef<((y: number) => void) | null>(null);
+    const handleScroll = React.useCallback(
+      (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        editorScrollSink.current?.(e.nativeEvent.contentOffset.y);
+      },
+      [],
+    );
 
     const save = React.useCallback(() => {
       setError({ code: false });
@@ -138,8 +159,8 @@ const SnippetEditor = React.forwardRef<SnippetEditorHandle, SnippetEditorProps>(
                 highlightMode === 'off'
                   ? theme.outline
                   : highlightMode === 'on'
-                  ? theme.primary
-                  : theme.secondary
+                    ? theme.primary
+                    : theme.secondary
               }
               size={24}
               padding={10}
@@ -149,20 +170,19 @@ const SnippetEditor = React.forwardRef<SnippetEditorHandle, SnippetEditorProps>(
                   prev === 'off'
                     ? 'combined'
                     : prev === 'combined'
-                    ? 'on'
-                    : 'off',
+                      ? 'on'
+                      : 'off',
                 )
               }
             />
           </View>
           <KeyboardAwareScrollView
+            ScrollViewComponent={EditorScrollView}
             style={styles.scrollContainer}
             bottomOffset={100}
             nestedScrollEnabled
             scrollEventThrottle={16}
-            onScroll={e => {
-              editorScrollSink.current?.(e.nativeEvent.contentOffset.y);
-            }}
+            onScroll={handleScroll}
             contentContainerStyle={styles.flexGrow}
           >
             <CodeInput

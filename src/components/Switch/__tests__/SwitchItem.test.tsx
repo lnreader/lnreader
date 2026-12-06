@@ -2,22 +2,6 @@ import './mocks';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import SwitchItem from '../SwitchItem';
 
-// Mock reanimated — setUpTests in global setup may have failed.
-jest.mock('react-native-reanimated', () => {
-  const { View } = require('react-native');
-  return {
-    useSharedValue: (init: unknown) => ({ value: init }),
-    useAnimatedStyle: (fn: () => Record<string, unknown>) => fn(),
-    useDerivedValue: (fn: () => unknown) => fn(),
-    withTiming: (val: unknown) => val,
-    withSpring: (val: unknown) => val,
-    interpolateColor: () => 'transparent',
-    createAnimatedComponent: (c: unknown) => c,
-    default: { View },
-    __esModule: true,
-  };
-});
-
 const mockUseTheme = jest.fn();
 
 jest.mock('@hooks/persisted', () => ({
@@ -70,8 +54,17 @@ describe('SwitchItem', () => {
   });
 
   it('renders label text', () => {
-    render(<SwitchItem label="Test Label" value={false} onPress={() => { }} theme={mockTheme} />);
-    expect(screen.getByText('Test Label')).toBeTruthy();
+    render(
+      <SwitchItem
+        label="Test Label"
+        value={false}
+        onPress={() => {}}
+        theme={mockTheme}
+      />,
+    );
+    expect(
+      screen.getByText('Test Label', { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 
   it('renders description when provided', () => {
@@ -80,22 +73,44 @@ describe('SwitchItem', () => {
         label="Test"
         description="A helpful description"
         value={false}
-        onPress={() => { }}
+        onPress={() => {}}
         theme={mockTheme}
       />,
     );
-    expect(screen.getByText('A helpful description')).toBeTruthy();
+    expect(
+      screen.getByText('A helpful description', {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
   });
 
   it('does not render description when omitted', () => {
-    render(<SwitchItem label="Test" value={false} onPress={() => { }} theme={mockTheme} />);
-    expect(screen.queryByText('A helpful description')).toBeNull();
+    render(
+      <SwitchItem
+        label="Test"
+        value={false}
+        onPress={() => {}}
+        theme={mockTheme}
+      />,
+    );
+    expect(
+      screen.queryByText('A helpful description', {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
   });
 
   it('calls onPress on press', () => {
     const onPress = jest.fn();
-    render(<SwitchItem label="Pressable" value={false} onPress={onPress} theme={mockTheme} />);
-    fireEvent.press(screen.getByText('Pressable'));
+    render(
+      <SwitchItem
+        label="Pressable"
+        value={false}
+        onPress={onPress}
+        theme={mockTheme}
+      />,
+    );
+    fireEvent.press(screen.getByRole('switch', { name: 'Pressable' }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
@@ -105,18 +120,31 @@ describe('SwitchItem', () => {
       <SwitchItem
         label="Long Press"
         value={false}
-        onPress={() => { }}
+        onPress={() => {}}
         onLongPress={onLongPress}
         theme={mockTheme}
       />,
     );
-    fireEvent(screen.getByText('Long Press'), 'onLongPress');
+    fireEvent(
+      screen.getByRole('switch', { name: 'Long Press' }),
+      'onLongPress',
+    );
     expect(onLongPress).toHaveBeenCalledTimes(1);
   });
 
   it('has correct accessibility role and label', () => {
-    render(<SwitchItem label="Accessible" value={false} onPress={() => { }} theme={mockTheme} />);
+    render(
+      <SwitchItem
+        label="Accessible"
+        value={false}
+        onPress={() => {}}
+        theme={mockTheme}
+      />,
+    );
     const element = screen.getByRole('switch', { name: 'Accessible' });
-    expect(element).toBeTruthy();
+    expect(element.props.accessibilityState).toEqual({ checked: false });
+    expect(
+      screen.getByTestId('switch-off', { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 });

@@ -7,6 +7,7 @@ import { IconButton } from 'react-native-paper';
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
 
 import { showToast } from '@utils/showToast';
+import { getDownloadedChapterIds } from '@database/queries/ChapterQueries';
 
 import {
   CoverImage,
@@ -25,7 +26,7 @@ import { filterColor } from '@theme/colors';
 import { ChapterInfo, NovelInfo as NovelData } from '@database/types';
 import { ThemeColors } from '@theme/types';
 import { NovelScreenProps } from '@navigators/types';
-import { BottomSheetModalMethods } from '@gorhom/bottom-sheet/lib/typescript/types';
+import { BottomSheetRef } from '@components/BottomSheet/BottomSheet';
 import { UseBooleanReturnType } from '@hooks';
 import { useAppSettings } from '@hooks/persisted';
 import { NovelStatus, PluginItem } from '@plugins/types';
@@ -48,7 +49,6 @@ import {
 } from './NovelInfoSkeletons';
 
 interface NovelInfoHeaderProps {
-  hasDownloadedChapters: boolean;
   deleteDownloadSnackbar?: UseBooleanReturnType;
   fetching: boolean;
   filter?: ChapterFilterKey[];
@@ -57,12 +57,12 @@ interface NovelInfoHeaderProps {
   lastRead?: ChapterInfo;
   navigateToChapter: (chapter: ChapterInfo) => void;
   novel: NovelData | (Omit<NovelData, 'id'> & { id: 'NO_ID' });
-  novelBottomSheetRef: React.RefObject<BottomSheetModalMethods | null>;
+  novelBottomSheetRef: React.RefObject<BottomSheetRef | null>;
   setCustomNovelCover: () => Promise<void>;
   saveNovelCover: () => Promise<void>;
   theme: ThemeColors;
   totalChapters?: number;
-  trackerSheetRef: React.RefObject<BottomSheetModalMethods | null>;
+  trackerSheetRef: React.RefObject<BottomSheetRef | null>;
 }
 
 const STATUS_ICON_MAP = {
@@ -85,7 +85,6 @@ const showNotAvailable = () => {
 };
 
 const NovelInfoHeader = ({
-  hasDownloadedChapters,
   deleteDownloadSnackbar,
   fetching,
   filter = [],
@@ -122,7 +121,7 @@ const NovelInfoHeader = ({
   }, [novel.pluginId, novel.cover]);
 
   const novelStatus = useMemo(
-    () => (novel.id !== 'NO_ID' ? novel.status ?? undefined : undefined),
+    () => (novel.id !== 'NO_ID' ? (novel.status ?? undefined) : undefined),
     [novel.id, novel.status],
   );
 
@@ -146,8 +145,15 @@ const NovelInfoHeader = ({
       return;
     }
     try {
+      const wasInLibrary = novel.inLibrary;
       await followNovel();
-      if (novel.inLibrary && hasDownloadedChapters) {
+      // Only the first chapter batch is loaded, so ask the database.
+      if (
+        wasInLibrary &&
+        !novel.isLocal &&
+        novel.id !== 'NO_ID' &&
+        (await getDownloadedChapterIds(novel.id)).length > 0
+      ) {
         deleteDownloadSnackbar?.setTrue();
       } else {
         deleteDownloadSnackbar?.setFalse();
@@ -162,7 +168,8 @@ const NovelInfoHeader = ({
     isLoading,
     followNovel,
     novel.inLibrary,
-    hasDownloadedChapters,
+    novel.isLocal,
+    novel.id,
     deleteDownloadSnackbar,
   ]);
 
@@ -190,6 +197,7 @@ const NovelInfoHeader = ({
       >
         <NovelInfoContainer>
           <NovelThumbnail
+            recyclingKey={`${novel.pluginId}:${novel.path}`}
             source={coverSource}
             theme={theme}
             setCustomNovelCover={

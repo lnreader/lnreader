@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* oxlint-disable no-console */
 import { drizzle } from 'drizzle-orm/op-sqlite';
 
 import { schema } from './schema';

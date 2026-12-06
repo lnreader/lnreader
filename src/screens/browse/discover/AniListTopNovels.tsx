@@ -147,7 +147,7 @@ const BrowseALScreen = ({ navigation }: BrowseALScreenProps) => {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     searchAniList(true);
   }, [searchAniList]);
 
@@ -223,7 +223,7 @@ const BrowseALScreen = ({ navigation }: BrowseALScreenProps) => {
               <View style={styles.paddingVertical}>
                 <ActivityIndicator color={theme.primary} />
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

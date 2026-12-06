@@ -1,14 +1,18 @@
 import { ChapterOrderKey } from '@database/constants';
 import {
   DisplayModes,
-  LibraryFilter,
+  LegacyLibraryFilter,
+  LibraryFilters,
   LibrarySortOrder,
+  resolveLibraryFilters,
 } from '@screens/library/constants/constants';
 import { TtsEngine, TtsVoice } from '@modules/nitro-tts';
+import type { TtsControllerPosition } from '@screens/reader/utils/ttsControllerPosition';
 import { useMMKVObject } from 'react-native-mmkv';
 import { useEffect, useMemo } from 'react';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
 import type { DateFormat } from '@utils/dateFormat';
+import type { BackupOptions } from '@services/backup/options';
 import type {
   AutomaticBackupInterval,
   AutomaticLibraryUpdateInterval,
@@ -34,6 +38,8 @@ export const getChapterDownloadCooldownMs = (): number => {
     ? ms
     : DEFAULT_CHAPTER_DOWNLOAD_COOLDOWN_MS;
 };
+export const APP_LOCK_ON_LAUNCH_ONLY = -1;
+
 export const BROWSE_SETTINGS = 'BROWSE_SETTINGS';
 export const LIBRARY_SETTINGS = 'LIBRARY_SETTINGS';
 export const CHAPTER_GENERAL_SETTINGS = 'CHAPTER_GENERAL_SETTINGS';
@@ -56,6 +62,20 @@ export interface AppSettings {
   showLabelsInNav: boolean;
   useFabForContinueReading: boolean;
   disableLoadingAnimations: boolean;
+  reduceAppAnimations: boolean;
+  ePaperOptimizations: boolean;
+  ePaperPreviousSettings?: {
+    disableLoadingAnimations: boolean;
+    reduceAppAnimations: boolean;
+    readerTheme: ReaderTheme;
+    readerGeneral: Pick<
+      ChapterGeneralSettings,
+      | 'pageReader'
+      | 'useVolumeButtons'
+      | 'pageReaderDisableAnimation'
+      | 'autoScroll'
+    >;
+  };
   dateFormat?: DateFormat;
   relativeTimestamps?: boolean;
 
@@ -73,10 +93,12 @@ export interface AppSettings {
   smartUpdateSkipCompleted: boolean;
   smartUpdateSkipUnstarted: boolean;
   smartUpdateSkipWithUnread: boolean;
+  smartUpdateSkipNotDue: boolean;
   automaticLibraryUpdateIntervalHours: AutomaticLibraryUpdateInterval;
   automaticBackupIntervalHours?: AutomaticBackupInterval;
   automaticBackupDirectoryUri?: string;
   automaticBackupDirectoryName?: string;
+  automaticBackupOptions?: BackupOptions;
   lastAutomaticBackupAt?: number;
   updateLibraryOnLaunch: boolean;
   downloadNewChapters: boolean;
@@ -103,6 +125,19 @@ export interface AppSettings {
   timeTrackingEnabled: boolean;
   /** The timeout after which to consider the user inactive and not track time */
   inactivityTimeoutMs?: number;
+
+  /**
+   * Security settings
+   */
+  /** Require device authentication (biometrics or screen lock) to open the app */
+  appLockEnabled?: boolean;
+  /**
+   * How long the app may stay in the background before it locks again.
+   * `0` locks as soon as it is left, `APP_LOCK_ON_LAUNCH_ONLY` only on launch.
+   */
+  appLockDelayMs?: number;
+  /** Hide content in recent apps and block screenshots/screen recording */
+  secureScreen?: boolean;
 }
 
 export interface BrowseSettings {
@@ -120,8 +155,15 @@ export interface LibrarySettings {
   lastUsedCategoryId?: number;
   globalUpdateExcludeCategoryIds?: number[];
   globalUpdateIncludeCategoryIds?: number[];
+  upcomingExcludeCategoryIds?: number[];
+  upcomingIncludeCategoryIds?: number[];
   sortOrder?: LibrarySortOrder;
-  filter?: LibraryFilter;
+  /** @deprecated Read through `filters`, which falls back to it. */
+  filter?: LegacyLibraryFilter;
+  filters?: LibraryFilters;
+  /** Genre keys; see `getGenreKey`. */
+  includedGenres?: string[];
+  excludedGenres?: string[];
   showDownloadBadges?: boolean;
   showUnreadBadges?: boolean;
   showContinueReadingButton?: boolean;
@@ -196,6 +238,7 @@ export interface ChapterGeneralSettings {
   TTSEnable: boolean;
   pageReaderInvertVolumeButtons: boolean;
   pageReaderDisableAnimation: boolean;
+  infiniteScroll: boolean;
 }
 
 export interface ReaderTheme {
@@ -222,6 +265,12 @@ export interface ChapterReaderSettings {
     pitch?: number;
     autoPageAdvance?: boolean;
     scrollToTop?: boolean;
+    /**
+     * Relocated floating TTS button position as viewport fractions.
+     * Restored whenever a chapter opens; absent until the user first drags
+     * the button, in which case the CSS default applies.
+     */
+    controllerPosition?: TtsControllerPosition;
   };
   epubLocation: string;
   epubUseAppTheme: boolean;
@@ -261,6 +310,8 @@ const initialAppSettings: AppSettings = {
   showLabelsInNav: true,
   useFabForContinueReading: false,
   disableLoadingAnimations: false,
+  reduceAppAnimations: false,
+  ePaperOptimizations: false,
   dateFormat: 'default',
   relativeTimestamps: true,
 
@@ -278,6 +329,7 @@ const initialAppSettings: AppSettings = {
   smartUpdateSkipCompleted: false,
   smartUpdateSkipUnstarted: false,
   smartUpdateSkipWithUnread: false,
+  smartUpdateSkipNotDue: false,
   automaticLibraryUpdateIntervalHours: 0,
   automaticBackupIntervalHours: 0,
   updateLibraryOnLaunch: false,
@@ -296,6 +348,13 @@ const initialAppSettings: AppSettings = {
    */
   timeTrackingEnabled: true,
   inactivityTimeoutMs: 5 * 60 * 1000, // 5 minutes
+
+  /**
+   * Security settings
+   */
+  appLockEnabled: false,
+  appLockDelayMs: 0,
+  secureScreen: false,
 };
 
 const initialBrowseSettings: BrowseSettings = {
@@ -323,6 +382,7 @@ export const initialChapterGeneralSettings: ChapterGeneralSettings = {
   TTSEnable: true,
   pageReaderInvertVolumeButtons: false,
   pageReaderDisableAnimation: false,
+  infiniteScroll: false,
 };
 
 export const initialChapterReaderSettings: ChapterReaderSettings = {
@@ -361,7 +421,10 @@ export const useAppSettings = () => {
     useMMKVObject<AppSettings>(APP_SETTINGS);
 
   const setAppSettings = (values: Partial<AppSettings>) =>
-    setSettings({ ...appSettings, ...values });
+    setSettings(currentSettings => ({
+      ...(currentSettings ?? initialAppSettings),
+      ...values,
+    }));
 
   return {
     ...appSettings,
@@ -395,6 +458,11 @@ const defaultLibrarySettings: LibrarySettings = {
   sortOrder: LibrarySortOrder.DateAdded_DESC,
 };
 
+const useValueMemo = <T>(value: T): T => {
+  const serialized = JSON.stringify(value);
+  return useMemo(() => JSON.parse(serialized) as T, [serialized]);
+};
+
 export const useLibrarySettings = () => {
   const [librarySettings, setSettings] =
     useMMKVObject<LibrarySettings>(LIBRARY_SETTINGS);
@@ -402,8 +470,17 @@ export const useLibrarySettings = () => {
   const setLibrarySettings = (value: Partial<LibrarySettings>) =>
     setSettings({ ...librarySettings, ...value });
 
+  const filters = useValueMemo(
+    resolveLibraryFilters(librarySettings?.filters, librarySettings?.filter),
+  );
+  const includedGenres = useValueMemo(librarySettings?.includedGenres ?? []);
+  const excludedGenres = useValueMemo(librarySettings?.excludedGenres ?? []);
+
   return {
     ...{ ...defaultLibrarySettings, ...librarySettings },
+    filters,
+    includedGenres,
+    excludedGenres,
     setLibrarySettings,
   };
 };
@@ -504,7 +581,7 @@ export const useChapterReaderSettings = () => {
         ],
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
   return {
     ...chapterReaderSettings,
