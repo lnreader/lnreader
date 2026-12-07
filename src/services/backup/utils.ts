@@ -1,4 +1,6 @@
 import { SELF_HOST_BACKUP } from '@hooks/persisted/useSelfHost';
+import { WEBDAV_BACKUP_CONFIG } from '@hooks/persisted/useWebDavBackup';
+import { S3_BACKUP_CONFIG } from '@hooks/persisted/useS3Backup';
 import { OLD_TRACKED_NOVEL_PREFIX } from '@hooks/persisted/migrations/trackerMigration';
 import { LAST_UPDATE_TIME } from '@hooks/persisted/useUpdates';
 import { MMKVStorage } from '@utils/mmkv/mmkv';
@@ -224,6 +226,8 @@ const backupMMKVData = () => {
     BACKGROUND_TASKS_STORE_KEY,
     OLD_TRACKED_NOVEL_PREFIX,
     SELF_HOST_BACKUP,
+    WEBDAV_BACKUP_CONFIG,
+    S3_BACKUP_CONFIG,
     LAST_UPDATE_TIME,
     INSTALLED_PLUGINS_KEY,
   ];

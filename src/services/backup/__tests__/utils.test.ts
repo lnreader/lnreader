@@ -41,6 +41,14 @@ jest.mock('@hooks/persisted/useSelfHost', () => ({
   SELF_HOST_BACKUP: 'SELF_HOST_BACKUP',
 }));
 
+jest.mock('@hooks/persisted/useWebDavBackup', () => ({
+  WEBDAV_BACKUP_CONFIG: 'WEBDAV_BACKUP_CONFIG',
+}));
+
+jest.mock('@hooks/persisted/useS3Backup', () => ({
+  S3_BACKUP_CONFIG: 'S3_BACKUP_CONFIG',
+}));
+
 jest.mock('@hooks/persisted/migrations/trackerMigration', () => ({
   OLD_TRACKED_NOVEL_PREFIX: 'OLD_TRACKED_NOVEL_PREFIX',
 }));
@@ -121,6 +129,35 @@ describe('selective backup data', () => {
       '/cache/Plugins.json',
       '[]',
     );
+  });
+
+  it('excludes WebDAV and S3 config keys from Setting.json during backup', async () => {
+    jest.mocked(NativeFile.writeFile).mockClear();
+    jest
+      .mocked(MMKVStorage.getAllKeys)
+      .mockReturnValueOnce([
+        'APP_SETTINGS',
+        'WEBDAV_BACKUP_CONFIG',
+        'S3_BACKUP_CONFIG',
+      ]);
+    jest
+      .mocked(MMKVStorage.getString)
+      .mockImplementationOnce(key =>
+        key === 'APP_SETTINGS' ? '{"incognitoMode":false}' : undefined,
+      );
+
+    await prepareBackupData('/cache', {
+      library: false,
+      settings: true,
+      plugins: false,
+      downloadedFiles: false,
+    });
+
+    expect(NativeFile.writeFile).toHaveBeenCalledWith(
+      '/cache/Setting.json',
+      JSON.stringify({ APP_SETTINGS: '{"incognitoMode":false}' }),
+    );
+    jest.mocked(NativeFile.writeFile).mockClear();
   });
 
   it('does not warn about sections intentionally omitted by the manifest', async () => {

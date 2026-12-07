@@ -52,7 +52,8 @@
           }
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-secure-store"
     ],
     "android": {
       "versionCode": 4196357,

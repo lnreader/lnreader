@@ -3,7 +3,11 @@ import { Appbar, List, SafeAreaView } from '@components';
 import { useBoolean } from '@hooks';
 import { BackupSettingsScreenProps } from '@navigators/types';
 import GoogleDriveModal from './Components/GoogleDriveModal';
+import S3Modal from './Components/S3Modal';
 import SelfHostModal from './Components/SelfHostModal';
+import WebDavModal from './Components/WebDavModal';
+import { useS3Backup } from '@hooks/persisted/useS3Backup';
+import { useWebDavBackup } from '@hooks/persisted/useWebDavBackup';
 import {
   backgroundTasks,
   configureAutomaticBackups,
@@ -146,6 +150,18 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     setFalse: closeSelfHostModal,
     setTrue: openSelfHostModal,
   } = useBoolean();
+  const {
+    value: webDavModalVisible,
+    setFalse: closeWebDavModal,
+    setTrue: openWebDavModal,
+  } = useBoolean();
+  const {
+    value: s3ModalVisible,
+    setFalse: closeS3Modal,
+    setTrue: openS3Modal,
+  } = useBoolean();
+  const { config: webDavConfig } = useWebDavBackup();
+  const { config: s3Config } = useS3Backup();
 
   return (
     <SafeAreaView excludeTop>
@@ -172,6 +188,22 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
             description={getString('backupScreen.googeDriveDesc')}
             theme={theme}
             onPress={openGoogleDriveModal}
+          />
+          <List.Item
+            title={getString('backupScreen.webdav.title')}
+            description={
+              webDavConfig?.url || getString('backupScreen.webdav.description')
+            }
+            theme={theme}
+            onPress={openWebDavModal}
+          />
+          <List.Item
+            title={getString('backupScreen.s3.title')}
+            description={
+              s3Config?.bucket || getString('backupScreen.s3.description')
+            }
+            theme={theme}
+            onPress={openS3Modal}
           />
           <List.SubHeader theme={theme}>
             {getString('backupScreen.localBackup')}
@@ -229,6 +261,16 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
         theme={theme}
         visible={selfHostModalVisible}
         closeModal={closeSelfHostModal}
+      />
+      <WebDavModal
+        theme={theme}
+        visible={webDavModalVisible}
+        closeModal={closeWebDavModal}
+      />
+      <S3Modal
+        theme={theme}
+        visible={s3ModalVisible}
+        closeModal={closeS3Modal}
       />
       <BackupOptionsDialog
         automatic={editingAutomaticBackup}

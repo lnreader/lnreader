@@ -1,6 +1,8 @@
 import { APP_SETTINGS } from '@hooks/persisted/useSettings';
 import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 import { createBackup } from '@services/backup/local';
+import { createS3Backup, s3Restore } from '@services/backup/s3';
+import { createWebDavBackup, webDavRestore } from '@services/backup/webdav';
 import type { BackupOptions } from '@services/backup/options';
 import { executeBackgroundTask } from '../executeTask';
 
@@ -9,6 +11,14 @@ jest.mock('@services/backup/local', () => ({
 }));
 jest.mock('@services/backup/drive', () => ({}));
 jest.mock('@services/backup/selfhost', () => ({}));
+jest.mock('@services/backup/webdav', () => ({
+  createWebDavBackup: jest.fn(),
+  webDavRestore: jest.fn(),
+}));
+jest.mock('@services/backup/s3', () => ({
+  createS3Backup: jest.fn(),
+  s3Restore: jest.fn(),
+}));
 jest.mock('@services/download/downloadChapter', () => ({}));
 jest.mock('@services/epub/export', () => ({}));
 jest.mock('@services/epub/import', () => ({}));
@@ -89,5 +99,49 @@ describe('local backup task execution', () => {
     expect(getMMKVObject(APP_SETTINGS)).toEqual({
       automaticBackupOptions: savedOptions,
     });
+  });
+
+  it('dispatches WebDAV and S3 backup and restore tasks', async () => {
+    const webDavBackupData = { backupName: 'dav-snap', options: savedOptions };
+    await executeBackgroundTask(
+      { name: 'WEBDAV_BACKUP', data: webDavBackupData },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(createWebDavBackup).toHaveBeenCalledWith(
+      webDavBackupData,
+      updateProgress,
+    );
+
+    const webDavRestoreData = { remotePath: '/LNReader/dav-snap.zip' };
+    await executeBackgroundTask(
+      { name: 'WEBDAV_RESTORE', data: webDavRestoreData },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(webDavRestore).toHaveBeenCalledWith(
+      webDavRestoreData,
+      updateProgress,
+    );
+
+    const s3BackupData = { backupName: 's3-snap', options: savedOptions };
+    await executeBackgroundTask(
+      { name: 'S3_BACKUP', data: s3BackupData },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(createS3Backup).toHaveBeenCalledWith(s3BackupData, updateProgress);
+
+    const s3RestoreData = { objectKey: 'LNReader/s3-snap.zip' };
+    await executeBackgroundTask(
+      { name: 'S3_RESTORE', data: s3RestoreData },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(s3Restore).toHaveBeenCalledWith(s3RestoreData, updateProgress);
   });
 });
