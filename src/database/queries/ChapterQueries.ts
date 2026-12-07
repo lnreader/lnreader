@@ -94,7 +94,13 @@ export const relinkMovedChapters = async (
     .where(eq(chapterSchema.novelId, novelId))
     .all();
 
-  const incoming = toChapterRows(novelId, chapters);
+  // Rows fill a missing name or number from the list position, which shifts
+  // when a chapter is inserted, so remember what the source really sent
+  const incoming = toChapterRows(novelId, chapters).map((row, index) => ({
+    ...row,
+    hasName: Boolean(chapters[index].name),
+    hasNumber: typeof chapters[index].chapterNumber === 'number',
+  }));
   const incomingPaths = new Set(incoming.map(c => c.path));
   const storedPaths = new Set(stored.map(c => c.path));
   const gone = stored.filter(c => !incomingPaths.has(c.path));
@@ -106,35 +112,60 @@ export const relinkMovedChapters = async (
     return;
   }
 
-  const identity = (c: {
-    name: string;
+  type Identifiable = {
+    name: string | null;
     chapterNumber: number | null;
     scanlator: string | null;
-  }) =>
-    JSON.stringify([
-      // Sources drop the marker once a locked chapter becomes free
-      c.name.replaceAll('🔒', '').trim(),
-      c.chapterNumber,
-      c.scanlator,
-    ]);
-  // Ambiguous identities map to null: guessing could move read state to the wrong chapter
-  const byIdentity = <T extends Parameters<typeof identity>[0]>(rows: T[]) => {
+  };
+  // Sources drop the marker once a locked chapter becomes free
+  const title = (c: Identifiable) => c.name?.replaceAll('🔒', '').trim();
+  // Ambiguous keys map to null: guessing could move read state to the wrong chapter
+  const uniqueBy = <T extends Identifiable>(
+    rows: T[],
+    key: (row: T) => string,
+  ) => {
     const map = new Map<string, T | null>();
     for (const row of rows) {
-      const key = identity(row);
-      map.set(key, map.has(key) ? null : row);
+      map.set(key(row), map.has(key(row)) ? null : row);
     }
     return map;
   };
 
-  const addedByIdentity = byIdentity(added);
   const moves: { id: number; path: string }[] = [];
-  for (const [key, chapter] of byIdentity(gone)) {
-    const match = addedByIdentity.get(key);
-    if (chapter && match) {
-      moves.push({ id: chapter.id, path: match.path });
+  const movedIds = new Set<number>();
+  const takenPaths = new Set<string>();
+  const matchBy = (
+    key: (row: Identifiable) => string,
+    canMatch: (row: (typeof added)[number]) => boolean,
+  ) => {
+    const addedByKey = uniqueBy(
+      added.filter(c => !takenPaths.has(c.path) && canMatch(c)),
+      key,
+    );
+    const goneByKey = uniqueBy(
+      gone.filter(c => !movedIds.has(c.id)),
+      key,
+    );
+    for (const [identity, chapter] of goneByKey) {
+      const match = addedByKey.get(identity);
+      if (chapter && match) {
+        moves.push({ id: chapter.id, path: match.path });
+        movedIds.add(chapter.id);
+        takenPaths.add(match.path);
+      }
     }
-  }
+  };
+
+  // The title comes first because many sources number chapters by position
+  matchBy(
+    c => JSON.stringify([title(c), c.scanlator]),
+    c => c.hasName,
+  );
+  // The number only tells apart chapters that share a title
+  matchBy(
+    c => JSON.stringify([title(c), c.scanlator, c.chapterNumber]),
+    c => c.hasNumber,
+  );
 
   // A one-shot may be renamed along with its path, but keeps its release date
   if (
