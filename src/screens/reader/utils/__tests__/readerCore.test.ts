@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
+import { buildCustomJSScript } from '../readerShell';
 
 /**
  * Loads the real reader page scripts into jsdom. jsdom has no layout engine,
@@ -14,7 +15,7 @@ type ReaderWindow = Window & {
   tts: any;
   pageReader: any;
   readerSearch: any;
-  lnApplyCustomJS?: () => void;
+  continuousScroll: any;
 };
 
 const SCRIPTS = [
@@ -94,7 +95,7 @@ const loadReader = async ({
         })};
       </script>
       ${SCRIPTS.map(code => `<script>${code}</script>`).join('\n')}
-      ${customJS ? `<script>${customJS}</script>` : ''}
+      ${buildCustomJSScript(customJS)}
     </body></html>`,
     {
       runScripts: 'dangerously',
@@ -287,9 +288,7 @@ describe('reader.setChapter', () => {
 
   it('drops the chapters infinite scrolling appended', async () => {
     const page = await loadReader();
-    const { continuousScroll, document } = page.window as ReaderWindow & {
-      continuousScroll: any;
-    };
+    const { continuousScroll, document } = page.window;
     continuousScroll.status.val = 'loading';
     continuousScroll.append({
       afterChapterId: 1,
@@ -395,18 +394,34 @@ describe('reader.setChapter', () => {
     page.close();
   });
 
-  it("re-runs the user's custom JS on the new chapter", async () => {
+  it('provides the chapter being rendered to existing Custom JS snippets', async () => {
     const page = await loadReader({
-      customJS: `window.lnApplyCustomJS = () => {
-        const el = document.querySelector('#LNReader-chapter');
-        el.innerHTML = el.innerHTML.replace('chapter', 'CHAPTER');
-      };`,
+      customJS: 'html = `<h4>${initialReaderConfig.chapter.name}</h4>${html}`;',
     });
+    const { continuousScroll, document, reader } = page.window;
+
+    expect(page.chapterElement().querySelector('h4')?.textContent).toBe(
+      'Chapter 1',
+    );
 
     await page.setChapter(2, 0, '<p>Second chapter</p>');
 
-    expect(page.chapterElement().innerHTML).toBe('<p>Second CHAPTER</p>');
-    expect(page.window.reader.rawHTML).toBe('<p>Second chapter</p>');
+    expect(page.chapterElement().innerHTML).toBe(
+      '<h4>Chapter 2</h4><p>Second chapter</p>',
+    );
+    expect(reader.rawHTML).toBe('<p>Second chapter</p>');
+
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html: '<p>Third chapter</p>',
+    });
+
+    expect(
+      document.querySelector('.LNReader-chapter-continued')?.innerHTML,
+    ).toBe('<h4>Chapter 3</h4><p>Third chapter</p>');
+    expect(reader.chapter.id).toBe(2);
     page.close();
   });
 

@@ -51,6 +51,7 @@ import {
   ChapterPayload,
   ReaderShellKey,
   buildChapterPayload,
+  buildCustomJSScript,
   buildSetChapterScript,
   buildShellKey,
   isSameShellKey,
@@ -821,19 +822,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               <script src="${assetsUriPrefix}/js/index.js"></script>
               <script src="${assetsUriPrefix}/js/textRemover.js"></script>
               <script src="${pluginDir}/custom.js"></script>
-              ${
-                shell.customJS
-                  ? `<script id="ln-custom-js">
-              function fn(lnTarget = document.querySelector('#LNReader-chapter')){
-                let html = lnTarget.innerHTML;
-                ${shell.customJS}
-                lnTarget.innerHTML = html;
-              }
-              window.lnApplyCustomJS = fn;
-              document.addEventListener('DOMContentLoaded', () => fn());
-              </script>`
-                  : ''
-              }
+              ${buildCustomJSScript(shell.customJS)}
           </html>
           `,
     };
