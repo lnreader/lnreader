@@ -727,7 +727,7 @@
       "infiniteScroll": "Infinite scrolling",
       "infiniteScrollDescription": "Load the next chapter automatically at the end of a chapter and keep scrolling into it",
       "invertVolumeButtons": "Invert volume buttons",
-      "invertVolumeButtonsDescription": "Swap volume up and down buttons for previous and next page",
+      "invertVolumeButtonsDescription": "Swap volume up and down buttons for scrolling and page turning",
       "disableReaderAnimations": "Disable reader animations",
       "disableReaderAnimationsDescription": "Turn pages and scroll instantly without animation",
       "removeExtraSpacing": "Ta bort extra avstånd",
