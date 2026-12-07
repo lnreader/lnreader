@@ -180,7 +180,7 @@ describe('useChapter', () => {
       useVolumeButtons: false,
       volumeButtonsOffset: 100,
       pageReader: false,
-      pageReaderInvertVolumeButtons: false,
+      invertVolumeButtons: false,
       pageReaderDisableAnimation: false,
     });
     mockUseLibrarySettings.mockReturnValue({ incognitoMode: false });
@@ -684,12 +684,12 @@ describe('useChapter', () => {
     });
   });
 
-  it('handles volume and Page Up/Down keys in paged and scrolling modes', async () => {
+  it('handles volume and Page Up/Down keys in scrolling mode and respects invertVolumeButtons', async () => {
     const store = createStore();
     mockUseNovelActions.mockReturnValue(store.state);
     const mockInjectJavaScript = jest.fn();
 
-    const { result } = renderHook(() =>
+    const { result, rerender } = renderHook(() =>
       useChapter(
         { current: { injectJavaScript: mockInjectJavaScript } as any },
         initialChapter,
@@ -719,15 +719,21 @@ describe('useChapter', () => {
     expect(pageUpCall).toBeDefined();
     expect(pageDownCall).toBeDefined();
 
-    // Trigger VolumeUp callback
+    // Default scroll mode: VolumeUp scrolls up (-100), VolumeDown scrolls down (+100)
     volumeUpCall[1]();
-    expect(mockInjectJavaScript).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'window.pageReader.movePage((window.pageReader.page?.val ?? 0) - 1)',
-      ),
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy({top: -100,'),
     );
-    expect(mockInjectJavaScript).toHaveBeenCalledWith(
-      expect.stringContaining('window.scrollBy'),
+    expect(mockInjectJavaScript).not.toHaveBeenLastCalledWith(
+      expect.stringContaining('pageReader.movePage'),
+    );
+
+    volumeDownCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy({top: 100,'),
+    );
+    expect(mockInjectJavaScript).not.toHaveBeenLastCalledWith(
+      expect.stringContaining('pageReader.movePage'),
     );
 
     pageUpCall[1]();
@@ -739,15 +745,37 @@ describe('useChapter', () => {
       expect.stringContaining('window.scrollBy({top: 100,'),
     );
 
-    // Trigger VolumeDown callback
-    volumeDownCall[1]();
-    expect(mockInjectJavaScript).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'window.pageReader.movePage((window.pageReader.page?.val ?? 0) + 1)',
-      ),
+    // Inverted scroll mode: VolumeUp scrolls down (+100), VolumeDown scrolls up (-100);
+    // PageUp/PageDown stay uninverted.
+    mockUseChapterGeneralSettings.mockReturnValue({
+      autoScroll: false,
+      autoScrollInterval: 1,
+      autoScrollOffset: 100,
+      useVolumeButtons: true,
+      volumeButtonsOffset: 100,
+      pageReader: false,
+      invertVolumeButtons: true,
+      pageReaderDisableAnimation: false,
+    });
+    rerender({});
+
+    volumeUpCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy({top: 100,'),
     );
-    expect(mockInjectJavaScript).toHaveBeenCalledWith(
-      expect.stringContaining('window.scrollBy'),
+
+    volumeDownCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy({top: -100,'),
+    );
+
+    pageUpCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy({top: -100,'),
+    );
+    pageDownCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy({top: 100,'),
     );
   });
 
@@ -833,22 +861,22 @@ describe('useChapter', () => {
     }
   });
 
-  it('inverts volume button directions in paged mode when pageReaderInvertVolumeButtons is enabled', async () => {
+  it('turns pages and respects invertVolumeButtons in paged mode', async () => {
     const store = createStore();
     mockUseNovelActions.mockReturnValue(store.state);
     mockUseChapterGeneralSettings.mockReturnValue({
       autoScroll: false,
       autoScrollInterval: 1,
       autoScrollOffset: 100,
-      useVolumeButtons: false,
+      useVolumeButtons: true,
       volumeButtonsOffset: 100,
       pageReader: true,
-      pageReaderInvertVolumeButtons: true,
+      invertVolumeButtons: false,
       pageReaderDisableAnimation: false,
     });
     const mockInjectJavaScript = jest.fn();
 
-    const { result } = renderHook(() =>
+    const { result, rerender } = renderHook(() =>
       useChapter(
         { current: { injectJavaScript: mockInjectJavaScript } as any },
         initialChapter,
@@ -878,17 +906,50 @@ describe('useChapter', () => {
     expect(pageUpCall).toBeDefined();
     expect(pageDownCall).toBeDefined();
 
-    // VolumeUp callback should move +1 (forward) when inverted
+    // Default paged mode: VolumeUp moves -1, VolumeDown moves +1
     volumeUpCall[1]();
-    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        'window.pageReader.movePage((window.pageReader.page?.val ?? 0) - 1)',
+      ),
+    );
+    expect(mockInjectJavaScript).not.toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy'),
+    );
+
+    volumeDownCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        'window.pageReader.movePage((window.pageReader.page?.val ?? 0) + 1)',
+      ),
+    );
+    expect(mockInjectJavaScript).not.toHaveBeenLastCalledWith(
+      expect.stringContaining('window.scrollBy'),
+    );
+
+    // Inverted paged mode: VolumeUp moves +1, VolumeDown moves -1;
+    // PageUp/PageDown stay uninverted.
+    mockUseChapterGeneralSettings.mockReturnValue({
+      autoScroll: false,
+      autoScrollInterval: 1,
+      autoScrollOffset: 100,
+      useVolumeButtons: true,
+      volumeButtonsOffset: 100,
+      pageReader: true,
+      invertVolumeButtons: true,
+      pageReaderDisableAnimation: false,
+    });
+    rerender({});
+
+    volumeUpCall[1]();
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
       expect.stringContaining(
         'window.pageReader.movePage((window.pageReader.page?.val ?? 0) + 1)',
       ),
     );
 
-    // VolumeDown callback should move -1 (backward) when inverted
     volumeDownCall[1]();
-    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(
       expect.stringContaining(
         'window.pageReader.movePage((window.pageReader.page?.val ?? 0) - 1)',
       ),

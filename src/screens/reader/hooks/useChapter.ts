@@ -91,7 +91,7 @@ export default function useChapter(
     useVolumeButtons,
     volumeButtonsOffset,
     pageReader,
-    pageReaderInvertVolumeButtons,
+    invertVolumeButtons,
   } = useChapterGeneralSettings();
   const { incognitoMode } = useLibrarySettings();
   const { timeTrackingEnabled, inactivityTimeoutMs } = useAppSettings();
@@ -154,39 +154,39 @@ export default function useChapter(
     Math.round(Dimensions.get('window').height * 0.75),
   );
 
-  const volumeUpDelta = pageReaderInvertVolumeButtons ? 1 : -1;
-  const volumeDownDelta = pageReaderInvertVolumeButtons ? -1 : 1;
-
-  const turnPage = (pageDelta: number, scrollDirection: number) => {
+  const turnPage = (direction: -1 | 1) => {
     // Every mounted reader gets the key events.
     if (!isFocused) {
       return;
     }
-    webViewRef.current?.injectJavaScript(`(()=>{
-      const isPaged = ${Boolean(pageReader)};
-      if (isPaged && window.pageReader) {
-        window.pageReader.movePage((window.pageReader.page?.val ?? 0) ${
-          pageDelta >= 0 ? '+' : '-'
-        } 1);
-      } else {
-        window.scrollBy({top: ${
-          volumeButtonOffset * scrollDirection
-        }, behavior: window.reader?.scrollBehavior?.() ?? 'smooth'});
-      }
-    })()`);
+    webViewRef.current?.injectJavaScript(
+      pageReader
+        ? `(()=>{
+            if (window.pageReader) {
+              window.pageReader.movePage((window.pageReader.page?.val ?? 0) ${
+                direction > 0 ? '+' : '-'
+              } 1);
+            }
+          })()`
+        : `(()=>{
+            window.scrollBy({top: ${
+              volumeButtonOffset * direction
+            }, behavior: window.reader?.scrollBehavior?.() ?? 'smooth'});
+          })()`,
+    );
   };
 
   useEventListener(NativeVolumeButtonListener, 'VolumeUp', () => {
-    turnPage(volumeUpDelta, -1);
+    turnPage(invertVolumeButtons ? 1 : -1);
   });
   useEventListener(NativeVolumeButtonListener, 'VolumeDown', () => {
-    turnPage(volumeDownDelta, 1);
+    turnPage(invertVolumeButtons ? -1 : 1);
   });
   useEventListener(NativeVolumeButtonListener, 'PageUp', () => {
-    turnPage(-1, -1);
+    turnPage(-1);
   });
   useEventListener(NativeVolumeButtonListener, 'PageDown', () => {
-    turnPage(1, 1);
+    turnPage(1);
   });
 
   useEffect(() => {
