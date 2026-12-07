@@ -727,7 +727,7 @@
       "infiniteScroll": "Infinite scrolling",
       "infiniteScrollDescription": "Load the next chapter automatically at the end of a chapter and keep scrolling into it",
       "invertVolumeButtons": "音量ボタンの動作を反転",
-      "invertVolumeButtonsDescription": "前後のページに進む音量ボタンの割り当てを入れ替えます",
+      "invertVolumeButtonsDescription": "Swap volume up and down buttons for scrolling and page turning",
       "disableReaderAnimations": "リーダーのアニメーションを無効にする",
       "disableReaderAnimationsDescription": "アニメーションなしでページをすぐにめくり、スクロールします",
       "removeExtraSpacing": "余分な空白を詰める",
