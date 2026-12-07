@@ -70,7 +70,7 @@ export const initialChapterGeneralSettings = {
   bionicReading: false,
   tapToScroll: false,
   TTSEnable: true,
-  pageReaderInvertVolumeButtons: false,
+  invertVolumeButtons: false,
   pageReaderDisableAnimation: false,
   infiniteScroll: false,
 };

@@ -236,7 +236,7 @@ export interface ChapterGeneralSettings {
   bionicReading: boolean;
   tapToScroll: boolean;
   TTSEnable: boolean;
-  pageReaderInvertVolumeButtons: boolean;
+  invertVolumeButtons: boolean;
   pageReaderDisableAnimation: boolean;
   infiniteScroll: boolean;
 }
@@ -380,7 +380,7 @@ export const initialChapterGeneralSettings: ChapterGeneralSettings = {
   bionicReading: false,
   tapToScroll: false,
   TTSEnable: true,
-  pageReaderInvertVolumeButtons: false,
+  invertVolumeButtons: false,
   pageReaderDisableAnimation: false,
   infiniteScroll: false,
 };
