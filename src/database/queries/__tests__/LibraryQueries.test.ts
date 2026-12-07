@@ -922,4 +922,33 @@ describe('LibraryQueries', () => {
       expect(novels.map(novel => novel.name)).toEqual(['Included']);
     });
   });
+
+  describe('category updates', () => {
+    it('apply the smart update filters', async () => {
+      const categoryId = await insertTestCategory(testDb, { name: 'Reading' });
+      for (const [name, status] of [
+        ['Ongoing', 'Ongoing'],
+        ['Completed', 'Completed'],
+        ['No status', null],
+      ] as const) {
+        const novelId = await insertTestNovel(testDb, {
+          inLibrary: true,
+          name,
+          status,
+        });
+        await insertTestNovelCategory(testDb, novelId, categoryId);
+      }
+
+      const novels = await getLibraryWithCategory(categoryId, true, {
+        skipCompleted: true,
+        skipUnstarted: false,
+        skipWithUnread: false,
+      });
+
+      expect(novels.map(novel => novel.name).sort()).toEqual([
+        'No status',
+        'Ongoing',
+      ]);
+    });
+  });
 });

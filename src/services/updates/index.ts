@@ -116,8 +116,12 @@ const updateLibrary = async (
   try {
     let libraryNovels: DBNovelInfo[] = [];
     if (categoryId) {
-      // Updating one category is a deliberate "check everything"
-      libraryNovels = await getLibraryWithCategory(categoryId, true);
+      // Asking for one category overrides the release schedule, not the skip rules
+      libraryNovels = await getLibraryWithCategory(
+        categoryId,
+        true,
+        smartUpdateFilters,
+      );
     } else {
       libraryNovels = await getLibraryNovelsForGlobalUpdate(
         getGlobalUpdateCategoryFilters(),

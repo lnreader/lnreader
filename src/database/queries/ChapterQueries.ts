@@ -45,25 +45,12 @@ const chunkChapterIds = (chapterIds: number[]) =>
 
 // #region Mutations
 
-/**
- * Insert or update chapters using Drizzle ORM
- */
-export const insertChapters = async (
+const toChapterRows = (
   novelId: number,
-  chapters?: ChapterItem[],
-  options?: {
-    page?: string;
-    touchUpdatedTime?: boolean;
-    preferNullReleaseTime?: boolean;
-  },
-): Promise<void> => {
-  if (!chapters?.length) {
-    return;
-  }
-
-  const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
-
-  const rows = chapters.map((c, index) => {
+  chapters: ChapterItem[],
+  options?: { page?: string; preferNullReleaseTime?: boolean },
+) =>
+  chapters.map((c, index) => {
     let scanlatorStr: string | null = null;
     if (c.scanlator) {
       scanlatorStr = Array.isArray(c.scanlator)
@@ -83,6 +70,116 @@ export const insertChapters = async (
       scanlator: scanlatorStr,
     };
   });
+
+/**
+ * Points stored chapters at their new paths when a source or plugin changes
+ * them, so an update keeps read state and downloads instead of adding copies.
+ * Only call this with a novel's complete chapter list: on a partial one, a
+ * missing path does not mean the chapter moved.
+ */
+export const relinkMovedChapters = async (
+  novelId: number,
+  chapters: ChapterItem[],
+): Promise<void> => {
+  const stored = await dbManager
+    .select({
+      id: chapterSchema.id,
+      path: chapterSchema.path,
+      name: chapterSchema.name,
+      chapterNumber: chapterSchema.chapterNumber,
+      scanlator: chapterSchema.scanlator,
+      releaseTime: chapterSchema.releaseTime,
+    })
+    .from(chapterSchema)
+    .where(eq(chapterSchema.novelId, novelId))
+    .all();
+
+  const incoming = toChapterRows(novelId, chapters);
+  const incomingPaths = new Set(incoming.map(c => c.path));
+  const storedPaths = new Set(stored.map(c => c.path));
+  const gone = stored.filter(c => !incomingPaths.has(c.path));
+  // A path listed twice must not be handed to two stored chapters
+  const added = [...new Map(incoming.map(c => [c.path, c])).values()].filter(
+    c => !storedPaths.has(c.path),
+  );
+  if (!gone.length || !added.length) {
+    return;
+  }
+
+  const identity = (c: {
+    name: string;
+    chapterNumber: number | null;
+    scanlator: string | null;
+  }) =>
+    JSON.stringify([
+      // Sources drop the marker once a locked chapter becomes free
+      c.name.replaceAll('🔒', '').trim(),
+      c.chapterNumber,
+      c.scanlator,
+    ]);
+  // Ambiguous identities map to null: guessing could move read state to the wrong chapter
+  const byIdentity = <T extends Parameters<typeof identity>[0]>(rows: T[]) => {
+    const map = new Map<string, T | null>();
+    for (const row of rows) {
+      const key = identity(row);
+      map.set(key, map.has(key) ? null : row);
+    }
+    return map;
+  };
+
+  const addedByIdentity = byIdentity(added);
+  const moves: { id: number; path: string }[] = [];
+  for (const [key, chapter] of byIdentity(gone)) {
+    const match = addedByIdentity.get(key);
+    if (chapter && match) {
+      moves.push({ id: chapter.id, path: match.path });
+    }
+  }
+
+  // A one-shot may be renamed along with its path, but keeps its release date
+  if (
+    !moves.length &&
+    stored.length === 1 &&
+    incoming.length === 1 &&
+    stored[0].releaseTime &&
+    stored[0].releaseTime === incoming[0].releaseTime
+  ) {
+    moves.push({ id: stored[0].id, path: incoming[0].path });
+  }
+
+  if (!moves.length) {
+    return;
+  }
+  await dbManager.write(async tx => {
+    for (const { id, path } of moves) {
+      await tx
+        .update(chapterSchema)
+        .set({ path })
+        .where(eq(chapterSchema.id, id))
+        .run();
+    }
+  });
+};
+
+/**
+ * Insert or update chapters using Drizzle ORM
+ */
+export const insertChapters = async (
+  novelId: number,
+  chapters?: ChapterItem[],
+  options?: {
+    page?: string;
+    touchUpdatedTime?: boolean;
+    preferNullReleaseTime?: boolean;
+  },
+): Promise<void> => {
+  if (!chapters?.length) {
+    return;
+  }
+
+  const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
+
+  const rows = toChapterRows(novelId, chapters, options);
 
   // Existing chapters only reach the Updates tab when renamed (e.g. a plugin
   // drops its "🔒" locked marker once the chapter becomes free). Metadata
