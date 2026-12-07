@@ -25,6 +25,7 @@ import GlobalSearchScreen from '../screens/GlobalSearchScreen/GlobalSearchScreen
 import Migration from '../screens/browse/migration/Migration';
 import SourceNovels from '../screens/browse/SourceNovels';
 import MigrateNovel from '../screens/browse/migration/MigrationNovels';
+import MassMigration from '../screens/browse/migration/MassMigration';
 
 import MalTopNovels from '../screens/browse/discover/MalTopNovels';
 import AniListTopNovels from '../screens/browse/discover/AniListTopNovels';
@@ -163,6 +164,7 @@ const MainNavigator = () => {
             <Stack.Screen name="Migration" component={Migration} />
             <Stack.Screen name="SourceNovels" component={SourceNovels} />
             <Stack.Screen name="MigrateNovel" component={MigrateNovel} />
+            <Stack.Screen name="MassMigration" component={MassMigration} />
             <Stack.Screen name="WebviewScreen" component={WebviewScreen} />
             <Stack.Screen name="Upcoming" component={UpcomingScreen} />
           </Stack.Navigator>
