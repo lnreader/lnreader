@@ -37,6 +37,7 @@ import { getString } from '@i18n/translations';
 import NativeVolumeButtonListener from '@modules/native-volume-button-listener';
 import NativeFile from '@modules/native-file';
 import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
+import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
 import { useIsFocused } from '@react-navigation/native';
@@ -435,6 +436,7 @@ export default function useChapter(
         if (isStale() || canCommit?.() === false) {
           return;
         }
+        recordNonFatalError('reader.loadChapter', e);
         setError(e.message);
         setLoading(false);
         return undefined;
