@@ -167,10 +167,24 @@ const assetsUriPrefix = __DEV__
 /** How long a chapter swap may take before the page is reloaded instead. */
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
-const readReaderSettings = (): ChapterReaderSettings => ({
-  ...initialChapterReaderSettings,
-  ...getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
-});
+const readReaderSettings = (): ChapterReaderSettings => {
+  const stored = getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS);
+  return {
+    ...initialChapterReaderSettings,
+    ...stored,
+    removeText: stored?.removeText ?? initialChapterReaderSettings.removeText,
+    replaceText:
+      stored?.replaceText ?? initialChapterReaderSettings.replaceText,
+    tts: {
+      ...initialChapterReaderSettings.tts,
+      ...stored?.tts,
+      autoPageAdvance: stored?.tts?.autoPageAdvance ?? false,
+      scrollToTop: stored?.tts?.scrollToTop ?? true,
+      rate: stored?.tts?.rate ?? 1,
+      pitch: stored?.tts?.pitch ?? 1,
+    },
+  };
+};
 
 const readGeneralSettings = (): ChapterGeneralSettings => ({
   ...initialChapterGeneralSettings,

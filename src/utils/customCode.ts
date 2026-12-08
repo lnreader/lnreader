@@ -83,8 +83,8 @@ const isRegexString = (input: string): RegExpMatchArray | null =>
  */
 export const applyTextModifications = (
   html: string,
-  removeText?: string[],
-  replaceText?: Record<string, string>,
+  removeText?: string[] | null,
+  replaceText?: Record<string, string> | null,
 ): string => {
   let result = html;
 
