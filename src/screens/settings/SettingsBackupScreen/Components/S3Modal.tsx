@@ -123,96 +123,92 @@ function ConfigureS3({
           keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
         >
-          <TextInput
-            value={endpoint}
-            label={getString('backupScreen.s3.endpoint')}
-            placeholder="https://s3.us-east-1.amazonaws.com"
-            onChangeText={setEndpoint}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            mode="outlined"
-            style={styles.input}
-            underlineColor={theme.outline}
-            theme={{ colors: { ...theme } }}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            disabled={testing}
-          />
-          <TextInput
-            value={region}
-            label={getString('backupScreen.s3.region')}
-            placeholder={DEFAULT_S3_REGION}
-            onChangeText={setRegion}
-            autoCapitalize="none"
-            autoCorrect={false}
-            mode="outlined"
-            style={styles.input}
-            underlineColor={theme.outline}
-            theme={{ colors: { ...theme } }}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            disabled={testing}
-          />
-          <TextInput
-            value={bucket}
-            label={getString('backupScreen.s3.bucket')}
-            onChangeText={setBucket}
-            autoCapitalize="none"
-            autoCorrect={false}
-            mode="outlined"
-            style={styles.input}
-            underlineColor={theme.outline}
-            theme={{ colors: { ...theme } }}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            disabled={testing}
-          />
-          <TextInput
-            value={prefix}
-            label={getString('backupScreen.s3.prefix')}
-            placeholder={DEFAULT_S3_PREFIX}
-            onChangeText={setPrefix}
-            autoCapitalize="none"
-            autoCorrect={false}
-            mode="outlined"
-            style={styles.input}
-            underlineColor={theme.outline}
-            theme={{ colors: { ...theme } }}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            disabled={testing}
-          />
-          <TextInput
-            value={accessKeyId}
-            label={getString('backupScreen.s3.accessKeyId')}
-            onChangeText={setAccessKeyId}
-            autoCapitalize="none"
-            autoCorrect={false}
-            mode="outlined"
-            style={styles.input}
-            underlineColor={theme.outline}
-            theme={{ colors: { ...theme } }}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            disabled={testing}
-          />
-          <TextInput
-            value={secretAccessKey}
-            label={getString('backupScreen.s3.secretAccessKey')}
-            onChangeText={setSecretAccessKey}
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry={!showSecret}
-            mode="outlined"
-            style={styles.input}
-            underlineColor={theme.outline}
-            theme={{ colors: { ...theme } }}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            disabled={testing}
-            right={
-              <TextInput.Icon
-                icon={showSecret ? 'eye-off' : 'eye'}
-                color={theme.onSurfaceVariant}
-                onPress={() => setShowSecret(prev => !prev)}
-              />
-            }
-          />
+          <View style={styles.formFields}>
+            <TextInput
+              value={endpoint}
+              label={getString('backupScreen.s3.endpoint')}
+              placeholder="https://s3.us-east-1.amazonaws.com"
+              onChangeText={setEndpoint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              mode="outlined"
+              underlineColor={theme.outline}
+              theme={{ colors: { ...theme } }}
+              placeholderTextColor={theme.onSurfaceDisabled}
+              disabled={testing}
+            />
+            <TextInput
+              value={region}
+              label={getString('backupScreen.s3.region')}
+              placeholder={DEFAULT_S3_REGION}
+              onChangeText={setRegion}
+              autoCapitalize="none"
+              autoCorrect={false}
+              mode="outlined"
+              underlineColor={theme.outline}
+              theme={{ colors: { ...theme } }}
+              placeholderTextColor={theme.onSurfaceDisabled}
+              disabled={testing}
+            />
+            <TextInput
+              value={bucket}
+              label={getString('backupScreen.s3.bucket')}
+              onChangeText={setBucket}
+              autoCapitalize="none"
+              autoCorrect={false}
+              mode="outlined"
+              underlineColor={theme.outline}
+              theme={{ colors: { ...theme } }}
+              placeholderTextColor={theme.onSurfaceDisabled}
+              disabled={testing}
+            />
+            <TextInput
+              value={prefix}
+              label={getString('backupScreen.s3.prefix')}
+              placeholder={DEFAULT_S3_PREFIX}
+              onChangeText={setPrefix}
+              autoCapitalize="none"
+              autoCorrect={false}
+              mode="outlined"
+              underlineColor={theme.outline}
+              theme={{ colors: { ...theme } }}
+              placeholderTextColor={theme.onSurfaceDisabled}
+              disabled={testing}
+            />
+            <TextInput
+              value={accessKeyId}
+              label={getString('backupScreen.s3.accessKeyId')}
+              onChangeText={setAccessKeyId}
+              autoCapitalize="none"
+              autoCorrect={false}
+              mode="outlined"
+              underlineColor={theme.outline}
+              theme={{ colors: { ...theme } }}
+              placeholderTextColor={theme.onSurfaceDisabled}
+              disabled={testing}
+            />
+            <TextInput
+              value={secretAccessKey}
+              label={getString('backupScreen.s3.secretAccessKey')}
+              onChangeText={setSecretAccessKey}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry={!showSecret}
+              mode="outlined"
+              underlineColor={theme.outline}
+              theme={{ colors: { ...theme } }}
+              placeholderTextColor={theme.onSurfaceDisabled}
+              disabled={testing}
+              right={
+                <TextInput.Icon
+                  icon={showSecret ? 'eye-off' : 'eye'}
+                  color={theme.onSurfaceVariant}
+                  onPress={() => setShowSecret(prev => !prev)}
+                />
+              }
+            />
+          </View>
           <SwitchItem
             label={getString('backupScreen.s3.forcePathStyle')}
             description={getString('backupScreen.s3.forcePathStyleDescription')}
@@ -398,16 +394,20 @@ const styles = StyleSheet.create({
   error: {
     fontSize: 14,
     marginTop: 8,
+    paddingHorizontal: 16,
   },
   footerContainer: {
     flexDirection: 'row-reverse',
     marginTop: 16,
   },
-  formScroll: {
-    paddingVertical: 4,
+  formFields: {
+    gap: 10,
+    paddingBottom: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
-  input: {
-    marginBottom: 10,
+  formScroll: {
+    paddingBottom: 8,
   },
   subtitle: {
     fontSize: 13,

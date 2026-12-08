@@ -1,3 +1,4 @@
+import { Paths } from 'expo-file-system';
 import { downloadBackup, uploadBackup } from '@api/webdav';
 import { getWebDavConfig } from '@hooks/persisted/useWebDavBackup';
 import { getString } from '@i18n/translations';
@@ -11,8 +12,11 @@ import { packageBackupToArchive, restoreFromArchiveFile } from '../archive';
 import { getBackupCompletionText } from '../backupResult';
 import { CACHE_DIR_PATH } from '../utils';
 
-const WEBDAV_BACKUP_ARCHIVE_PATH = `${CACHE_DIR_PATH}-webdav.zip`;
-const WEBDAV_RESTORE_ARCHIVE_PATH = `${CACHE_DIR_PATH}-webdav-restore.zip`;
+// Stage transfer archives in expo-file-system's internal cacheDir rather than
+// externalCacheDir: FilePermissionService only grants WRITE for non-existent
+// files inside internal cacheDir/filesDir, otherwise DownloadTask rejects.
+const getInternalCachePath = (filename: string) =>
+  `${Paths.cache.uri.replace(/^file:\/\//, '').replace(/\/+$/, '')}/${filename}`;
 
 const cleanupFile = async (path: string) => {
   try {
@@ -28,6 +32,7 @@ export const createWebDavBackup = async (
   { backupName, options }: WebDavBackupData,
   setMeta?: TaskProgressUpdater,
 ) => {
+  const archivePath = getInternalCachePath('BackupData-webdav.zip');
   try {
     const config = await getWebDavConfig();
     if (!config) {
@@ -35,7 +40,7 @@ export const createWebDavBackup = async (
     }
 
     const backupResult = await packageBackupToArchive(
-      WEBDAV_BACKUP_ARCHIVE_PATH,
+      archivePath,
       options,
       setMeta,
     );
@@ -49,7 +54,7 @@ export const createWebDavBackup = async (
     await uploadBackup(
       config,
       backupName,
-      WEBDAV_BACKUP_ARCHIVE_PATH,
+      archivePath,
       ({ transferred, total }) => {
         if (total > 0) {
           const ratio = Math.min(1, transferred / total);
@@ -76,7 +81,7 @@ export const createWebDavBackup = async (
     }));
     throw error;
   } finally {
-    await cleanupFile(WEBDAV_BACKUP_ARCHIVE_PATH);
+    await cleanupFile(archivePath);
     await cleanupFile(CACHE_DIR_PATH);
   }
 };
@@ -85,6 +90,7 @@ export const webDavRestore = async (
   { remotePath }: WebDavRestoreData,
   setMeta?: TaskProgressUpdater,
 ) => {
+  const archivePath = getInternalCachePath('BackupData-webdav-restore.zip');
   try {
     const config = await getWebDavConfig();
     if (!config) {
@@ -98,11 +104,11 @@ export const webDavRestore = async (
       progressText: getString('backupScreen.downloadingData'),
     }));
 
-    await cleanupFile(WEBDAV_RESTORE_ARCHIVE_PATH);
+    await cleanupFile(archivePath);
     await downloadBackup(
       config,
       remotePath,
-      WEBDAV_RESTORE_ARCHIVE_PATH,
+      archivePath,
       ({ transferred, total }) => {
         if (total > 0) {
           const ratio = Math.min(1, transferred / total);
@@ -114,7 +120,7 @@ export const webDavRestore = async (
       },
     );
 
-    await restoreFromArchiveFile(WEBDAV_RESTORE_ARCHIVE_PATH, setMeta);
+    await restoreFromArchiveFile(archivePath, setMeta);
   } catch (error) {
     setMeta?.(meta => ({
       ...meta,
@@ -122,6 +128,6 @@ export const webDavRestore = async (
     }));
     throw error;
   } finally {
-    await cleanupFile(WEBDAV_RESTORE_ARCHIVE_PATH);
+    await cleanupFile(archivePath);
   }
 };

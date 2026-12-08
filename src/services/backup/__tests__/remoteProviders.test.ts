@@ -70,18 +70,18 @@ describe('WebDAV backup service', () => {
     await createWebDavBackup({ backupName: 'my-backup' });
 
     expect(packageBackupToArchive).toHaveBeenCalledWith(
-      '/cache/BackupData-webdav.zip',
+      '/internal-cache/BackupData-webdav.zip',
       undefined,
       undefined,
     );
     expect(webDavApi.uploadBackup).toHaveBeenCalledWith(
       config,
       'my-backup',
-      '/cache/BackupData-webdav.zip',
+      '/internal-cache/BackupData-webdav.zip',
       expect.any(Function),
     );
     expect(NativeFile.unlink).toHaveBeenCalledWith(
-      '/cache/BackupData-webdav.zip',
+      '/internal-cache/BackupData-webdav.zip',
     );
     expect(NativeFile.unlink).toHaveBeenCalledWith('/cache/BackupData');
   });
@@ -106,7 +106,7 @@ describe('WebDAV backup service', () => {
     ).rejects.toThrow('Network down');
 
     expect(NativeFile.unlink).toHaveBeenCalledWith(
-      '/cache/BackupData-webdav.zip',
+      '/internal-cache/BackupData-webdav.zip',
     );
   });
 
@@ -126,15 +126,15 @@ describe('WebDAV backup service', () => {
     expect(webDavApi.downloadBackup).toHaveBeenCalledWith(
       config,
       '/LNReader/backup.zip',
-      '/cache/BackupData-webdav-restore.zip',
+      '/internal-cache/BackupData-webdav-restore.zip',
       expect.any(Function),
     );
     expect(restoreFromArchiveFile).toHaveBeenCalledWith(
-      '/cache/BackupData-webdav-restore.zip',
+      '/internal-cache/BackupData-webdav-restore.zip',
       undefined,
     );
     expect(NativeFile.unlink).toHaveBeenCalledWith(
-      '/cache/BackupData-webdav-restore.zip',
+      '/internal-cache/BackupData-webdav-restore.zip',
     );
   });
 });
@@ -175,10 +175,12 @@ describe('S3 backup service', () => {
     expect(s3Api.uploadBackup).toHaveBeenCalledWith(
       config,
       'my-backup',
-      '/cache/BackupData-s3.zip',
+      '/internal-cache/BackupData-s3.zip',
       expect.any(Function),
     );
-    expect(NativeFile.unlink).toHaveBeenCalledWith('/cache/BackupData-s3.zip');
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/internal-cache/BackupData-s3.zip',
+    );
   });
 
   it('downloads and restores via shared archive pipeline', async () => {
@@ -200,15 +202,15 @@ describe('S3 backup service', () => {
     expect(s3Api.downloadBackup).toHaveBeenCalledWith(
       config,
       'LNReader/backup.zip',
-      '/cache/BackupData-s3-restore.zip',
+      '/internal-cache/BackupData-s3-restore.zip',
       expect.any(Function),
     );
     expect(restoreFromArchiveFile).toHaveBeenCalledWith(
-      '/cache/BackupData-s3-restore.zip',
+      '/internal-cache/BackupData-s3-restore.zip',
       undefined,
     );
     expect(NativeFile.unlink).toHaveBeenCalledWith(
-      '/cache/BackupData-s3-restore.zip',
+      '/internal-cache/BackupData-s3-restore.zip',
     );
   });
 });

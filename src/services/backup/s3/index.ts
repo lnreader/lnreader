@@ -1,3 +1,4 @@
+import { Paths } from 'expo-file-system';
 import { downloadBackup, uploadBackup } from '@api/s3';
 import { getS3Config } from '@hooks/persisted/useS3Backup';
 import { getString } from '@i18n/translations';
@@ -11,8 +12,11 @@ import { packageBackupToArchive, restoreFromArchiveFile } from '../archive';
 import { getBackupCompletionText } from '../backupResult';
 import { CACHE_DIR_PATH } from '../utils';
 
-const S3_BACKUP_ARCHIVE_PATH = `${CACHE_DIR_PATH}-s3.zip`;
-const S3_RESTORE_ARCHIVE_PATH = `${CACHE_DIR_PATH}-s3-restore.zip`;
+// Stage transfer archives in expo-file-system's internal cacheDir rather than
+// externalCacheDir: FilePermissionService only grants WRITE for non-existent
+// files inside internal cacheDir/filesDir, otherwise DownloadTask rejects.
+const getInternalCachePath = (filename: string) =>
+  `${Paths.cache.uri.replace(/^file:\/\//, '').replace(/\/+$/, '')}/${filename}`;
 
 const cleanupFile = async (path: string) => {
   try {
@@ -28,6 +32,7 @@ export const createS3Backup = async (
   { backupName, options }: S3BackupData,
   setMeta?: TaskProgressUpdater,
 ) => {
+  const archivePath = getInternalCachePath('BackupData-s3.zip');
   try {
     const config = await getS3Config();
     if (!config) {
@@ -35,7 +40,7 @@ export const createS3Backup = async (
     }
 
     const backupResult = await packageBackupToArchive(
-      S3_BACKUP_ARCHIVE_PATH,
+      archivePath,
       options,
       setMeta,
     );
@@ -49,7 +54,7 @@ export const createS3Backup = async (
     await uploadBackup(
       config,
       backupName,
-      S3_BACKUP_ARCHIVE_PATH,
+      archivePath,
       ({ transferred, total }) => {
         if (total > 0) {
           const ratio = Math.min(1, transferred / total);
@@ -76,7 +81,7 @@ export const createS3Backup = async (
     }));
     throw error;
   } finally {
-    await cleanupFile(S3_BACKUP_ARCHIVE_PATH);
+    await cleanupFile(archivePath);
     await cleanupFile(CACHE_DIR_PATH);
   }
 };
@@ -85,6 +90,7 @@ export const s3Restore = async (
   { objectKey }: S3RestoreData,
   setMeta?: TaskProgressUpdater,
 ) => {
+  const archivePath = getInternalCachePath('BackupData-s3-restore.zip');
   try {
     const config = await getS3Config();
     if (!config) {
@@ -98,11 +104,11 @@ export const s3Restore = async (
       progressText: getString('backupScreen.downloadingData'),
     }));
 
-    await cleanupFile(S3_RESTORE_ARCHIVE_PATH);
+    await cleanupFile(archivePath);
     await downloadBackup(
       config,
       objectKey,
-      S3_RESTORE_ARCHIVE_PATH,
+      archivePath,
       ({ transferred, total }) => {
         if (total > 0) {
           const ratio = Math.min(1, transferred / total);
@@ -114,7 +120,7 @@ export const s3Restore = async (
       },
     );
 
-    await restoreFromArchiveFile(S3_RESTORE_ARCHIVE_PATH, setMeta);
+    await restoreFromArchiveFile(archivePath, setMeta);
   } catch (error) {
     setMeta?.(meta => ({
       ...meta,
@@ -122,6 +128,6 @@ export const s3Restore = async (
     }));
     throw error;
   } finally {
-    await cleanupFile(S3_RESTORE_ARCHIVE_PATH);
+    await cleanupFile(archivePath);
   }
 };

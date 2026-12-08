@@ -115,7 +115,6 @@ function ConfigureWebDav({
             autoCorrect={false}
             keyboardType="url"
             mode="outlined"
-            style={styles.input}
             underlineColor={theme.outline}
             theme={{ colors: { ...theme } }}
             placeholderTextColor={theme.onSurfaceDisabled}
@@ -129,7 +128,6 @@ function ConfigureWebDav({
             autoCapitalize="none"
             autoCorrect={false}
             mode="outlined"
-            style={styles.input}
             underlineColor={theme.outline}
             theme={{ colors: { ...theme } }}
             placeholderTextColor={theme.onSurfaceDisabled}
@@ -142,7 +140,6 @@ function ConfigureWebDav({
             autoCapitalize="none"
             autoCorrect={false}
             mode="outlined"
-            style={styles.input}
             underlineColor={theme.outline}
             theme={{ colors: { ...theme } }}
             placeholderTextColor={theme.onSurfaceDisabled}
@@ -156,7 +153,6 @@ function ConfigureWebDav({
             autoCorrect={false}
             secureTextEntry={!showPassword}
             mode="outlined"
-            style={styles.input}
             underlineColor={theme.outline}
             theme={{ colors: { ...theme } }}
             placeholderTextColor={theme.onSurfaceDisabled}
@@ -362,10 +358,9 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   formScroll: {
-    paddingVertical: 4,
-  },
-  input: {
-    marginBottom: 10,
+    gap: 10,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
   },
   subtitle: {
     fontSize: 13,

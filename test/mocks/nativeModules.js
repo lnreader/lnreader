@@ -143,6 +143,9 @@ jest.mock('expo-file-system', () => {
   return {
     __esModule: true,
     File,
+    Paths: {
+      cache: { uri: 'file:///internal-cache/' },
+    },
     UploadTask,
     DownloadTask,
     UploadType,
