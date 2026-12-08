@@ -21,7 +21,12 @@ export const upload = (
 
 export const list = (host: string): Promise<string[]> => {
   const url = host + '/list';
-  return fetchTimeout(url, { headers: commonHeaders }).then(res => res.json());
+  return fetchTimeout(url, { headers: commonHeaders }).then(res => {
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return res.json();
+  });
 };
 
 export const download = async (

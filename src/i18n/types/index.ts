@@ -181,6 +181,7 @@ export interface StringMap {
   'backupScreen.preparingSelectedFiles': 'string';
   'backupScreen.remote.backup': 'string';
   'backupScreen.remote.host': 'string';
+  'backupScreen.remote.loadBackupsFailed': 'string';
   'backupScreen.remote.unknownHost': 'string';
   'backupScreen.remoteBackup': 'string';
   'backupScreen.restoreBackup': 'string';

@@ -207,6 +207,7 @@
     "remote": {
       "backup": "Self Host Backup",
       "host": "Host",
+      "loadBackupsFailed": "Couldn't load backups: %{error}",
       "unknownHost": "Unknown host"
     },
     "remoteBackup": "Remote Backup",

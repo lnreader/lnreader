@@ -6,7 +6,7 @@ import { getString } from '@i18n/translations';
 import { ThemeColors } from '@theme/types';
 import { fetchTimeout } from '@utils/fetch/fetch';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { TextInput } from 'react-native-paper';
 import {
@@ -100,20 +100,52 @@ function RestoreBackup({
   closeModal: () => void;
 }) {
   const [backupList, setBackupList] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
   useEffect(() => {
-    list(host).then(items =>
-      setBackupList(items.filter(item => item.endsWith('.backup'))),
-    );
+    let cancelled = false;
+    list(host)
+      .then(items => {
+        if (!cancelled) {
+          setBackupList(items.filter(item => item.endsWith('.backup')));
+        }
+      })
+      .catch((e: any) => {
+        if (!cancelled) {
+          setLoadError(
+            getString('backupScreen.remote.loadBackupsFailed', {
+              error: e.message,
+            }),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [host]);
 
   const emptyComponent = useCallback(() => {
+    if (loading) {
+      return (
+        <ActivityIndicator
+          style={styles.loading}
+          size="large"
+          color={theme.primary}
+        />
+      );
+    }
     return (
       <EmptyView
-        description={getString('backupScreen.noBackupFound')}
+        description={loadError ?? getString('backupScreen.noBackupFound')}
         theme={theme}
       />
     );
-  }, [theme]);
+  }, [theme, loading, loadError]);
 
   return (
     <>
@@ -317,6 +349,9 @@ const styles = StyleSheet.create({
   footerContainer: {
     flexDirection: 'row-reverse',
     marginTop: 24,
+  },
+  loading: {
+    marginVertical: 24,
   },
   loadingContent: {
     borderRadius: 16,
