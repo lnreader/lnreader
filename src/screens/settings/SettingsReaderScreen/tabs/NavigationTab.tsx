@@ -25,7 +25,7 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
     verticalSeekbar = true,
     swipeGestures = false,
     pageReader = false,
-    pageReaderInvertVolumeButtons = false,
+    invertVolumeButtons = false,
     pageReaderDisableAnimation = false,
     infiniteScroll = false,
     autoScroll = false,
@@ -61,30 +61,45 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
           theme={theme}
         />
         {useVolumeButtons && (
-          <View style={styles.inputContainer}>
-            <TextInput
-              label={getString('readerSettings.volumeButtonOffset')}
-              mode="outlined"
-              keyboardType="numeric"
-              defaultValue={defaultTo(
-                volumeButtonsOffset
-                  ? Math.round(volumeButtonsOffset / screenHeight)
-                  : null,
-                0.75,
-              ).toString()}
-              onChangeText={text => {
-                if (!isNaN(Number(text))) {
-                  setChapterGeneralSettings({
-                    volumeButtonsOffset: Math.round(
-                      Number(text) * screenHeight,
-                    ),
-                  });
-                }
-              }}
-              style={styles.textInput}
-              theme={{ colors: { ...theme } }}
+          <>
+            <SettingSwitch
+              label={getString('readerScreen.bottomSheet.invertVolumeButtons')}
+              description={getString(
+                'readerScreen.bottomSheet.invertVolumeButtonsDescription',
+              )}
+              value={invertVolumeButtons}
+              onPress={() =>
+                setChapterGeneralSettings({
+                  invertVolumeButtons: !invertVolumeButtons,
+                })
+              }
+              theme={theme}
             />
-          </View>
+            <View style={styles.inputContainer}>
+              <TextInput
+                label={getString('readerSettings.volumeButtonOffset')}
+                mode="outlined"
+                keyboardType="numeric"
+                defaultValue={defaultTo(
+                  volumeButtonsOffset
+                    ? Math.round(volumeButtonsOffset / screenHeight)
+                    : null,
+                  0.75,
+                ).toString()}
+                onChangeText={text => {
+                  if (!isNaN(Number(text))) {
+                    setChapterGeneralSettings({
+                      volumeButtonsOffset: Math.round(
+                        Number(text) * screenHeight,
+                      ),
+                    });
+                  }
+                }}
+                style={styles.textInput}
+                theme={{ colors: { ...theme } }}
+              />
+            </View>
+          </>
         )}
         <SettingSwitch
           label={getString('readerScreen.bottomSheet.verticalSeekbar')}
@@ -157,23 +172,6 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
             }
             theme={theme}
           />
-        )}
-        {pageReader && (
-          <>
-            <SettingSwitch
-              label={getString('readerScreen.bottomSheet.invertVolumeButtons')}
-              description={getString(
-                'readerScreen.bottomSheet.invertVolumeButtonsDescription',
-              )}
-              value={pageReaderInvertVolumeButtons}
-              onPress={() =>
-                setChapterGeneralSettings({
-                  pageReaderInvertVolumeButtons: !pageReaderInvertVolumeButtons,
-                })
-              }
-              theme={theme}
-            />
-          </>
         )}
       </View>
 

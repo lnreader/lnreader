@@ -1,0 +1,45 @@
+diff --git a/android/src/main/java/expo/modules/screencapture/ScreenCaptureModule.kt b/android/src/main/java/expo/modules/screencapture/ScreenCaptureModule.kt
+index e76da2f2f74f89b45000922400266b830da35f20..38504b0b868a56bff675f66f5885e50a9eaf1696 100644
+--- a/android/src/main/java/expo/modules/screencapture/ScreenCaptureModule.kt
++++ b/android/src/main/java/expo/modules/screencapture/ScreenCaptureModule.kt
+@@ -3,6 +3,7 @@ package expo.modules.screencapture
+ import android.Manifest
+ import android.app.Activity
+ import android.content.Context
++import android.content.pm.PackageManager
+ import android.os.Build
+ import android.util.Log
+ import android.view.WindowManager
+@@ -104,10 +105,11 @@ class ScreenCaptureModule : Module() {
+ 
+     OnDestroy {
+       screenshotEventEmitter?.onHostDestroy()
+-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isRegistered) {
+         screenCaptureCallback?.let {
+           safeCurrentActivity?.unregisterScreenCaptureCallback(it)
+         }
++        isRegistered = false
+       }
+     }
+   }
+@@ -117,8 +119,17 @@ class ScreenCaptureModule : Module() {
+       return
+     }
+     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+-      safeCurrentActivity?.registerScreenCaptureCallback(currentActivity.mainExecutor, screenCaptureCallback!!) ?: return
+-      isRegistered = true
++      val activity = safeCurrentActivity ?: return
++      if (activity.checkSelfPermission(Manifest.permission.DETECT_SCREEN_CAPTURE) != PackageManager.PERMISSION_GRANTED) {
++        return
++      }
++      val callback = screenCaptureCallback ?: return
++      try {
++        activity.registerScreenCaptureCallback(activity.mainExecutor, callback)
++        isRegistered = true
++      } catch (error: SecurityException) {
++        Log.w("ExpoScreenCapture", "Skipping screen capture callback registration: ${error.message}")
++      }
+     }
+   }
+ }

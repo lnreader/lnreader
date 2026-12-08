@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  expo-screen-capture@58.0.6: 96f3d05fa37b234ec0e7ea4995d2782f2a5aa88277d3b1b09fb48de4fb739916
+
 importers:
 
   .:
@@ -106,7 +109,7 @@ importers:
         version: 58.0.4(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@9.4.0))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@9.4.0))(supports-color@9.4.0))(@types/react@19.3.0)(react@19.3.0)(supports-color@9.4.0))(react@19.3.0)(supports-color@9.4.0)
       expo-screen-capture:
         specifier: ~58.0.6
-        version: 58.0.6(expo@58.0.26)(react@19.3.0)
+        version: 58.0.6(patch_hash=96f3d05fa37b234ec0e7ea4995d2782f2a5aa88277d3b1b09fb48de4fb739916)(expo@58.0.26)(react@19.3.0)
       expo-speech:
         specifier: ~58.0.4
         version: 58.0.4(expo@58.0.26)
@@ -10406,7 +10409,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  expo-screen-capture@58.0.6(expo@58.0.26)(react@19.3.0):
+  expo-screen-capture@58.0.6(patch_hash=96f3d05fa37b234ec0e7ea4995d2782f2a5aa88277d3b1b09fb48de4fb739916)(expo@58.0.26)(react@19.3.0):
     dependencies:
       expo: 58.0.26(af6de26fd6a09cbd451909dc737baba7)
       react: 19.3.0
