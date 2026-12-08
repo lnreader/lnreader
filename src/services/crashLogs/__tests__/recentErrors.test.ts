@@ -62,13 +62,36 @@ describe('recentErrors', () => {
     );
   });
 
-  it('truncates oversized error details', () => {
+  it('truncates oversized error entries to MAX_ERROR_ENTRY_CHARS including header', () => {
     const huge = 'x'.repeat(MAX_ERROR_ENTRY_CHARS + 500);
     recordNonFatalError('reader.loadChapter', huge);
 
     const entries = getRecentNonFatalErrors();
     expect(entries).toHaveLength(1);
     expect(entries[0]).toContain('... [truncated]');
-    expect(entries[0].length).toBeLessThan(MAX_ERROR_ENTRY_CHARS + 120);
+    expect(entries[0].length).toBeLessThanOrEqual(MAX_ERROR_ENTRY_CHARS);
+  });
+
+  it('does not deduplicate distinct oversized errors sharing the same prefix', () => {
+    const sharedPrefix = 'a'.repeat(MAX_ERROR_ENTRY_CHARS);
+    recordNonFatalError('reader.loadChapter', `${sharedPrefix}-first`);
+    recordNonFatalError('reader.loadChapter', `${sharedPrefix}-second`);
+
+    expect(getRecentNonFatalErrors()).toHaveLength(2);
+  });
+
+  it('never throws on hostile error values', () => {
+    const nullProto = Object.create(null);
+    const throwingToString = {
+      toString() {
+        throw new Error('cannot stringify');
+      },
+    };
+
+    expect(() => recordNonFatalError('js.unhandled', nullProto)).not.toThrow();
+    expect(() =>
+      recordNonFatalError('js.unhandled', throwingToString),
+    ).not.toThrow();
+    expect(getRecentNonFatalErrors()).toEqual([]);
   });
 });

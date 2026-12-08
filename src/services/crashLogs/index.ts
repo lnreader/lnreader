@@ -10,14 +10,13 @@ import { buildCrashReport } from './buildCrashReport';
 import { formatException } from './formatException';
 import { getProblematicPlugins } from './pluginDiagnostics';
 import { getPendingCrash } from './nativeCrashState';
-import { getRecentNonFatalErrors, recordNonFatalError } from './recentErrors';
+import { getRecentNonFatalErrors } from './recentErrors';
 
 export {
   clearPendingCrash,
   getPendingCrash,
   restartApplication,
 } from './nativeCrashState';
-export { recordNonFatalError };
 
 const AVAILABLE_PLUGINS_KEY = 'AVAILABLE_PLUGINS';
 

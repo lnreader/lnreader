@@ -49,16 +49,36 @@ describe('installJsCrashHandler', () => {
 
     const fatalError = new Error('fatal boom');
     registeredHandler!(fatalError, true);
+    expect(mockRecordFatalJsCrash).toHaveBeenCalledTimes(1);
     expect(mockRecordFatalJsCrash).toHaveBeenCalledWith(fatalError);
     expect(mockRecordNonFatalError).not.toHaveBeenCalled();
     expect(defaultHandler).toHaveBeenCalledWith(fatalError, true);
 
+    jest.clearAllMocks();
+
     const nonFatalError = new Error('unhandled rejection');
     registeredHandler!(nonFatalError, false);
+    expect(mockRecordFatalJsCrash).not.toHaveBeenCalled();
+    expect(mockRecordNonFatalError).toHaveBeenCalledTimes(1);
     expect(mockRecordNonFatalError).toHaveBeenCalledWith(
       'js.unhandled',
       nonFatalError,
     );
     expect(defaultHandler).toHaveBeenCalledWith(nonFatalError, false);
+
+    jest.clearAllMocks();
+
+    const unspecifiedFatalError = new Error('implicit non-fatal');
+    registeredHandler!(unspecifiedFatalError);
+    expect(mockRecordFatalJsCrash).not.toHaveBeenCalled();
+    expect(mockRecordNonFatalError).toHaveBeenCalledTimes(1);
+    expect(mockRecordNonFatalError).toHaveBeenCalledWith(
+      'js.unhandled',
+      unspecifiedFatalError,
+    );
+    expect(defaultHandler).toHaveBeenCalledWith(
+      unspecifiedFatalError,
+      undefined,
+    );
   });
 });
