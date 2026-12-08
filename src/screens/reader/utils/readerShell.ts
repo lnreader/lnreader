@@ -143,8 +143,7 @@ export const buildCustomJSScript = (customJS: string) =>
   customJS
     ? `<script id="ln-custom-js">
       function fn(lnTarget = document.querySelector('#LNReader-chapter'), lnChapter = window.reader.chapter) {
-        // Existing snippets use initialReaderConfig to read the chapter being rendered.
-        const initialReaderConfig = { ...window.initialReaderConfig, chapter: lnChapter };
+        let chapterName = lnChapter.name;
         let html = lnTarget.innerHTML;
         ${customJS}
         lnTarget.innerHTML = html;

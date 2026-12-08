@@ -64,6 +64,13 @@ pre-push hook runs `type-check`, so failures here will also block commits/pushes
 - Don't add comments that just restate what the code does; only comment
   non-obvious "why" (workarounds, invariants, native/platform quirks).
 
+## Reader custom code
+
+- Before changing the reader WebView, check how changes to chapter HTML,
+  selectors, script variables, or execution timing could affect users' Custom
+  CSS and JS. When changing any of these, verify chapter opening, navigation,
+  and Infinite Scroll with representative snippets.
+
 ## Localization (i18n)
 
 - `src/i18n/languages/en/strings.json` is the source-of-truth string file —

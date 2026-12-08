@@ -394,9 +394,9 @@ describe('reader.setChapter', () => {
     page.close();
   });
 
-  it('provides the chapter being rendered to existing Custom JS snippets', async () => {
+  it('provides the rendered chapter name to Custom JS', async () => {
     const page = await loadReader({
-      customJS: 'html = `<h4>${initialReaderConfig.chapter.name}</h4>${html}`;',
+      customJS: 'html = `<h4>${chapterName}</h4>${html}`;',
     });
     const { continuousScroll, document, reader } = page.window;
 
