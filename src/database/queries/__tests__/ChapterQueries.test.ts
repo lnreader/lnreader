@@ -1763,22 +1763,23 @@ describe('ChapterQueries', () => {
   it('groups updates by the local day of their UTC timestamp', async () => {
     const db = getTestDb();
     const novel = await insertTestNovel(db);
-    const utcUpdate = '2026-12-08T04:10:00.000Z';
+    // 20:10 on Dec 7 in the pinned test zone (jest.config.js), Dec 8 in UTC.
     const utcChapter = await insertTestChapter(db, novel, {
-      updatedTime: utcUpdate,
+      updatedTime: '2026-12-08T04:10:00.000Z',
     });
     const legacyChapter = await insertTestChapter(db, novel, {
       updatedTime: '2026-12-01 23:30:00',
     });
-    const localDay = dayjs(utcUpdate).format('YYYY-MM-DD');
 
     const overview = await getUpdatedOverviewFromDb();
     expect(overview.map(({ updateDate }) => updateDate)).toEqual([
-      localDay,
+      '2026-12-07',
       '2026-12-01',
     ]);
     expect(
-      (await getDetailedUpdatesFromDb(novel, false, localDay)).map(c => c.id),
+      (await getDetailedUpdatesFromDb(novel, false, '2026-12-07')).map(
+        c => c.id,
+      ),
     ).toEqual([utcChapter]);
     expect(
       (await getDetailedUpdatesFromDb(novel, false, '2026-12-01')).map(
