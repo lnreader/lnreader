@@ -28,7 +28,7 @@ import {
   ChapterGeneralSettings,
   ChapterReaderSettings,
   initialChapterGeneralSettings,
-  initialChapterReaderSettings,
+  mergeChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
 import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
@@ -167,24 +167,10 @@ const assetsUriPrefix = __DEV__
 /** How long a chapter swap may take before the page is reloaded instead. */
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
-const readReaderSettings = (): ChapterReaderSettings => {
-  const stored = getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS);
-  return {
-    ...initialChapterReaderSettings,
-    ...stored,
-    removeText: stored?.removeText ?? initialChapterReaderSettings.removeText,
-    replaceText:
-      stored?.replaceText ?? initialChapterReaderSettings.replaceText,
-    tts: {
-      ...initialChapterReaderSettings.tts,
-      ...stored?.tts,
-      autoPageAdvance: stored?.tts?.autoPageAdvance ?? false,
-      scrollToTop: stored?.tts?.scrollToTop ?? true,
-      rate: stored?.tts?.rate ?? 1,
-      pitch: stored?.tts?.pitch ?? 1,
-    },
-  };
-};
+const readReaderSettings = (): ChapterReaderSettings =>
+  mergeChapterReaderSettings(
+    getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
+  );
 
 const readGeneralSettings = (): ChapterGeneralSettings => ({
   ...initialChapterGeneralSettings,
