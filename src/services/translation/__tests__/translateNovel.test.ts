@@ -58,14 +58,20 @@ const okResult = {
 
 let setMeta: jest.Mock;
 let updateCheckpoint: jest.Mock;
+let postWarning: jest.Mock;
 
 const run = (checkpoint?: string) =>
-  translateNovelChapters(data, setMeta, { checkpoint, updateCheckpoint });
+  translateNovelChapters(data, setMeta, {
+    checkpoint,
+    updateCheckpoint,
+    postWarning,
+  });
 
 beforeEach(() => {
   jest.clearAllMocks();
   setMeta = jest.fn();
   updateCheckpoint = jest.fn().mockResolvedValue(undefined);
+  postWarning = jest.fn().mockResolvedValue(undefined);
   mockedSettings.mockReturnValue({
     enabled: true,
     config: {
@@ -101,6 +107,7 @@ describe('translateNovelChapters', () => {
   it('does nothing for a novel with no chapters', async () => {
     await translateNovelChapters({ ...data, chapters: [] }, setMeta, {
       updateCheckpoint,
+      postWarning,
     });
     expect(mockedTranslate).not.toHaveBeenCalled();
   });
@@ -221,6 +228,57 @@ describe('translateNovelChapters', () => {
       isRunning: false,
       progress: 1,
     });
+  });
+});
+
+describe('failure warnings', () => {
+  it('posts a warning as soon as the first chapter fails', async () => {
+    mockedTranslate.mockImplementation(async location =>
+      location.chapterId === 10 ? Promise.reject(new Error('boom')) : okResult,
+    );
+
+    await expect(run()).rejects.toThrow();
+
+    expect(postWarning).toHaveBeenCalledTimes(1);
+    expect(postWarning.mock.calls[0][1]).toBe('Ch 1: boom');
+  });
+
+  it('warns only once per run, not once per failed chapter', async () => {
+    mockedTranslate.mockRejectedValue(new Error('boom'));
+
+    await expect(run()).rejects.toThrow();
+
+    expect(postWarning).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not warn when every chapter succeeds', async () => {
+    await run();
+    expect(postWarning).not.toHaveBeenCalled();
+  });
+
+  it('does not re-warn on a resumed run that already recorded failures', async () => {
+    mockedTranslate.mockRejectedValue(new Error('boom'));
+
+    await expect(
+      run(JSON.stringify({ nextIndex: 1, failures: ['Ch 1: earlier'] })),
+    ).rejects.toThrow();
+
+    expect(postWarning).not.toHaveBeenCalled();
+  });
+
+  it('warns after the checkpoint is saved, so a crash in between loses nothing', async () => {
+    mockedTranslate.mockRejectedValue(new Error('boom'));
+    const order: string[] = [];
+    updateCheckpoint.mockImplementation(async () => {
+      order.push('checkpoint');
+    });
+    postWarning.mockImplementation(async () => {
+      order.push('warning');
+    });
+
+    await expect(run()).rejects.toThrow();
+
+    expect(order.slice(0, 2)).toEqual(['checkpoint', 'warning']);
   });
 });
 

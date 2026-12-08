@@ -900,7 +900,8 @@
     "taskQueued": "%{task} queued",
     "taskCompleted": "Completed",
     "taskFailed": "Failed: %{error}",
-    "TRANSLATE_NOVEL": "Translating"
+    "TRANSLATE_NOVEL": "Translating",
+    "chapterTranslationFailed": "Chapter translation failed for %{novelName}"
   },
   "time": {
     "seconds": {
@@ -1042,8 +1043,8 @@
   "translation": {
     "failed": "Translation failed",
     "nothingToTranslate": "Nothing to translate in this chapter",
-    "partialFailure": "{{failed}} of {{total}} sections failed to translate",
-    "bulkFailures": "{{failed}} of {{total}} chapters failed to translate"
+    "partialFailure": "%{failed} of %{total} sections failed to translate",
+    "bulkFailures": "%{failed} of %{total} chapters failed to translate"
   },
   "translationSettings": {
     "title": "Translation",
@@ -1071,36 +1072,36 @@
     "test": "Test provider",
     "testDesc": "Send a short sample to check your settings",
     "testRunning": "Testing…",
-    "testSuccess": "Translation works: “{{text}}”",
-    "testFailed": "Test failed: {{reason}}",
+    "testSuccess": "Translation works: “%{text}”",
+    "testFailed": "Test failed: %{reason}",
     "queue": "Translation queue",
     "chunkSize": "Chunk size",
-    "chunkSizeDesc": "{{count}} paragraphs per request",
+    "chunkSizeDesc": "%{count} paragraphs per request",
     "chunkSizeHint": "Smaller chunks are slower but less likely to hit provider limits. 20–100 is typical.",
     "requestDelay": "Delay between requests",
-    "requestDelayDesc": "{{ms}} ms",
+    "requestDelayDesc": "%{ms} ms",
     "requestTimeout": "Request timeout",
-    "requestTimeoutDesc": "{{seconds}} seconds",
+    "requestTimeoutDesc": "%{seconds} seconds",
     "systemPrompt": "System prompt",
     "userPrompt": "User prompt template",
-    "missingPlaceholder": "The template must still contain {{placeholder}}",
+    "missingPlaceholder": "The template must still contain %{placeholder}",
     "maxParallel": "Max parallel translations",
-    "maxParallelDesc": "{{count}} at a time",
+    "maxParallelDesc": "%{count} at a time",
     "maxParallelHint": "Only applies to local engines. Cloud providers stay sequential to avoid rate limits.",
     "storage": "Storage",
     "clearAll": "Clear all translations",
     "clearAllDesc": "Delete cached translated chapters. Originals are kept.",
     "clearAllConfirm": "Translated chapters will be deleted for every novel. Downloaded originals are not affected.",
-    "cleared": "Deleted {{count}} translated chapters"
+    "cleared": "Deleted %{count} translated chapters"
   },
   "novelTranslation": {
     "title": "Translation",
     "autoTranslate": "Auto-translate",
     "autoTranslateDesc": "Translate chapters of this novel when you open them",
-    "followGlobal": "Use default ({{language}})",
+    "followGlobal": "Use default (%{language})",
     "disabledWarning": "Translation is turned off in settings, so these preferences will not take effect yet.",
     "translateAll": "Translate all",
-    "queued": "Queued {{count}} chapters for translation",
+    "queued": "Queued %{count} chapters for translation",
     "noChapters": "This novel has no chapters to translate"
   }
 }

@@ -770,6 +770,7 @@ export interface StringMap {
   'notifications.taskCompleted': 'string';
   'notifications.taskFailed': 'string';
   'notifications.TRANSLATE_NOVEL': 'string';
+  'notifications.chapterTranslationFailed': 'string';
   'time.seconds.one': 'string';
   'time.seconds.other': 'string';
   'time.minutes.one': 'string';

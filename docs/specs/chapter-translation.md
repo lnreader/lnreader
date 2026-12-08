@@ -4,11 +4,11 @@
 **Status:** Draft for review
 **Author:** Raj
 **Date:** July 27, 2026
-**Codebase grounding last verified:** July 27, 2026 (against `master` @ `ac1b2f5`)
+**Codebase grounding last verified:** December 8, 2026 (against `master` @ `0a3b6a88`, after rebasing; originally July 27, 2026 @ `ac1b2f5`)
 
 > **Note on this document.** The spec below is the product proposal. Claims about
 > LNReader's current implementation have been checked against the repository, and
-> where the original draft described the *reference app* rather than LNReader, the
+> where the original draft described the _reference app_ rather than LNReader, the
 > text has been corrected and marked. Verified file paths are collected in
 > [Appendix B](#appendix-b-codebase-anchors) so implementers don't have to
 > re-derive them. Statements that could **not** be verified are labelled
@@ -77,7 +77,7 @@ engines) and per-provider "Test" actions. The reader itself exposes a translate
 icon directly in the bottom toolbar next to TTS/comments/etc., which toggles
 translated vs. original text for the currently open chapter.
 
-> **Correction.** The description above is of the *reference app's* toolbar, not
+> **Correction.** The description above is of the _reference app's_ toolbar, not
 > LNReader's. LNReader's reader footer does not currently contain TTS, comments,
 > or a rotation lock — see [§6.1](#61-reader-level-toggle) for what's actually
 > there and what that implies for placement.
@@ -114,16 +114,16 @@ spec treats as binding constraints:
 
 Verified July 27, 2026:
 
-| Field | Value |
-|---|---|
-| State | Open, unmerged, not a draft |
-| Author | `MrPanda009` |
-| Title | "feat: Add chapter translation support using Google cloud translate API" |
-| Size | 43 files changed, +2385 / −64, across 41 commits |
-| Base / head | `lnreader:master` ← `MrPanda009:master` (contributor's own default branch) |
-| Mergeability | `dirty` — **currently has merge conflicts against `master`** |
-| Reviewer | CD-Z (requested) |
-| Created / last updated | 2026-05-21 / 2026-07-26 |
+| Field                  | Value                                                                      |
+| ---------------------- | -------------------------------------------------------------------------- |
+| State                  | Open, unmerged, not a draft                                                |
+| Author                 | `MrPanda009`                                                               |
+| Title                  | "feat: Add chapter translation support using Google cloud translate API"   |
+| Size                   | 43 files changed, +2385 / −64, across 41 commits                           |
+| Base / head            | `lnreader:master` ← `MrPanda009:master` (contributor's own default branch) |
+| Mergeability           | `dirty` — **currently has merge conflicts against `master`**               |
+| Reviewer               | CD-Z (requested)                                                           |
+| Created / last updated | 2026-05-21 / 2026-07-26                                                    |
 
 Two things worth flagging, because they bear directly on whether #1851 can be
 salvaged versus superseded:
@@ -149,7 +149,7 @@ came out of review, not from anything stated up front.
    novel with no English translation group, I want to translate chapters on the fly
    using an engine I already have API access to.
 2. As a reader following a novel with an active human translation group, I want the
-   option to translate *raw* (untranslated) chapters as a stopgap while I wait for
+   option to translate _raw_ (untranslated) chapters as a stopgap while I wait for
    the group's official release, then seamlessly go back to reading the group's
    version once it's out.
 3. As a privacy- or cost-conscious reader, I want a free option that requires no
@@ -174,13 +174,13 @@ original) is per-chapter and persists across navigation within the session.
 LNReader's reader footer (`src/screens/reader/components/ReaderFooter.tsx`)
 currently holds exactly five `IconButton`s:
 
-| Icon | Purpose |
-|---|---|
-| `chevron-left` | Previous chapter |
-| `arrow-collapse-up` | Scroll to start |
-| `format-list-bulleted` | Open chapter drawer |
-| `cog-outline` | Open reader settings sheet |
-| `chevron-right` | Next chapter |
+| Icon                   | Purpose                    |
+| ---------------------- | -------------------------- |
+| `chevron-left`         | Previous chapter           |
+| `arrow-collapse-up`    | Scroll to start            |
+| `format-list-bulleted` | Open chapter drawer        |
+| `cog-outline`          | Open reader settings sheet |
+| `chevron-right`        | Next chapter               |
 
 There is no TTS, comments, or rotation-lock button in the footer — TTS lives in
 the reader bottom sheet (`ReaderBottomSheet/TTSTab.tsx`, driven by
@@ -227,13 +227,13 @@ A dedicated **Translation** settings screen (not buried in reader-accessibility
 settings) lists supported providers grouped by category, each with only the fields
 it needs:
 
-| Category | Providers (v1 candidates) | Auth |
-|---|---|---|
-| Free, no key | Google Translate (unofficial "GTX" endpoint), LibreTranslate (public instance) | none |
-| Free-tier API key | Gemini, HuggingFace, DeepL (free plan) | API key |
-| Paid API key | OpenAI, Google Cloud Translate, DeepL (pro), Microsoft/Azure Translator, DeepSeek, SYSTRAN | API key |
-| Self-hosted / local | Ollama, LibreTranslate (self-hosted), NVIDIA NIM | server URL (+ optional key) |
-| Escape hatch | Custom HTTP | URL, method, headers, request/response templates |
+| Category            | Providers (v1 candidates)                                                                  | Auth                                             |
+| ------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Free, no key        | Google Translate (unofficial "GTX" endpoint), LibreTranslate (public instance)             | none                                             |
+| Free-tier API key   | Gemini, HuggingFace, DeepL (free plan)                                                     | API key                                          |
+| Paid API key        | OpenAI, Google Cloud Translate, DeepL (pro), Microsoft/Azure Translator, DeepSeek, SYSTRAN | API key                                          |
+| Self-hosted / local | Ollama, LibreTranslate (self-hosted), NVIDIA NIM                                           | server URL (+ optional key)                      |
+| Escape hatch        | Custom HTTP                                                                                | URL, method, headers, request/response templates |
 
 Only the active provider's fields are shown/required at a time — not every
 provider's key up front (per §4 constraint).
@@ -292,7 +292,7 @@ A "Clear all translations" action in settings removes cached translated content
 
 - **Zero cost to LNReader.** No default provider ships with a maintainer-supplied
   key. Free-tier options in the list (GTX endpoint, public LibreTranslate) are free
-  to the *user*, not subsidized by us.
+  to the _user_, not subsidized by us.
 - **Storage:** translated chapter text is written to the filesystem in the same
   location/pattern as downloaded chapter content, not the SQLite DB (per PR #1851
   review feedback). Concretely, downloads today write to
@@ -317,8 +317,8 @@ A "Clear all translations" action in settings removes cached translated content
   - The tree has **no WebCrypto polyfill**, so `randomBytes` from
     `@noble/ciphers/utils.js` would fail at runtime in React Native. `expo-crypto`
     (`getRandomBytesAsync`) supplies the entropy and `expo-secure-store` holds the
-    key in the Android Keystore; both were added as dependencies at the SDK 57
-    pinned versions.
+    key in the Android Keystore; both were added as dependencies at the Expo SDK
+    pinned versions (re-pinned from SDK 57 to SDK 58 when the branch was rebased).
 - **Resilience:** a failed chunk (timeout, rate-limit, malformed response) should
   not corrupt the whole chapter — partial failure should be visible and retryable
   rather than silently dropped or silently left in the source language mid-chapter.
@@ -366,7 +366,7 @@ silently resolved:
 
 ## 9. Phased Rollout
 
-**Phase 1 — MVP** *(landed — see Appendix C)*
+**Phase 1 — MVP** _(landed — see Appendix C)_
 
 - Provider abstraction interface + 3 providers: one free/no-key (GTX or public
   LibreTranslate), one BYOK cloud (Gemini or DeepL), one local (Ollama).
@@ -377,7 +377,7 @@ silently resolved:
   in PR #1851's early iterations, not a nice-to-have).
 - Filesystem-based storage for translated content from day one.
 
-**Phase 2 — Provider breadth + per-novel auto-translate** *(landed — see Appendix C)*
+**Phase 2 — Provider breadth + per-novel auto-translate** _(landed — see Appendix C)_
 
 - Round out the provider list (OpenAI, DeepSeek, Microsoft, SYSTRAN, HuggingFace,
   NVIDIA NIM, Custom HTTP escape hatch).
@@ -386,7 +386,7 @@ silently resolved:
 - User-configurable chunk size, delay, timeout in settings.
 - "Test" action per provider.
 
-**Phase 3 — Bulk & polish** *(landed — see Appendix C)*
+**Phase 3 — Bulk & polish** _(landed — see Appendix C)_
 
 - Bulk "translate all chapters" per novel, with a queue/progress UI.
   Library-wide translation is cut (see §6.3).
@@ -429,37 +429,37 @@ than dashboard-driven:
 
 ## Appendix B: Codebase Anchors
 
-Verified July 27, 2026 against `master` @ `ac1b2f5`. These are the existing
+Re-verified December 8, 2026 against `master` @ `0a3b6a88`. These are the existing
 patterns each §4/§7 constraint maps onto, so implementation follows precedent
 rather than inventing structure.
 
-| Concern | Existing precedent | Location |
-|---|---|---|
-| Filesystem chapter storage | `NOVEL_STORAGE` = `ExternalDirectoryPath + '/Novels'`; chapter folder is `{pluginId}/{novelId}/{chapterId}/`, content written as `index.html` | `src/utils/Storages.ts`, `src/services/download/downloadChapter.ts` |
-| Per-novel settings (not DB columns) | `useNovelSettings` + `NOVEL_SETTINGS_PREFIX` / `defaultNovelSettings`, persisted via the novel store helper | `src/hooks/persisted/useNovelSettings.ts`, `src/hooks/persisted/useNovel/` |
-| Global persisted settings | MMKV-backed zustand stores | `src/hooks/persisted/useSettings.ts`, `src/utils/mmkv/mmkv.ts`, `src/utils/mmkv/zustand-adapter.ts` |
-| AES-GCM encryption (already present) | `import { gcm } from '@noble/ciphers/aes.js'` | `src/plugins/pluginManager.ts`, `package.json` (`@noble/ciphers`) |
-| Background queue w/ concurrency limits | `BackgroundTaskQueue`, plus download checkpointing for resumability | `src/services/backgroundTasks/`, `src/services/download/downloadCheckpoint.ts` |
-| Rate-limit / cooldown precedent | `getChapterDownloadCooldownMs`, surfaced via a settings modal | `src/hooks/persisted/useSettings.ts`, `src/screens/settings/SettingsGeneralScreen/modals/DownloadCooldownModal.tsx` |
-| Reader footer controls | five `IconButton`s (see §6.1) | `src/screens/reader/components/ReaderFooter.tsx` |
-| Reader bottom sheet tabs (where TTS lives) | three-route `TabView` — Reader / General / TTS | `src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx` |
-| Top-level settings list | eight entries routed via `SettingsStack` | `src/screens/settings/SettingsScreen.tsx`, `src/navigators/` |
-| i18n | `getString` from `@i18n/translations`; English source at `languages/en/strings.json`; `pnpm generate:string-types` regenerates key types | `src/i18n/`, `package.json` |
-| Provider-abstraction analogue | the plugin system is the closest existing "pluggable third-party backend behind a common interface" pattern in the codebase and is worth reading before designing the translation provider interface | `src/plugins/pluginManager.ts`, `src/plugins/types/` |
+| Concern                                    | Existing precedent                                                                                                                                                                                   | Location                                                                                                            |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Filesystem chapter storage                 | `NOVEL_STORAGE` = `ExternalDirectoryPath + '/Novels'`; chapter folder is `{pluginId}/{novelId}/{chapterId}/`, content written as `index.html`                                                        | `src/utils/Storages.ts`, `src/services/download/downloadChapter.ts`                                                 |
+| Per-novel settings (not DB columns)        | `useNovelSettings` + `NOVEL_SETTINGS_PREFIX` / `defaultNovelSettings`, persisted via the novel store helper                                                                                          | `src/hooks/persisted/useNovelSettings.ts`, `src/hooks/persisted/useNovel/`                                          |
+| Global persisted settings                  | MMKV-backed zustand stores                                                                                                                                                                           | `src/hooks/persisted/useSettings.ts`, `src/utils/mmkv/mmkv.ts`, `src/utils/mmkv/zustand-adapter.ts`                 |
+| AES-GCM encryption (already present)       | `import { gcm } from '@noble/ciphers/aes.js'`                                                                                                                                                        | `src/plugins/pluginManager.ts`, `package.json` (`@noble/ciphers`)                                                   |
+| Background queue w/ concurrency limits     | `BackgroundTaskQueue`, plus download checkpointing for resumability                                                                                                                                  | `src/services/backgroundTasks/`, `src/services/download/downloadCheckpoint.ts`                                      |
+| Rate-limit / cooldown precedent            | `getChapterDownloadCooldownMs`, surfaced via a settings modal                                                                                                                                        | `src/hooks/persisted/useSettings.ts`, `src/screens/settings/SettingsGeneralScreen/modals/DownloadCooldownModal.tsx` |
+| Reader footer controls                     | five `IconButton`s (see §6.1)                                                                                                                                                                        | `src/screens/reader/components/ReaderFooter.tsx`                                                                    |
+| Reader bottom sheet tabs (where TTS lives) | three-route `TabView` — Reader / General / TTS                                                                                                                                                       | `src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx`                                             |
+| Top-level settings list                    | ten upstream entries (Translation makes eleven), mostly routed via `SettingsStack`                                                                                                                   | `src/screens/settings/SettingsScreen.tsx`, `src/navigators/`                                                        |
+| i18n                                       | `getString` from `@i18n/translations`; English source at `languages/en/strings.json`; `pnpm generate:string-types` regenerates key types                                                             | `src/i18n/`, `package.json`                                                                                         |
+| Provider-abstraction analogue              | the plugin system is the closest existing "pluggable third-party backend behind a common interface" pattern in the codebase and is worth reading before designing the translation provider interface | `src/plugins/pluginManager.ts`, `src/plugins/types/`                                                                |
 
 ## Appendix C: Implementation Status
 
 **Phase 1 service layer — landed.** `src/services/translation/`:
 
-| Module | Responsibility |
-|---|---|
-| `types.ts` | Provider interface, discriminated-union config, `TranslationError` with a retryable/non-retryable classification |
-| `secureStorage.ts` | Encrypted MMKV store; key generated via `expo-crypto`, held in `expo-secure-store` |
-| `storage.ts` | Filesystem read/write/delete of `index.<lang>.html`, plus the §6.6 sweep |
-| `htmlSegments.ts` | Extracts text nodes for translation and writes them back, leaving markup and `file://` image sources untouched |
-| `chunking.ts` | Chunk sizing and splitting, with offsets that map failures back to segment positions |
-| `providers/` | `libretranslate`, `gemini`, `ollama`, plus shared HTTP error classification and LLM prompt/JSON handling |
-| `translateChapter.ts` | Orchestration: chunk pacing, per-request timeouts, partial-failure survival, retry-only-failed-chunks |
+| Module                | Responsibility                                                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `types.ts`            | Provider interface, discriminated-union config, `TranslationError` with a retryable/non-retryable classification |
+| `secureStorage.ts`    | Encrypted MMKV store; key generated via `expo-crypto`, held in `expo-secure-store`                               |
+| `storage.ts`          | Filesystem read/write/delete of `index.<lang>.html`, plus the §6.6 sweep                                         |
+| `htmlSegments.ts`     | Extracts text nodes for translation and writes them back, leaving markup and `file://` image sources untouched   |
+| `chunking.ts`         | Chunk sizing and splitting, with offsets that map failures back to segment positions                             |
+| `providers/`          | `libretranslate`, `gemini`, `ollama`, plus shared HTTP error classification and LLM prompt/JSON handling         |
+| `translateChapter.ts` | Orchestration: chunk pacing, per-request timeouts, partial-failure survival, retry-only-failed-chunks            |
 
 **Phase 1 reader integration — landed.** Open question 6 was resolved as
 **option (c)**: the translate control is a sixth footer icon rendered only once
@@ -471,12 +471,12 @@ so the `useChapter` loading pipeline is untouched.
 
 **Phase 2 — landed.**
 
-| Area | What shipped |
-|---|---|
-| Provider breadth | Ten providers. OpenAI, DeepSeek, NVIDIA NIM and HuggingFace share one `openaiCompatible.ts` implementation (same `/chat/completions` contract, different defaults) but stay distinct ids so each gets its own key in the encrypted store. Microsoft and SYSTRAN are literal MT engines with their own response shapes. `customHttp.ts` is the templated escape hatch. |
-| Per-novel auto-translate | `useNovelTranslationSettings`, reachable from the novel overflow menu — offered for local novels too. |
-| Configurable pacing | Chunk size, inter-request delay and request timeout are editable in settings. |
-| Test action | `testProvider.ts` sends one sample string through the *same* `translateBatch` path a real translation uses, so a passing test cannot mask a broken translation path. |
+| Area                     | What shipped                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider breadth         | Ten providers. OpenAI, DeepSeek, NVIDIA NIM and HuggingFace share one `openaiCompatible.ts` implementation (same `/chat/completions` contract, different defaults) but stay distinct ids so each gets its own key in the encrypted store. Microsoft and SYSTRAN are literal MT engines with their own response shapes. `customHttp.ts` is the templated escape hatch. |
+| Per-novel auto-translate | `useNovelTranslationSettings`, reachable from the novel overflow menu — offered for local novels too.                                                                                                                                                                                                                                                                 |
+| Configurable pacing      | Chunk size, inter-request delay and request timeout are editable in settings.                                                                                                                                                                                                                                                                                         |
+| Test action              | `testProvider.ts` sends one sample string through the _same_ `translateBatch` path a real translation uses, so a passing test cannot mask a broken translation path.                                                                                                                                                                                                  |
 
 Two Phase 2 decisions worth recording:
 
@@ -517,7 +517,7 @@ Library-wide bulk translation is **cut** (see §6.3).
 
 The rest of Phase 3:
 
-- **Max parallel translations** is applied *only* to local engines, as §6.5
+- **Max parallel translations** is applied _only_ to local engines, as §6.5
   specifies. The orchestrator ignores the setting entirely for cloud providers
   — firing concurrent requests at a rate-limited API converts throughput into
   429s rather than speed. The parallel path also skips the inter-request delay,
@@ -542,6 +542,28 @@ translation-only queue screen would have duplicated it.
 
 Covered by 164 tests across the translation service, reader hook and settings
 metadata (589 repo-wide).
+
+**Rebased onto `master` @ `0a3b6a88` (194 upstream commits) on December 8, 2026.**
+The design assumptions all still held — the chapter storage path, the
+`sanitizeChapterText` signature, `chapterText` being sanitized HTML, and every
+UI component API this feature calls were re-checked against the new master.
+What changed:
+
+- **Expo SDK 57 → 58**: `expo-crypto` and `expo-secure-store` re-pinned; their
+  APIs and `react-native-mmkv` (still 4.3.2) are unchanged.
+- **`postWarning` on the task context**: upstream's `downloadChapters` now
+  posts a warning notification on the first failure of a run, so the user
+  hears about it mid-job instead of only when a long job ends.
+  `translateNovel.ts` adopts the same convention, including not re-warning on a
+  resumed run. Downloads also retry once on rate-limit errors; that was not
+  ported, because translation failures are already absorbed per chunk, and
+  retrying a whole chapter would re-bill the chunks that succeeded.
+- **ESLint/Prettier → Oxlint/Oxfmt**: our files reformatted; zero Oxlint
+  findings in them.
+- **i18n placeholders** switched from `{{x}}` to `%{x}` to match the repo's
+  only convention. Both render identically in i18n-js — consistency, not a fix.
+- Two upstream tests needed our module stubbed alongside the others they
+  already stub (`executeTask.test.ts`, `NovelScreen.test.tsx`).
 
 A note for whoever picks this up: `clearMocks`/`restoreMocks` are set at the top
 level of `jest.config.js`, but the repo uses `projects`, and Jest ignores those

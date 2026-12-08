@@ -89,6 +89,19 @@ export const translateNovelChapters = async (
 
   for (let index = checkpoint.nextIndex; index < chapters.length; index++) {
     const chapter = chapters[index];
+    let firstFailure: string | undefined;
+    /**
+     * Same convention as `downloadChapters`: the first failure of a run is
+     * surfaced as a warning notification immediately, rather than leaving the
+     * user to find out only when a long job finishes. Failures restored from a
+     * checkpoint count, so a resumed run does not notify again.
+     */
+    const recordFailure = (failure: string) => {
+      if (failures.length === 0) {
+        firstFailure = failure;
+      }
+      failures.push(failure);
+    };
 
     setMeta(meta => ({
       ...meta,
@@ -123,7 +136,7 @@ export const translateNovelChapters = async (
         });
 
         if (!result.complete && !result.empty) {
-          failures.push(
+          recordFailure(
             `${chapter.chapterName}: ${result.failures.length}/${result.totalChunks} sections failed`,
           );
         }
@@ -135,7 +148,7 @@ export const translateNovelChapters = async (
         }
       }
     } catch (error) {
-      failures.push(
+      recordFailure(
         `${chapter.chapterName}: ${
           error instanceof TranslationError || error instanceof Error
             ? error.message
@@ -147,6 +160,12 @@ export const translateNovelChapters = async (
     await context.updateCheckpoint(
       JSON.stringify({ nextIndex: index + 1, failures }),
     );
+    if (firstFailure !== undefined) {
+      await context.postWarning(
+        getString('notifications.chapterTranslationFailed', { novelName }),
+        firstFailure,
+      );
+    }
   }
 
   setMeta(meta => ({

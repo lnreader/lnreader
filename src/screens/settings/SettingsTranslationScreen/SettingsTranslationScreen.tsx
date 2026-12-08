@@ -230,8 +230,8 @@ const SettingsTranslationScreen = ({
               keyStored
                 ? 'translationSettings.apiKeySet'
                 : keyRequired
-                ? 'translationSettings.apiKeyRequired'
-                : 'translationSettings.apiKeyOptional',
+                  ? 'translationSettings.apiKeyRequired'
+                  : 'translationSettings.apiKeyOptional',
             )}
             onPress={apiKeyModal.setTrue}
             theme={theme}
