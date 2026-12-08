@@ -172,4 +172,21 @@ describe('applyTextModifications', () => {
     });
     expect(result).toBe('abcxyz');
   });
+
+  it('handles undefined or null removeText and replaceText gracefully', () => {
+    expect(
+      applyTextModifications(
+        '<p>Hello</p>',
+        undefined as unknown as string[],
+        undefined as unknown as Record<string, string>,
+      ),
+    ).toBe('<p>Hello</p>');
+    expect(
+      applyTextModifications(
+        '<p>Hello</p>',
+        null as unknown as string[],
+        null as unknown as Record<string, string>,
+      ),
+    ).toBe('<p>Hello</p>');
+  });
 });

@@ -83,12 +83,12 @@ const isRegexString = (input: string): RegExpMatchArray | null =>
  */
 export const applyTextModifications = (
   html: string,
-  removeText: string[],
-  replaceText: Record<string, string>,
+  removeText?: string[],
+  replaceText?: Record<string, string>,
 ): string => {
   let result = html;
 
-  for (const text of removeText) {
+  for (const text of removeText ?? []) {
     const m = isRegexString(text);
     if (m) {
       result = safeApplyRegex(m, result);
@@ -97,7 +97,7 @@ export const applyTextModifications = (
     }
   }
 
-  for (const [text, replacement] of Object.entries(replaceText)) {
+  for (const [text, replacement] of Object.entries(replaceText ?? {})) {
     if (!text) continue;
     const m = isRegexString(text);
     if (m) {

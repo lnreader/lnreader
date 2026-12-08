@@ -78,10 +78,18 @@ jest.mock('@hooks/persisted', () => ({
 }));
 
 const mockInstalledPlugins: { id: string; customJS?: string }[] = [];
+let mockStoredReaderSettings: Record<string, unknown> | undefined;
 
 jest.mock('@utils/mmkv/mmkv', () => ({
-  getMMKVObject: (key: string) =>
-    key === 'INSTALL_PLUGINS' ? mockInstalledPlugins : undefined,
+  getMMKVObject: (key: string) => {
+    if (key === 'INSTALL_PLUGINS') {
+      return mockInstalledPlugins;
+    }
+    if (key === 'CHAPTER_READER_SETTINGS') {
+      return mockStoredReaderSettings;
+    }
+    return undefined;
+  },
   MMKVStorage: {
     addOnValueChangedListener: () => ({ remove: jest.fn() }),
   },
@@ -243,6 +251,7 @@ const goToChapter = (
 describe('WebViewReader chapter changes', () => {
   beforeEach(() => {
     mockInstalledPlugins.length = 0;
+    mockStoredReaderSettings = undefined;
   });
 
   it('swaps the next chapter into the loaded page', () => {
@@ -387,6 +396,43 @@ describe('WebViewReader chapter changes', () => {
     expect(rebuilt.html).toContain('Third chapter');
     expect(rebuilt.html).toContain('"progress":40');
     expect(rebuilt.html).not.toContain('Second chapter');
+  });
+
+  it('appends next chapter on continuous-next even when stored reader settings lack removeText and replaceText', async () => {
+    mockStoredReaderSettings = { textSize: 16 };
+    const view = renderLoadedReader();
+    const nextChapter = makeChapter(2);
+    const loadChapterAfter = jest.fn().mockResolvedValue({
+      chapter: nextChapter,
+      html: '<p>Second chapter</p>',
+    });
+    mockContext = {
+      ...mockContext,
+      loadChapterAfter,
+    };
+    view.rerender(ui());
+
+    await act(async () => {
+      mockWebView.props!.onMessage({
+        nativeEvent: {
+          data: JSON.stringify({ type: 'continuous-next', chapterId: 1 }),
+        },
+      });
+    });
+
+    expect(loadChapterAfter).toHaveBeenCalledWith(1);
+
+    const scripts = injected();
+    expect(
+      scripts.some(
+        script =>
+          script.includes('window.continuousScroll?.append(') &&
+          script.includes('Second chapter'),
+      ),
+    ).toBe(true);
+    expect(
+      scripts.some(script => script.includes('window.continuousScroll?.fail(')),
+    ).toBe(false);
   });
 });
 
