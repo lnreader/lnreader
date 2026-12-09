@@ -1449,7 +1449,7 @@ export const getDetailedUpdatesQuery = (
         updateDate ? eq(localUpdateDate, updateDate) : undefined,
       ),
     )
-    .orderBy(desc(chapterSchema.updatedTime))
+    .orderBy(desc(chapterSchema.updatedTime), desc(chapterSchema.id))
     .limit(limit ?? -1);
 
 export const getGroupedUpdateChaptersQuery = (
@@ -1477,7 +1477,7 @@ export const getGroupedUpdateChaptersQuery = (
         AND ${updateDate} IS json_extract(requested.value, '$[1]')`,
         ),
       )
-      .orderBy(desc(chapterSchema.updatedTime))
+      .orderBy(desc(chapterSchema.updatedTime), desc(chapterSchema.id))
   );
 };
 

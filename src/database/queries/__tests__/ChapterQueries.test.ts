@@ -974,6 +974,44 @@ describe('ChapterQueries', () => {
       );
     });
 
+    it('reports new paths once and puts the latest batch inserts first in Updates', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb);
+      const existing = [
+        { path: '/chapter/1', name: 'Chapter 1' },
+        { path: '/chapter/2', name: 'Chapter 2' },
+      ];
+      await insertChapters(novelId, existing);
+      const added = Array.from({ length: 400 }, (_, index) => ({
+        path: `/chapter/${index + 3}`,
+        name: `Chapter ${index + 3}`,
+      }));
+      const listing = [
+        ...existing.map(chapter => ({
+          ...chapter,
+          name: chapter.name + ' revised',
+        })),
+        ...added,
+      ];
+
+      await expect(refreshChapterList(novelId, listing)).resolves.toEqual(
+        added.map(chapter => chapter.path),
+      );
+      await expect(refreshChapterList(novelId, listing)).resolves.toEqual([]);
+
+      const detailed = await getDetailedUpdatesFromDb(novelId);
+      const date = detailed[0].updatedTime?.slice(0, 10) ?? '';
+      const grouped = await getGroupedUpdateChaptersQuery([
+        [novelId, date],
+      ]).all();
+      const latest = ['/chapter/402', '/chapter/401', '/chapter/400'];
+      expect(detailed.slice(0, 3).map(chapter => chapter.path)).toEqual(latest);
+      expect(grouped.slice(0, 3).map(chapter => chapter.path)).toEqual(latest);
+      expect(
+        detailed.filter(chapter => chapter.name.endsWith(' revised')),
+      ).toHaveLength(2);
+    });
+
     it('rolls back a failed merge and saves the next refresh of the same novel', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb);
