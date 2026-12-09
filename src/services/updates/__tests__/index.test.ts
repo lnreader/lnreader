@@ -96,6 +96,16 @@ describe('updateLibrary', () => {
     expect(mockedUpdateNovel).toHaveBeenCalledTimes(2);
   });
 
+  it('finishes without a cooldown after the last failed check', async () => {
+    mockedGetLibraryNovels.mockResolvedValue([novel(1, 'source-a', 'A One')]);
+    mockedUpdateNovel.mockRejectedValueOnce(new Error('Source refused'));
+
+    await updateLibrary({}, jest.fn(), jest.fn());
+
+    expect(showToast).toHaveBeenCalledWith('A One: Source refused');
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
   it('updates at most three different sources while keeping each source sequential', async () => {
     const novels = [
       novel(1, 'source-a', 'A One'),

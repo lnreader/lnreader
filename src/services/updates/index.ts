@@ -159,21 +159,27 @@ const updateLibrary = async (
       };
 
       const updateSourceQueue = async (sourceQueue: DBNovelInfo[]) => {
-        for (const novel of sourceQueue) {
+        for (const [index, novel] of sourceQueue.entries()) {
           activeNovels.set(novel.pluginId, novel.name);
           publishProgress();
 
+          let failed = false;
           try {
             await updateNovel(novel.pluginId, novel.path, novel.id, options);
           } catch (error: unknown) {
+            failed = true;
             showToast(
               novel.name +
                 ': ' +
                 (error instanceof Error ? error.message : String(error)),
             );
           } finally {
-            // A rejected check can have reached the source too.
-            await sleep(1000);
+            const hasNextCheck =
+              index + 1 < sourceQueue.length ||
+              nextSourceQueue < sourceQueues.length;
+            if (!failed || hasNextCheck) {
+              await sleep(1000);
+            }
             completedNovels += 1;
             activeNovels.delete(novel.pluginId);
             publishProgress();
