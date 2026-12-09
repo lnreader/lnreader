@@ -43,6 +43,8 @@ export interface StringMap {
   'advancedSettingsScreen.shareCrashLogs': 'string';
   'advancedSettingsScreen.shareCrashLogsDescription': 'string';
   'advancedSettingsScreen.shareCrashLogsFailed': 'string';
+  'advancedSettingsScreen.siteCheckPrompt': 'string';
+  'advancedSettingsScreen.siteCheckPromptDescription': 'string';
   'appearance': 'string';
   'appearanceScreen.customThemeColor': 'string';
   'appearanceScreen.alwaysShowNavLabels': 'string';
@@ -343,6 +345,8 @@ export interface StringMap {
   'webview.cookiesCleared': 'string';
   'webview.clearData': 'string';
   'webview.dataDeleted': 'string';
+  'webview.siteCheckTitle': 'string';
+  'webview.siteCheckHint': 'string';
   'date.calendar.lastDay': 'string';
   'date.calendar.lastWeek': 'string';
   'date.calendar.nextDay': 'string';
