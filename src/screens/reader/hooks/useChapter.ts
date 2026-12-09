@@ -37,6 +37,7 @@ import { getString } from '@i18n/translations';
 import NativeVolumeButtonListener from '@modules/native-volume-button-listener';
 import NativeFile from '@modules/native-file';
 import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
+import { downloadChaptersAhead } from '@hooks/persisted/useDownload';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
 import { useIsFocused } from '@react-navigation/native';
@@ -48,6 +49,12 @@ type AdjacentChapters = [
 
 /** Stable identity so resetting the adjacent chapters never renders twice. */
 const NO_ADJACENT_CHAPTERS: AdjacentChapters = [undefined, undefined];
+
+/**
+ * Kept small on purpose: this downloads over the user's connection, so it
+ * covers a short offline stretch without silently pulling a whole novel.
+ */
+const DOWNLOAD_AHEAD_COUNT = 3;
 
 /**
  * The reader that turned the volume buttons on. A novel link leaves the reader
@@ -94,7 +101,8 @@ export default function useChapter(
     invertVolumeButtons,
   } = useChapterGeneralSettings();
   const { incognitoMode } = useLibrarySettings();
-  const { timeTrackingEnabled, inactivityTimeoutMs } = useAppSettings();
+  const { timeTrackingEnabled, inactivityTimeoutMs, autoDownloadWhileReading } =
+    useAppSettings();
   const [error, setError] = useState<string>();
   const { tracker } = useTracker();
   const { trackedNovel, updateAllTrackedNovels } = useTrackedNovel(novel.id);
@@ -365,6 +373,18 @@ export default function useChapter(
         publish([nextChap, prevChap]);
         prefetchChapter(nextChap);
 
+        const queueDownloadAhead = () => {
+          if (autoDownloadWhileReading && !incognitoMode) {
+            downloadChaptersAhead(
+              novel,
+              chap,
+              DOWNLOAD_AHEAD_COUNT,
+              excludedScanlators,
+            ).catch(() => {});
+          }
+        };
+        queueDownloadAhead();
+
         const currentPage = Number(chap.page);
 
         // Pull in the adjacent source pages if we are at a page boundary.
@@ -378,6 +398,8 @@ export default function useChapter(
           if (nextChap) {
             publish([nextChap, prevChap]);
             prefetchChapter(nextChap);
+            // The first pass ran before this page existed in the database.
+            queueDownloadAhead();
           }
         }
         if (!prevChap && currentPage > 1) {
@@ -398,7 +420,14 @@ export default function useChapter(
         // Neighbouring chapters are optional; the current chapter stays usable.
       }
     },
-    [loadNextPageChapter, loadPageBoundaryChapter, prefetchChapter],
+    [
+      autoDownloadWhileReading,
+      incognitoMode,
+      loadNextPageChapter,
+      loadPageBoundaryChapter,
+      novel,
+      prefetchChapter,
+    ],
   );
 
   const getChapter = useCallback(
