@@ -165,7 +165,6 @@ const updateLibrary = async (
 
           try {
             await updateNovel(novel.pluginId, novel.path, novel.id, options);
-            await sleep(1000);
           } catch (error: unknown) {
             showToast(
               novel.name +
@@ -173,6 +172,8 @@ const updateLibrary = async (
                 (error instanceof Error ? error.message : String(error)),
             );
           } finally {
+            // A rejected check can have reached the source too.
+            await sleep(1000);
             completedNovels += 1;
             activeNovels.delete(novel.pluginId);
             publishProgress();
