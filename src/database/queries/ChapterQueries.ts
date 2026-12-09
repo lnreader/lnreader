@@ -697,6 +697,36 @@ export const getAllUndownloadedAndUnreadChapters = async (
     .orderBy(asc(castInt(chapterSchema.page)), asc(chapterSchema.position))
     .all();
 
+/**
+ * Of `paths`, the chapters an automatic update is allowed to download.
+ *
+ * Restricting to unread, not-yet-downloaded chapters is what keeps a global
+ * update from re-fetching chapters the user has already been through. It also
+ * stops `autoDeleteReadChapters` from fighting itself: once a read chapter's
+ * content is intentionally deleted it must never be pulled back down.
+ */
+export const getUndownloadedUnreadChaptersByPaths = async (
+  novelId: number,
+  paths: string[],
+): Promise<ChapterInfo[]> => {
+  if (!paths.length) {
+    return [];
+  }
+
+  return dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        inArray(chapterSchema.path, paths),
+        eq(chapterSchema.unread, true),
+        eq(chapterSchema.isDownloaded, false),
+      ),
+    )
+    .all();
+};
+
 export const getChapter = async (chapterId: number) =>
   dbManager
     .select()

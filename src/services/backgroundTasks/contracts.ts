@@ -56,6 +56,12 @@ export type ChapterDownload = {
   chapterId: number;
   chapterName: string;
   novelId?: number;
+  /**
+   * The chapter was unread when it was queued. With delete-after-read on, such
+   * a chapter read before its download finishes is discarded once written;
+   * one downloaded on purpose after reading it is kept.
+   */
+  queuedUnread?: boolean;
 };
 
 export type BackgroundTask =

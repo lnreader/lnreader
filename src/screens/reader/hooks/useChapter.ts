@@ -4,6 +4,7 @@ import {
   getNextChapter,
   getPrevChapter,
   insertChapters,
+  isChapterDownloaded,
 } from '@database/queries/ChapterQueries';
 import { insertHistory } from '@database/queries/HistoryQueries';
 import { ChapterInfo, NovelInfo } from '@database/types';
@@ -67,6 +68,7 @@ export default function useChapter(
     updateChapterProgress,
     increaseTimeSpent,
     chapterTextCache,
+    deleteChapter,
   } = useNovelActions();
   const novelSettings = useNovelValue('novelSettings');
 
@@ -94,7 +96,8 @@ export default function useChapter(
     invertVolumeButtons,
   } = useChapterGeneralSettings();
   const { incognitoMode } = useLibrarySettings();
-  const { timeTrackingEnabled, inactivityTimeoutMs } = useAppSettings();
+  const { timeTrackingEnabled, inactivityTimeoutMs, autoDeleteReadChapters } =
+    useAppSettings();
   const [error, setError] = useState<string>();
   const { tracker } = useTracker();
   const { trackedNovel, updateAllTrackedNovels } = useTrackedNovel(novel.id);
@@ -535,10 +538,22 @@ export default function useChapter(
         // a relative number
         markedReadRef.current = target.id;
         markChapterRead(target.id);
+        // Checked now rather than from `target`: a download can finish while
+        // the chapter is open.
+        if (autoDeleteReadChapters && isChapterDownloaded(target.id)) {
+          deleteChapter(target);
+        }
         updateTracker(target.name);
       }
     },
-    [incognitoMode, markChapterRead, updateChapterProgress, updateTracker],
+    [
+      autoDeleteReadChapters,
+      deleteChapter,
+      incognitoMode,
+      markChapterRead,
+      updateChapterProgress,
+      updateTracker,
+    ],
   );
 
   /**

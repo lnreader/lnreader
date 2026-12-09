@@ -16,12 +16,18 @@ export default function useDownload() {
         novelName: novel.name,
         novelId: novel.id,
         pluginId: novel.pluginId,
-        chapters: [{ chapterId: chapter.id, chapterName: chapter.name }],
+        chapters: [
+          {
+            chapterId: chapter.id,
+            chapterName: chapter.name,
+            queuedUnread: !!chapter.unread,
+          },
+        ],
       },
     });
   const downloadChapters = (
     novel: NovelInfo,
-    chapters: Pick<ChapterInfo, 'id' | 'name'>[],
+    chapters: Pick<ChapterInfo, 'id' | 'name' | 'unread'>[],
   ) =>
     backgroundTasks.enqueue({
       name: 'DOWNLOAD_CHAPTER',
@@ -32,6 +38,7 @@ export default function useDownload() {
         chapters: chapters.map(chapter => ({
           chapterId: chapter.id,
           chapterName: chapter.name,
+          queuedUnread: !!chapter.unread,
         })),
       },
     });
