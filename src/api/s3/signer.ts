@@ -89,8 +89,13 @@ export const buildS3Target = (
   }
 
   const parsed = new URL(
-    /^https?:\/\//i.test(endpointRaw) ? endpointRaw : `https://${endpointRaw}`,
+    /^[a-z][a-z\d+\-.]*:\/\//i.test(endpointRaw)
+      ? endpointRaw
+      : `https://${endpointRaw}`,
   );
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('S3 endpoint URL must use http:// or https://');
+  }
   const basePath = parsed.pathname.replace(/\/+$/, '');
   const cleanKey = objectKey ? objectKey.replace(/^\/+/, '') : '';
 

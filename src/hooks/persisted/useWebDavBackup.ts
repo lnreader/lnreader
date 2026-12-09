@@ -12,13 +12,21 @@ import { MMKVStorage, getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 export const WEBDAV_BACKUP_CONFIG = 'WEBDAV_BACKUP_CONFIG';
 const WEBDAV_BACKUP_PASSWORD_KEY = 'lnreader_webdav_password';
 
+const readPassword = async (): Promise<string> => {
+  try {
+    return (await SecureStore.getItemAsync(WEBDAV_BACKUP_PASSWORD_KEY)) ?? '';
+  } catch {
+    // Keystore entries can become unreadable after OS backup restore or lock-screen reset.
+    return '';
+  }
+};
+
 export const getWebDavConfig = async (): Promise<WebDavConfig | null> => {
   const stored = getMMKVObject<WebDavStoredConfig>(WEBDAV_BACKUP_CONFIG);
   if (!stored?.url?.trim()) {
     return null;
   }
-  const password =
-    (await SecureStore.getItemAsync(WEBDAV_BACKUP_PASSWORD_KEY)) ?? '';
+  const password = await readPassword();
   return {
     url: normalizeWebDavUrl(stored.url),
     remotePath: normalizeRemotePath(
@@ -46,7 +54,11 @@ export const saveWebDavConfig = async (config: WebDavConfig): Promise<void> => {
 };
 
 export const clearWebDavConfig = async (): Promise<void> => {
-  await SecureStore.deleteItemAsync(WEBDAV_BACKUP_PASSWORD_KEY);
+  try {
+    await SecureStore.deleteItemAsync(WEBDAV_BACKUP_PASSWORD_KEY);
+  } catch {
+    // Best-effort cleanup if Keystore state is already invalid.
+  }
   MMKVStorage.remove(WEBDAV_BACKUP_CONFIG);
 };
 
@@ -54,11 +66,7 @@ export const useWebDavBackup = () => {
   const [storedConfig] =
     useMMKVObject<WebDavStoredConfig>(WEBDAV_BACKUP_CONFIG);
 
-  const loadPassword = useCallback(
-    async () =>
-      (await SecureStore.getItemAsync(WEBDAV_BACKUP_PASSWORD_KEY)) ?? '',
-    [],
-  );
+  const loadPassword = useCallback(() => readPassword(), []);
 
   const saveConfig = useCallback(async (config: WebDavConfig) => {
     await saveWebDavConfig(config);

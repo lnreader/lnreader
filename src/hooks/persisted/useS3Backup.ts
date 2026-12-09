@@ -12,6 +12,15 @@ import { MMKVStorage, getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 export const S3_BACKUP_CONFIG = 'S3_BACKUP_CONFIG';
 const S3_BACKUP_SECRET_KEY = 'lnreader_s3_secret_key';
 
+const readSecretAccessKey = async (): Promise<string> => {
+  try {
+    return (await SecureStore.getItemAsync(S3_BACKUP_SECRET_KEY)) ?? '';
+  } catch {
+    // Keystore entries can become unreadable after OS backup restore or lock-screen reset.
+    return '';
+  }
+};
+
 export const getS3Config = async (): Promise<S3Config | null> => {
   const stored = getMMKVObject<S3StoredConfig>(S3_BACKUP_CONFIG);
   if (
@@ -21,8 +30,7 @@ export const getS3Config = async (): Promise<S3Config | null> => {
   ) {
     return null;
   }
-  const secretAccessKey =
-    (await SecureStore.getItemAsync(S3_BACKUP_SECRET_KEY)) ?? '';
+  const secretAccessKey = await readSecretAccessKey();
   if (!secretAccessKey) {
     return null;
   }
@@ -51,17 +59,18 @@ export const saveS3Config = async (config: S3Config): Promise<void> => {
 };
 
 export const clearS3Config = async (): Promise<void> => {
-  await SecureStore.deleteItemAsync(S3_BACKUP_SECRET_KEY);
+  try {
+    await SecureStore.deleteItemAsync(S3_BACKUP_SECRET_KEY);
+  } catch {
+    // Best-effort cleanup if Keystore state is already invalid.
+  }
   MMKVStorage.remove(S3_BACKUP_CONFIG);
 };
 
 export const useS3Backup = () => {
   const [storedConfig] = useMMKVObject<S3StoredConfig>(S3_BACKUP_CONFIG);
 
-  const loadSecretAccessKey = useCallback(
-    async () => (await SecureStore.getItemAsync(S3_BACKUP_SECRET_KEY)) ?? '',
-    [],
-  );
+  const loadSecretAccessKey = useCallback(() => readSecretAccessKey(), []);
 
   const saveConfig = useCallback(async (config: S3Config) => {
     await saveS3Config(config);

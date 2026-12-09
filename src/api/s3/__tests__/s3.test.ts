@@ -45,12 +45,52 @@ describe('S3 XML parsers', () => {
     });
   });
 
-  it('parses S3 error XML', () => {
-    const xml = `<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`;
+  it('parses S3 error XML and ignores non-Error documents or nested duplicates', () => {
+    const xml = `<Error><Code>AccessDenied</Code><Message>Access Denied</Message><Details><Code>Inner</Code></Details></Error>`;
     expect(parseS3ErrorXml(xml)).toEqual({
       code: 'AccessDenied',
       message: 'Access Denied',
     });
+    expect(
+      parseS3ErrorXml('<html><body><Code>NotS3</Code></body></html>'),
+    ).toEqual({
+      code: undefined,
+      message: undefined,
+    });
+  });
+
+  it('preserves whitespace in keys/tokens, handles nested metadata, and rejects non-S3 XML', () => {
+    const xml = `
+      <ListBucketResult>
+        <IsTruncated>true</IsTruncated>
+        <NextContinuationToken> token-with-spaces </NextContinuationToken>
+        <Contents>
+          <Key> LNReader/spaced.zip </Key>
+          <Size></Size>
+          <Metadata><Key>nested-should-not-overwrite</Key><Size>999</Size></Metadata>
+        </Contents>
+      </ListBucketResult>`;
+
+    expect(parseListObjectsV2Xml(xml)).toEqual({
+      entries: [
+        {
+          key: ' LNReader/spaced.zip ',
+          lastModified: undefined,
+          size: undefined,
+        },
+      ],
+      isTruncated: true,
+      nextContinuationToken: ' token-with-spaces ',
+    });
+
+    expect(() =>
+      parseListObjectsV2Xml('<!doctype html><html><body>OK</body></html>'),
+    ).toThrow('Invalid S3 ListObjectsV2 XML response');
+    expect(() =>
+      parseListObjectsV2Xml(
+        '<Error><Code>InternalError</Code><Message>Upstream fault</Message></Error>',
+      ),
+    ).toThrow('S3 error: InternalError - Upstream fault');
   });
 });
 
@@ -70,12 +110,24 @@ describe('S3 API client', () => {
     jest.mocked(global.fetch).mockResolvedValueOnce({
       ok: true,
       status: 200,
+      text: async () =>
+        '<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>',
     } as Response);
 
     await expect(testConnection(mockConfig)).resolves.toBeUndefined();
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining('list-type=2&max-keys=1&prefix=LNReader%2F'),
       expect.objectContaining({ method: 'GET' }),
+    );
+
+    jest.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => '<!doctype html><html><body>Login</body></html>',
+    } as Response);
+
+    await expect(testConnection(mockConfig)).rejects.toThrow(
+      'Invalid S3 ListObjectsV2 XML response',
     );
 
     jest.mocked(global.fetch).mockResolvedValueOnce({
@@ -237,6 +289,71 @@ describe('S3 API client', () => {
     expect(global.fetch).toHaveBeenCalledWith(
       'https://r2.example.com/lnreader-bucket/LNReader/daily.zip',
       expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
+
+  it('cancels the native task and rethrows when onProgress throws an interruption', async () => {
+    const cancel = jest.fn();
+    const release = jest.fn();
+    jest.mocked(DownloadTask).mockImplementation(function (
+      this: any,
+      _url: any,
+      _dest: any,
+      opts: any,
+    ) {
+      this.cancel = cancel;
+      this.release = release;
+      this.downloadAsync = jest.fn().mockImplementation(async () => {
+        opts.onProgress?.({ bytesWritten: 50, totalBytes: 100 });
+        throw new Error('DownloadCancelledException');
+      });
+      return this;
+    } as any);
+
+    await expect(
+      downloadBackup(
+        mockConfig,
+        'LNReader/daily.zip',
+        '/cache/restore.zip',
+        () => {
+          throw new Error('Background task cancel');
+        },
+      ),
+    ).rejects.toThrow('Background task cancel');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops paginating if a server repeats the same continuation token', async () => {
+    const repeatedPage = `
+      <ListBucketResult>
+        <IsTruncated>true</IsTruncated>
+        <NextContinuationToken>stuck-token</NextContinuationToken>
+        <Contents>
+          <Key>LNReader/a.zip</Key>
+          <LastModified>2026-12-07T10:00:00.000Z</LastModified>
+          <Size>100</Size>
+        </Contents>
+      </ListBucketResult>`;
+    jest
+      .mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => repeatedPage,
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => repeatedPage,
+      } as Response);
+
+    const backups = await listBackups(mockConfig);
+    expect(backups).toHaveLength(2);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('delimiter=%2F'),
+      expect.any(Object),
     );
   });
 });

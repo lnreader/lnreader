@@ -72,11 +72,13 @@ function ConfigureS3({
 
   useEffect(() => {
     let active = true;
-    loadSecretAccessKey().then(savedSecret => {
-      if (active) {
-        setSecretAccessKey(savedSecret);
-      }
-    });
+    loadSecretAccessKey()
+      .then(savedSecret => {
+        if (active) {
+          setSecretAccessKey(savedSecret);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -258,11 +260,31 @@ export default function S3Modal({ visible, theme, closeModal }: S3ModalProps) {
   );
 
   useEffect(() => {
-    if (visible) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setStep(isConfigured ? S3Step.CONNECTED : S3Step.CONFIGURE);
+    if (!visible) {
+      return;
     }
-  }, [visible, isConfigured]);
+    if (!isConfigured) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setStep(S3Step.CONFIGURE);
+      return;
+    }
+    setStep(S3Step.CONNECTED);
+    let active = true;
+    loadSecretAccessKey()
+      .then(secret => {
+        if (active && !secret) {
+          setStep(S3Step.CONFIGURE);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setStep(S3Step.CONFIGURE);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, isConfigured, loadSecretAccessKey]);
 
   const handleSaved = useCallback(
     async (nextConfig: S3Config) => {

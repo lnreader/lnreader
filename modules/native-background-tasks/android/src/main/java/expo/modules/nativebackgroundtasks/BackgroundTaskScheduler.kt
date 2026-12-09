@@ -145,6 +145,10 @@ object BackgroundTaskScheduler {
         "DRIVE_RESTORE",
         "SELF_HOST_BACKUP",
         "SELF_HOST_RESTORE",
+        "WEBDAV_BACKUP",
+        "WEBDAV_RESTORE",
+        "S3_BACKUP",
+        "S3_RESTORE",
         "MIGRATE_NOVEL",
         "DOWNLOAD_CHAPTER",
     )

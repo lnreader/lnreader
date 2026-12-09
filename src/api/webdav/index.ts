@@ -8,28 +8,27 @@ import type {
 
 export const DEFAULT_WEBDAV_REMOTE_PATH = '/LNReader';
 
-const BASE64_ALPHABET =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const encodeUtf8Base64 = (value: string): string =>
+  btoa(
+    Array.from(new TextEncoder().encode(value), byte =>
+      String.fromCharCode(byte),
+    ).join(''),
+  );
 
-const encodeUtf8Base64 = (value: string): string => {
-  const bytes = new TextEncoder().encode(value);
-  let output = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i];
-    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
-    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
-    const triplet = (b0 << 16) | (b1 << 8) | b2;
-    output += BASE64_ALPHABET[(triplet >> 18) & 0x3f];
-    output += BASE64_ALPHABET[(triplet >> 12) & 0x3f];
-    output +=
-      i + 1 < bytes.length ? BASE64_ALPHABET[(triplet >> 6) & 0x3f] : '=';
-    output += i + 2 < bytes.length ? BASE64_ALPHABET[triplet & 0x3f] : '=';
+export const normalizeWebDavUrl = (url: string): string => {
+  const trimmed = url.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return '';
   }
-  return output;
+  const withScheme = /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  const parsed = new URL(withScheme);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('WebDAV server URL must use http:// or https://');
+  }
+  return withScheme;
 };
-
-export const normalizeWebDavUrl = (url: string): string =>
-  url.trim().replace(/\/+$/, '');
 
 export const normalizeRemotePath = (remotePath?: string): string => {
   const trimmed = (remotePath ?? '').trim();
@@ -167,6 +166,7 @@ const putArchive = async (
   headers: Record<string, string>,
   onProgress?: TransferProgressCallback,
 ) => {
+  let progressError: unknown;
   const task = new UploadTask(new File(toFileUri(localZipPath)), url, {
     httpMethod: 'PUT',
     uploadType: UploadType.BINARY_CONTENT,
@@ -175,12 +175,27 @@ const putArchive = async (
       'Content-Type': 'application/zip',
     },
     onProgress: onProgress
-      ? ({ bytesSent, totalBytes }) =>
-          onProgress({ transferred: bytesSent, total: totalBytes })
+      ? ({ bytesSent, totalBytes }) => {
+          try {
+            onProgress({ transferred: bytesSent, total: totalBytes });
+          } catch (err) {
+            progressError = err;
+            task.cancel();
+          }
+        }
       : undefined,
   });
   try {
-    return await task.uploadAsync();
+    const result = await task.uploadAsync();
+    if (progressError !== undefined) {
+      throw progressError;
+    }
+    return result;
+  } catch (err) {
+    if (progressError !== undefined) {
+      throw progressError;
+    }
+    throw err;
   } finally {
     task.release();
   }
@@ -226,18 +241,33 @@ export const downloadBackup = async (
 ): Promise<void> => {
   const url = buildWebDavFileUrl(config.url, remotePath);
   const headers = buildWebDavAuthHeaders(config);
+  let progressError: unknown;
   const task = new DownloadTask(url, new File(toFileUri(destPath)), {
     headers,
     onProgress: onProgress
-      ? ({ bytesWritten, totalBytes }) =>
-          onProgress({ transferred: bytesWritten, total: totalBytes })
+      ? ({ bytesWritten, totalBytes }) => {
+          try {
+            onProgress({ transferred: bytesWritten, total: totalBytes });
+          } catch (err) {
+            progressError = err;
+            task.cancel();
+          }
+        }
       : undefined,
   });
   try {
     const downloaded = await task.downloadAsync();
+    if (progressError !== undefined) {
+      throw progressError;
+    }
     if (!downloaded) {
       throw new Error('WebDAV download was interrupted');
     }
+  } catch (err) {
+    if (progressError !== undefined) {
+      throw progressError;
+    }
+    throw err;
   } finally {
     task.release();
   }

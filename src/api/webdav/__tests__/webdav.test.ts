@@ -7,6 +7,7 @@ import {
   downloadBackup,
   listBackups,
   normalizeRemotePath,
+  normalizeWebDavUrl,
   testConnection,
   uploadBackup,
 } from '../index';
@@ -24,9 +25,15 @@ const mockConfig: WebDavConfig = {
 };
 
 describe('WebDAV helpers', () => {
-  it('normalizes remote paths and percent-encodes file URLs', () => {
+  it('normalizes remote paths, server URLs, and percent-encodes file URLs', () => {
     expect(normalizeRemotePath('')).toBe('/');
     expect(normalizeRemotePath('LNReader/')).toBe('/LNReader');
+    expect(normalizeWebDavUrl('cloud.example.com/dav/')).toBe(
+      'https://cloud.example.com/dav',
+    );
+    expect(() => normalizeWebDavUrl('ftp://cloud.example.com/dav')).toThrow(
+      'WebDAV server URL must use http:// or https://',
+    );
     expect(
       buildWebDavFileUrl(mockConfig.url, '/LNReader/my backup 2026.zip'),
     ).toBe(
@@ -201,5 +208,32 @@ describe('WebDAV API client', () => {
     expect(mockClient.deleteFile).toHaveBeenCalledWith(
       '/LNReader/backup_1.zip',
     );
+  });
+
+  it('cancels UploadTask and rethrows when onProgress throws an interruption', async () => {
+    const cancel = jest.fn();
+    const release = jest.fn();
+    jest.mocked(UploadTask).mockImplementation(function (
+      this: any,
+      _file: any,
+      _url: any,
+      opts: any,
+    ) {
+      this.cancel = cancel;
+      this.release = release;
+      this.uploadAsync = jest.fn().mockImplementation(async () => {
+        opts.onProgress?.({ bytesSent: 25, totalBytes: 100 });
+        throw new Error('UploadCancelledException');
+      });
+      return this;
+    } as any);
+
+    await expect(
+      uploadBackup(mockConfig, 'backup_1', '/cache/in.zip', () => {
+        throw new Error('Background task cancel');
+      }),
+    ).rejects.toThrow('Background task cancel');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });

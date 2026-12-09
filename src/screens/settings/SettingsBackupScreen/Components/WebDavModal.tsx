@@ -65,11 +65,13 @@ function ConfigureWebDav({
 
   useEffect(() => {
     let active = true;
-    loadPassword().then(savedPassword => {
-      if (active) {
-        setPassword(savedPassword);
-      }
-    });
+    loadPassword()
+      .then(savedPassword => {
+        if (active) {
+          setPassword(savedPassword);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };

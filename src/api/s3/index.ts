@@ -73,10 +73,11 @@ export const testConnection = async (config: S3Config): Promise<void> => {
     method: 'GET',
     headers: signed.headers,
   });
+  const body = await res.text().catch(() => '');
   if (!res.ok) {
-    const body = await res.text().catch(() => '');
     throw formatS3Error('connection test', res.status, body);
   }
+  parseListObjectsV2Xml(body);
 };
 
 export const listBackups = async (
@@ -85,10 +86,12 @@ export const listBackups = async (
   const prefix = normalizeS3Prefix(config.prefix);
   const backups: S3BackupItem[] = [];
   let continuationToken: string | undefined;
+  const seenTokens = new Set<string>();
 
   do {
     const query: Record<string, string> = {
       'list-type': '2',
+      delimiter: '/',
     };
     if (prefix) {
       query.prefix = prefix;
@@ -129,9 +132,13 @@ export const listBackups = async (
       });
     }
 
-    continuationToken = page.isTruncated
-      ? page.nextContinuationToken
-      : undefined;
+    const nextToken = page.isTruncated ? page.nextContinuationToken : undefined;
+    if (nextToken && !seenTokens.has(nextToken)) {
+      seenTokens.add(nextToken);
+      continuationToken = nextToken;
+    } else {
+      continuationToken = undefined;
+    }
   } while (continuationToken);
 
   return backups.sort((a, b) => {
@@ -162,22 +169,37 @@ export const uploadBackup = async (
     },
   });
 
+  let progressError: unknown;
   const task = new UploadTask(file, signed.url, {
     httpMethod: 'PUT',
     uploadType: UploadType.BINARY_CONTENT,
     headers: signed.headers,
     onProgress: onProgress
-      ? ({ bytesSent, totalBytes }) =>
-          onProgress({ transferred: bytesSent, total: totalBytes })
+      ? ({ bytesSent, totalBytes }) => {
+          try {
+            onProgress({ transferred: bytesSent, total: totalBytes });
+          } catch (err) {
+            progressError = err;
+            task.cancel();
+          }
+        }
       : undefined,
   });
 
   try {
     const result = await task.uploadAsync();
+    if (progressError !== undefined) {
+      throw progressError;
+    }
     if (result.status < 200 || result.status >= 300) {
       throw formatS3Error('upload', result.status, result.body);
     }
     return key;
+  } catch (err) {
+    if (progressError !== undefined) {
+      throw progressError;
+    }
+    throw err;
   } finally {
     task.release();
   }
@@ -195,19 +217,34 @@ export const downloadBackup = async (
     objectKey,
   });
 
+  let progressError: unknown;
   const task = new DownloadTask(signed.url, new File(toFileUri(destPath)), {
     headers: signed.headers,
     onProgress: onProgress
-      ? ({ bytesWritten, totalBytes }) =>
-          onProgress({ transferred: bytesWritten, total: totalBytes })
+      ? ({ bytesWritten, totalBytes }) => {
+          try {
+            onProgress({ transferred: bytesWritten, total: totalBytes });
+          } catch (err) {
+            progressError = err;
+            task.cancel();
+          }
+        }
       : undefined,
   });
 
   try {
     const downloaded = await task.downloadAsync();
+    if (progressError !== undefined) {
+      throw progressError;
+    }
     if (!downloaded) {
       throw new Error('S3 download was interrupted');
     }
+  } catch (err) {
+    if (progressError !== undefined) {
+      throw progressError;
+    }
+    throw err;
   } finally {
     task.release();
   }

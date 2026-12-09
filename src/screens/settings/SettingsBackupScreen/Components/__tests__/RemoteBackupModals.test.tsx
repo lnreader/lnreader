@@ -276,4 +276,27 @@ describe('S3Modal', () => {
       data: { objectKey: 'LNReader/s3_snapshot.zip' },
     });
   });
+
+  it('falls back to Configure when MMKV config exists but SecureStore secret is missing', async () => {
+    jest.mocked(useS3Backup).mockReturnValue({
+      config: {
+        endpoint: 'https://r2.example.com',
+        region: 'auto',
+        bucket: 'my-bucket',
+        prefix: 'LNReader/',
+        accessKeyId: 'key',
+        forcePathStyle: true,
+      },
+      isConfigured: true,
+      loadSecretAccessKey: jest.fn().mockResolvedValue(''),
+      saveConfig: jest.fn(),
+      clearConfig: jest.fn(),
+    });
+
+    render(<S3Modal visible theme={testTheme} closeModal={closeModal} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Connect')).toBeTruthy();
+    });
+  });
 });
