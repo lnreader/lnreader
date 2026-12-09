@@ -38,7 +38,10 @@ const smartUpdateConditions = ({
     ? sql`COALESCE(${novelSchema.chaptersUnread}, 0) = 0`
     : undefined,
   skipUnstarted ? isNotNull(novelSchema.lastReadAt) : undefined,
-  skipCompleted ? ne(novelSchema.status, 'Completed') : undefined,
+  // A source that reports no status stores NULL, which `!=` alone would skip
+  skipCompleted
+    ? or(isNull(novelSchema.status), ne(novelSchema.status, 'Completed'))
+    : undefined,
 ];
 
 const isDownloaded = () =>
@@ -186,6 +189,7 @@ export const getLibraryNovelsForGlobalUpdate = (
 export const getLibraryWithCategory = async (
   categoryId?: number | null,
   excludeLocalNovels?: boolean,
+  smartUpdateFilters?: SmartUpdateFilters,
 ) => {
   // First, get novel IDs associated with the specified category
   const categoryIdQuery = dbManager
@@ -214,6 +218,9 @@ export const getLibraryWithCategory = async (
         eq(novelSchema.inLibrary, true),
         inArray(novelSchema.id, novelIds),
         excludeLocalNovels ? eq(novelSchema.isLocal, false) : undefined,
+        ...(smartUpdateFilters
+          ? smartUpdateConditions(smartUpdateFilters)
+          : []),
       ),
     )
     .all();

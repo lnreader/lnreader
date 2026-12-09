@@ -56,6 +56,7 @@ import {
   getNovelScanlators,
   getNovelScanlatorsSync,
   increaseTimeSpent,
+  relinkMovedChapters,
 } from '../ChapterQueries';
 
 describe('ChapterQueries', () => {
@@ -2203,6 +2204,186 @@ describe('ChapterQueries', () => {
       const chapters = await getNovelChapters(novelId);
       const chapter = chapters.find(c => c.id === chapterId);
       expect(chapter?.timeSpent).toBe(750);
+    });
+  });
+
+  describe('relinkMovedChapters', () => {
+    const insertStored = async (
+      chapters: Parameters<typeof insertChapters>[1],
+    ) => {
+      const novelId = await insertTestNovel(getTestDb(), { inLibrary: true });
+      await insertChapters(novelId, chapters);
+      return novelId;
+    };
+    const paths = async (novelId: number) =>
+      (await getNovelChapters(novelId)).map(chapter => chapter.path);
+
+    it('keeps read state when a source changes every chapter path', async () => {
+      const novelId = await insertStored([
+        { name: 'Chapter 1', path: 'novel/chapter-1' },
+        { name: 'Chapter 2', path: 'novel/chapter-2' },
+      ]);
+      const [first] = await getNovelChapters(novelId);
+      await markChapterRead(first.id);
+
+      const incoming = [
+        { name: 'Chapter 1', path: 'novel/1~~100' },
+        { name: 'Chapter 2', path: 'novel/2~~101' },
+        { name: 'Chapter 3', path: 'novel/3~~102' },
+      ];
+      await relinkMovedChapters(novelId, incoming);
+      await insertChapters(novelId, incoming);
+
+      const chapters = await getNovelChapters(novelId);
+      expect(chapters.map(chapter => chapter.path)).toEqual(
+        incoming.map(chapter => chapter.path),
+      );
+      expect(chapters[0]).toMatchObject({ id: first.id, unread: false });
+    });
+
+    // Unnumbered chapters are stored with their list position as the number
+    it.each([
+      ['the source sends no numbers', false],
+      ['the source numbers by list position', true],
+    ])('matches shifted chapters when %s', async (_, numbered) => {
+      const list = (names: string[], prefix: string) =>
+        names.map((name, index) => ({
+          name,
+          path: `${prefix}/${name}`,
+          ...(numbered && { chapterNumber: index + 1 }),
+        }));
+      const novelId = await insertStored(list(['One', 'Two'], 'old'));
+      const stored = await getNovelChapters(novelId);
+
+      await relinkMovedChapters(
+        novelId,
+        list(['Prologue', 'One', 'Two'], 'new'),
+      );
+
+      expect(
+        (await getNovelChapters(novelId)).map(({ id, path }) => [id, path]),
+      ).toEqual([
+        [stored[0].id, 'new/One'],
+        [stored[1].id, 'new/Two'],
+      ]);
+    });
+
+    it('does not tell repeated names apart by list position', async () => {
+      const novelId = await insertStored([
+        { name: 'Intro', path: 'a' },
+        { name: 'Notice', path: 'b' },
+        { name: 'Notice', path: 'c' },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: 'Prologue', path: 'w' },
+        { name: 'Intro', path: 'x' },
+        { name: 'Notice', path: 'y' },
+        { name: 'Notice', path: 'z' },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['x', 'b', 'c']);
+    });
+
+    it('tells repeated names apart by the source chapter number', async () => {
+      const novelId = await insertStored([
+        { name: 'Notice', path: 'a', chapterNumber: 1 },
+        { name: 'Notice', path: 'b', chapterNumber: 2 },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: 'Notice', path: 'd', chapterNumber: 2 },
+        { name: 'Notice', path: 'c', chapterNumber: 1 },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['c', 'd']);
+    });
+
+    it('does not match unnamed chapters by their position', async () => {
+      const novelId = await insertStored([
+        { name: '', path: 'a' },
+        { name: '', path: 'b' },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: '', path: 'c' },
+        { name: '', path: 'd' },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['a', 'b']);
+    });
+
+    it('moves a chapter that was unlocked along with its path', async () => {
+      const novelId = await insertStored([
+        { name: '🔒 Chapter 1', path: 'novel/chapter-1' },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: 'Chapter 1', path: 'novel/1~~100' },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['novel/1~~100']);
+    });
+
+    it('moves a renamed one-shot that kept its release date', async () => {
+      const releaseTime = '2020-01-01T00:00:00.000Z';
+      const novelId = await insertStored([
+        { name: 'Title', path: 'work/chapters/1700000000', releaseTime },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: '1. Chapter 1', path: 'work/chapters/42', releaseTime },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['work/chapters/42']);
+    });
+
+    it('leaves chapters alone when the match is ambiguous', async () => {
+      const novelId = await insertStored([
+        { name: 'Notice', path: 'a', chapterNumber: 0 },
+        { name: 'Notice', path: 'b', chapterNumber: 0 },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: 'Notice', path: 'c', chapterNumber: 0 },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['a', 'b']);
+    });
+
+    it('never moves two chapters onto a path listed twice', async () => {
+      const novelId = await insertStored([
+        { name: 'Extra', path: 'a' },
+        { name: 'Extra', path: 'b' },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        { name: 'Extra', path: 'c' },
+        { name: 'Extra', path: 'c' },
+      ]);
+
+      expect(await paths(novelId)).toHaveLength(2);
+      expect(new Set(await paths(novelId)).size).toBe(2);
+    });
+
+    it('does not treat a replaced chapter as the same one', async () => {
+      const novelId = await insertStored([
+        {
+          name: 'Prologue',
+          path: 'a',
+          releaseTime: '2020-01-01T00:00:00.000Z',
+        },
+      ]);
+
+      await relinkMovedChapters(novelId, [
+        {
+          name: 'Chapter 1',
+          path: 'b',
+          releaseTime: '2020-02-01T00:00:00.000Z',
+        },
+      ]);
+
+      expect(await paths(novelId)).toEqual(['a']);
     });
   });
 });

@@ -45,25 +45,12 @@ const chunkChapterIds = (chapterIds: number[]) =>
 
 // #region Mutations
 
-/**
- * Insert or update chapters using Drizzle ORM
- */
-export const insertChapters = async (
+const toChapterRows = (
   novelId: number,
-  chapters?: ChapterItem[],
-  options?: {
-    page?: string;
-    touchUpdatedTime?: boolean;
-    preferNullReleaseTime?: boolean;
-  },
-): Promise<void> => {
-  if (!chapters?.length) {
-    return;
-  }
-
-  const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
-
-  const rows = chapters.map((c, index) => {
+  chapters: ChapterItem[],
+  options?: { page?: string; preferNullReleaseTime?: boolean },
+) =>
+  chapters.map((c, index) => {
     let scanlatorStr: string | null = null;
     if (c.scanlator) {
       scanlatorStr = Array.isArray(c.scanlator)
@@ -83,6 +70,147 @@ export const insertChapters = async (
       scanlator: scanlatorStr,
     };
   });
+
+/**
+ * Points stored chapters at their new paths when a source or plugin changes
+ * them, so an update keeps read state and downloads instead of adding copies.
+ * Only call this with a novel's complete chapter list: on a partial one, a
+ * missing path does not mean the chapter moved.
+ */
+export const relinkMovedChapters = async (
+  novelId: number,
+  chapters: ChapterItem[],
+): Promise<void> => {
+  const stored = await dbManager
+    .select({
+      id: chapterSchema.id,
+      path: chapterSchema.path,
+      name: chapterSchema.name,
+      chapterNumber: chapterSchema.chapterNumber,
+      scanlator: chapterSchema.scanlator,
+      releaseTime: chapterSchema.releaseTime,
+    })
+    .from(chapterSchema)
+    .where(eq(chapterSchema.novelId, novelId))
+    .all();
+
+  // Rows fill a missing name or number from the list position, which shifts
+  // when a chapter is inserted, so remember what the source really sent
+  const incoming = toChapterRows(novelId, chapters).map((row, index) => ({
+    ...row,
+    hasName: Boolean(chapters[index].name),
+    hasNumber: typeof chapters[index].chapterNumber === 'number',
+  }));
+  const incomingPaths = new Set(incoming.map(c => c.path));
+  const storedPaths = new Set(stored.map(c => c.path));
+  const gone = stored.filter(c => !incomingPaths.has(c.path));
+  // A path listed twice must not be handed to two stored chapters
+  const added = [...new Map(incoming.map(c => [c.path, c])).values()].filter(
+    c => !storedPaths.has(c.path),
+  );
+  if (!gone.length || !added.length) {
+    return;
+  }
+
+  type Identifiable = {
+    name: string | null;
+    chapterNumber: number | null;
+    scanlator: string | null;
+  };
+  // Sources drop the marker once a locked chapter becomes free
+  const title = (c: Identifiable) => c.name?.replaceAll('🔒', '').trim();
+  // Ambiguous keys map to null: guessing could move read state to the wrong chapter
+  const uniqueBy = <T extends Identifiable>(
+    rows: T[],
+    key: (row: T) => string,
+  ) => {
+    const map = new Map<string, T | null>();
+    for (const row of rows) {
+      map.set(key(row), map.has(key(row)) ? null : row);
+    }
+    return map;
+  };
+
+  const moves: { id: number; path: string }[] = [];
+  const movedIds = new Set<number>();
+  const takenPaths = new Set<string>();
+  const matchBy = (
+    key: (row: Identifiable) => string,
+    canMatch: (row: (typeof added)[number]) => boolean,
+  ) => {
+    const addedByKey = uniqueBy(
+      added.filter(c => !takenPaths.has(c.path) && canMatch(c)),
+      key,
+    );
+    const goneByKey = uniqueBy(
+      gone.filter(c => !movedIds.has(c.id)),
+      key,
+    );
+    for (const [identity, chapter] of goneByKey) {
+      const match = addedByKey.get(identity);
+      if (chapter && match) {
+        moves.push({ id: chapter.id, path: match.path });
+        movedIds.add(chapter.id);
+        takenPaths.add(match.path);
+      }
+    }
+  };
+
+  // The title comes first because many sources number chapters by position
+  matchBy(
+    c => JSON.stringify([title(c), c.scanlator]),
+    c => c.hasName,
+  );
+  // The number only tells apart chapters that share a title
+  matchBy(
+    c => JSON.stringify([title(c), c.scanlator, c.chapterNumber]),
+    c => c.hasNumber,
+  );
+
+  // A one-shot may be renamed along with its path, but keeps its release date
+  if (
+    !moves.length &&
+    stored.length === 1 &&
+    incoming.length === 1 &&
+    stored[0].releaseTime &&
+    stored[0].releaseTime === incoming[0].releaseTime
+  ) {
+    moves.push({ id: stored[0].id, path: incoming[0].path });
+  }
+
+  if (!moves.length) {
+    return;
+  }
+  await dbManager.write(async tx => {
+    for (const { id, path } of moves) {
+      await tx
+        .update(chapterSchema)
+        .set({ path })
+        .where(eq(chapterSchema.id, id))
+        .run();
+    }
+  });
+};
+
+/**
+ * Insert or update chapters using Drizzle ORM
+ */
+export const insertChapters = async (
+  novelId: number,
+  chapters?: ChapterItem[],
+  options?: {
+    page?: string;
+    touchUpdatedTime?: boolean;
+    preferNullReleaseTime?: boolean;
+  },
+): Promise<void> => {
+  if (!chapters?.length) {
+    return;
+  }
+
+  const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
+
+  const rows = toChapterRows(novelId, chapters, options);
 
   // Existing chapters only reach the Updates tab when renamed (e.g. a plugin
   // drops its "🔒" locked marker once the chapter becomes free). Metadata

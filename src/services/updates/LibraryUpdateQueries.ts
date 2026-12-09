@@ -8,7 +8,10 @@ import { dbManager } from '@database/db';
 import { novelSchema, chapterSchema } from '@database/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
-import { insertChapters } from '@database/queries/ChapterQueries';
+import {
+  insertChapters,
+  relinkMovedChapters,
+} from '@database/queries/ChapterQueries';
 import { updateNovelSchedule } from './novelSchedule';
 
 /**
@@ -211,6 +214,10 @@ const updateNovel = async (
     await updateNovelMetadata(pluginId, novelId, novel);
   } else if (novel.totalPages) {
     await updateNovelTotalPages(novelId, novel.totalPages);
+  }
+  // A paged novel only lists its first page here, so nothing can be told apart as moved
+  if (!(novel.totalPages && novel.totalPages > 1) && novel.chapters?.length) {
+    await relinkMovedChapters(novelId, novel.chapters);
   }
   newChapters += await updateNovelChapters(
     pluginId,

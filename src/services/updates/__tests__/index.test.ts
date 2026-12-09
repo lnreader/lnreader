@@ -136,7 +136,11 @@ describe('updateLibrary', () => {
 
     await updateLibrary({ categoryId: 4 }, jest.fn(), jest.fn());
 
-    expect(mockedGetLibraryWithCategory).toHaveBeenCalledWith(4, true);
+    expect(mockedGetLibraryWithCategory).toHaveBeenCalledWith(4, true, {
+      skipCompleted: false,
+      skipUnstarted: false,
+      skipWithUnread: false,
+    });
     expect(mockedGetLibraryNovels).not.toHaveBeenCalled();
   });
 
