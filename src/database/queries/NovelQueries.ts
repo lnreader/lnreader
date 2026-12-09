@@ -363,7 +363,12 @@ export const updateNovelTotalPages = async (
     await tx
       .update(novelSchema)
       .set({ totalPages })
-      .where(eq(novelSchema.id, novelId))
+      .where(
+        and(
+          eq(novelSchema.id, novelId),
+          sql`${novelSchema.totalPages} IS NOT ${totalPages}`,
+        ),
+      )
       .run();
   });
 };
