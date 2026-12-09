@@ -28,7 +28,7 @@ import {
   ChapterGeneralSettings,
   ChapterReaderSettings,
   initialChapterGeneralSettings,
-  initialChapterReaderSettings,
+  mergeChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
 import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
@@ -167,10 +167,10 @@ const assetsUriPrefix = __DEV__
 /** How long a chapter swap may take before the page is reloaded instead. */
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
-const readReaderSettings = (): ChapterReaderSettings => ({
-  ...initialChapterReaderSettings,
-  ...getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
-});
+const readReaderSettings = (): ChapterReaderSettings =>
+  mergeChapterReaderSettings(
+    getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
+  );
 
 const readGeneralSettings = (): ChapterGeneralSettings => ({
   ...initialChapterGeneralSettings,
@@ -314,11 +314,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   } = useTextModifications(html, webViewRef);
   const isRemovingText = pendingTextAction?.type === 'remove';
 
-  const [readerSettings, setReaderSettings] = useState(
-    () =>
-      getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
-      initialChapterReaderSettings,
-  );
+  const [readerSettings, setReaderSettings] = useState(readReaderSettings);
 
   const readerSettingsRef = useRef<ChapterReaderSettings>(readerSettings);
 
@@ -481,9 +477,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       switch (key) {
         case CHAPTER_READER_SETTINGS: {
           // Update reader settings
-          const newReaderSettings =
-            getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
-            initialChapterReaderSettings;
+          const newReaderSettings = readReaderSettings();
           setReaderSettings(newReaderSettings);
           if (
             !areTTSSettingsEqual(
@@ -502,9 +496,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           break;
         }
         case CHAPTER_GENERAL_SETTINGS: {
-          const newGeneralSettings =
-            getMMKVObject<ChapterGeneralSettings>(CHAPTER_GENERAL_SETTINGS) ||
-            initialChapterGeneralSettings;
+          const newGeneralSettings = readGeneralSettings();
           webViewRef.current?.injectJavaScript(
             `reader.generalSettings.val = ${JSON.stringify(
               newGeneralSettings,
@@ -1025,10 +1017,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               // so the page can restore it, including after it is reloaded.
               const position = normalizeTtsControllerPosition(event.data);
               if (position) {
-                const current =
-                  getMMKVObject<ChapterReaderSettings>(
-                    CHAPTER_READER_SETTINGS,
-                  ) ?? initialChapterReaderSettings;
+                const current = readReaderSettings();
                 setMMKVObject(
                   CHAPTER_READER_SETTINGS,
                   withTtsControllerPosition(current, position),

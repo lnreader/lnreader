@@ -498,6 +498,24 @@ export const useChapterGeneralSettings = () => {
   };
 };
 
+export const mergeChapterReaderSettings = (
+  stored?: Partial<ChapterReaderSettings>,
+): ChapterReaderSettings => ({
+  ...initialChapterReaderSettings,
+  ...stored,
+  removeText: stored?.removeText ?? initialChapterReaderSettings.removeText,
+  replaceText: stored?.replaceText ?? initialChapterReaderSettings.replaceText,
+  tts: {
+    ...initialChapterReaderSettings.tts,
+    ...stored?.tts,
+    // Explicitly ensure these defaults if undefined
+    autoPageAdvance: stored?.tts?.autoPageAdvance ?? false,
+    scrollToTop: stored?.tts?.scrollToTop ?? true,
+    rate: stored?.tts?.rate ?? 1,
+    pitch: stored?.tts?.pitch ?? 1,
+  },
+});
+
 export const useChapterReaderSettings = () => {
   const [storedSettings = initialChapterReaderSettings, setSettings] =
     useMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS);
@@ -506,19 +524,7 @@ export const useChapterReaderSettings = () => {
   // Memoized because several reader components read these settings, and a new
   // object on every render invalidates everything derived from them.
   const chapterReaderSettings = useMemo(
-    () => ({
-      ...initialChapterReaderSettings,
-      ...storedSettings,
-      tts: {
-        ...initialChapterReaderSettings.tts,
-        ...storedSettings.tts,
-        // Explicitly ensure these defaults if undefined
-        autoPageAdvance: storedSettings.tts?.autoPageAdvance ?? false,
-        scrollToTop: storedSettings.tts?.scrollToTop ?? true,
-        rate: storedSettings.tts?.rate ?? 1,
-        pitch: storedSettings.tts?.pitch ?? 1,
-      },
-    }),
+    () => mergeChapterReaderSettings(storedSettings),
     [storedSettings],
   );
 

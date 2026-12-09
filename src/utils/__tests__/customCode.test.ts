@@ -172,4 +172,13 @@ describe('applyTextModifications', () => {
     });
     expect(result).toBe('abcxyz');
   });
+
+  it('handles undefined or null removeText and replaceText gracefully', () => {
+    expect(applyTextModifications('<p>Hello</p>', undefined, undefined)).toBe(
+      '<p>Hello</p>',
+    );
+    expect(applyTextModifications('<p>Hello</p>', null, null)).toBe(
+      '<p>Hello</p>',
+    );
+  });
 });
