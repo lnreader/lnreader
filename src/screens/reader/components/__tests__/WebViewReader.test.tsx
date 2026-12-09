@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import * as Linking from 'expo-linking';
+import * as customCode from '@utils/customCode';
 import { act, render } from '@test-utils';
 import type { ChapterInfo, NovelInfo } from '@database/types';
 import {
@@ -82,10 +83,18 @@ jest.mock('@hooks/persisted', () => ({
 }));
 
 const mockInstalledPlugins: { id: string; customJS?: string }[] = [];
+let mockStoredReaderSettings: Record<string, unknown> | undefined;
 
 jest.mock('@utils/mmkv/mmkv', () => ({
-  getMMKVObject: (key: string) =>
-    key === 'INSTALL_PLUGINS' ? mockInstalledPlugins : undefined,
+  getMMKVObject: (key: string) => {
+    if (key === 'INSTALL_PLUGINS') {
+      return mockInstalledPlugins;
+    }
+    if (key === 'CHAPTER_READER_SETTINGS') {
+      return mockStoredReaderSettings;
+    }
+    return undefined;
+  },
   MMKVStorage: {
     addOnValueChangedListener: () => ({ remove: jest.fn() }),
   },
@@ -217,12 +226,14 @@ const ui = () => (
   />
 );
 
-const post = (event: object) =>
-  act(() => {
-    mockWebView.props!.onMessage({
-      nativeEvent: { data: JSON.stringify(event) },
-    });
+const sendMessage = (event: object) =>
+  mockWebView.props!.onMessage({
+    nativeEvent: { data: JSON.stringify(event) },
   });
+
+const post = (event: object) => act(() => sendMessage(event));
+
+const postAsync = (event: object) => act(async () => sendMessage(event));
 
 const injected = () =>
   mockInjectJavaScript.mock.calls.map(([script]) => script as string);
@@ -247,10 +258,12 @@ const goToChapter = (
 describe('WebViewReader chapter changes', () => {
   beforeEach(() => {
     mockInstalledPlugins.length = 0;
+    mockStoredReaderSettings = undefined;
     clearRecentNonFatalErrors();
   });
 
   afterEach(() => {
+    mockStoredReaderSettings = undefined;
     clearRecentNonFatalErrors();
   });
 
@@ -396,6 +409,42 @@ describe('WebViewReader chapter changes', () => {
     expect(rebuilt.html).toContain('Third chapter');
     expect(rebuilt.html).toContain('"progress":40');
     expect(rebuilt.html).not.toContain('Second chapter');
+  });
+
+  it('appends next chapter on continuous-next even when stored reader settings lack removeText and replaceText', async () => {
+    mockStoredReaderSettings = { textSize: 16, tts: { rate: 1.2 } };
+    const applySpy = jest.spyOn(customCode, 'applyTextModifications');
+    const view = renderLoadedReader();
+    const nextChapter = makeChapter(2);
+    const loadChapterAfter = jest.fn().mockResolvedValue({
+      chapter: nextChapter,
+      html: '<p>Second chapter</p>',
+    });
+    mockContext = {
+      ...mockContext,
+      loadChapterAfter,
+    };
+    view.rerender(ui());
+
+    await postAsync({ type: 'continuous-next', chapterId: 1 });
+
+    expect(loadChapterAfter).toHaveBeenCalledWith(1);
+    expect(applySpy).toHaveBeenCalledWith('<p>Second chapter</p>', [], {});
+    expect(mockWebView.props!.source.html).toContain('"rate":1.2');
+    expect(mockWebView.props!.source.html).toContain('"pitch":1');
+    expect(mockWebView.props!.source.html).toContain('"scrollToTop":true');
+
+    const scripts = injected();
+    expect(
+      scripts.some(
+        script =>
+          script.includes('window.continuousScroll?.append(') &&
+          script.includes('Second chapter'),
+      ),
+    ).toBe(true);
+    expect(
+      scripts.some(script => script.includes('window.continuousScroll?.fail(')),
+    ).toBe(false);
   });
 
   it('records a non-fatal crash log entry when continuous-next fails', async () => {
