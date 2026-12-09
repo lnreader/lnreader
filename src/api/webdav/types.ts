@@ -2,6 +2,7 @@ export interface WebDavStoredConfig {
   url: string;
   remotePath: string;
   username: string;
+  configVersion?: number;
 }
 
 export interface WebDavConfig extends WebDavStoredConfig {

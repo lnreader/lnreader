@@ -125,7 +125,7 @@ object BackgroundTaskScheduler {
             payload = """{"name":"$LOCAL_BACKUP_TASK_TYPE","data":{"destinationUri":"$escapedDestination","automatic":true}}""",
             title = title,
             description = description,
-            queueName = "lnreader-background-task:task:$LOCAL_BACKUP_TASK_TYPE",
+            queueName = "lnreader-background-task:backup",
             state = BackgroundTaskState.QUEUED,
             progress = null,
             progressText = null,

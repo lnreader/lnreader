@@ -102,7 +102,11 @@ describe('local backup task execution', () => {
   });
 
   it('dispatches WebDAV and S3 backup and restore tasks', async () => {
-    const webDavBackupData = { backupName: 'dav-snap', options: savedOptions };
+    const webDavBackupData = {
+      backupName: 'dav-snap',
+      options: savedOptions,
+      configVersion: 1,
+    };
     await executeBackgroundTask(
       { name: 'WEBDAV_BACKUP', data: webDavBackupData },
       updateProgress,
@@ -114,7 +118,10 @@ describe('local backup task execution', () => {
       updateProgress,
     );
 
-    const webDavRestoreData = { remotePath: '/LNReader/dav-snap.zip' };
+    const webDavRestoreData = {
+      remotePath: '/LNReader/dav-snap.zip',
+      configVersion: 1,
+    };
     await executeBackgroundTask(
       { name: 'WEBDAV_RESTORE', data: webDavRestoreData },
       updateProgress,
@@ -126,7 +133,11 @@ describe('local backup task execution', () => {
       updateProgress,
     );
 
-    const s3BackupData = { backupName: 's3-snap', options: savedOptions };
+    const s3BackupData = {
+      backupName: 's3-snap',
+      options: savedOptions,
+      configVersion: 2,
+    };
     await executeBackgroundTask(
       { name: 'S3_BACKUP', data: s3BackupData },
       updateProgress,
@@ -135,7 +146,10 @@ describe('local backup task execution', () => {
     );
     expect(createS3Backup).toHaveBeenCalledWith(s3BackupData, updateProgress);
 
-    const s3RestoreData = { objectKey: 'LNReader/s3-snap.zip' };
+    const s3RestoreData = {
+      objectKey: 'LNReader/s3-snap.zip',
+      configVersion: 2,
+    };
     await executeBackgroundTask(
       { name: 'S3_RESTORE', data: s3RestoreData },
       updateProgress,

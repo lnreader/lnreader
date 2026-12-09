@@ -22,6 +22,21 @@ const MULTIPLICABLE_TASKS: BackgroundTask['name'][] = [
 const BACKGROUND_TASK_QUEUE_PREFIX = 'lnreader-background-task';
 const MAX_CONCURRENT_DOWNLOADS = 3;
 
+// Backup and restore jobs share CACHE_DIR_PATH and database/storage state,
+// so they must run serially on one queue regardless of provider.
+const BACKUP_AND_RESTORE_TASKS = new Set<BackgroundTask['name']>([
+  'LOCAL_BACKUP',
+  'LOCAL_RESTORE',
+  'DRIVE_BACKUP',
+  'DRIVE_RESTORE',
+  'SELF_HOST_BACKUP',
+  'SELF_HOST_RESTORE',
+  'WEBDAV_BACKUP',
+  'WEBDAV_RESTORE',
+  'S3_BACKUP',
+  'S3_RESTORE',
+]);
+
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
 
@@ -73,12 +88,17 @@ export const getDownloadIndex = (
   return { chapterIds, novelIds };
 };
 
-export const getBackgroundTaskQueueName = (task: BackgroundTask) =>
-  task.name === 'DOWNLOAD_CHAPTER'
-    ? `${BACKGROUND_TASK_QUEUE_PREFIX}:download:${
-        task.data.pluginId || 'legacy'
-      }`
-    : `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
+export const getBackgroundTaskQueueName = (task: BackgroundTask) => {
+  if (task.name === 'DOWNLOAD_CHAPTER') {
+    return `${BACKGROUND_TASK_QUEUE_PREFIX}:download:${
+      task.data.pluginId || 'legacy'
+    }`;
+  }
+  if (BACKUP_AND_RESTORE_TASKS.has(task.name)) {
+    return `${BACKGROUND_TASK_QUEUE_PREFIX}:backup`;
+  }
+  return `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
+};
 
 export const willTaskWaitInQueue = (
   task: BackgroundTask,

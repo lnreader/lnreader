@@ -191,6 +191,9 @@ export interface StringMap {
   'backupScreen.selfHost': 'string';
   'backupScreen.selfHostDesc': 'string';
   'backupScreen.connect': 'string';
+  'backupScreen.connectAnyway': 'string';
+  'backupScreen.insecureConnectionTitle': 'string';
+  'backupScreen.insecureConnectionMessage': 'string';
   'backupScreen.editConfiguration': 'string';
   'backupScreen.disconnect': 'string';
   'backupScreen.deleteBackupTitle': 'string';
@@ -204,6 +207,7 @@ export interface StringMap {
   'backupScreen.webdav.username': 'string';
   'backupScreen.webdav.password': 'string';
   'backupScreen.webdav.notConfigured': 'string';
+  'backupScreen.webdav.configurationChanged': 'string';
   'backupScreen.webdav.connectionFailed': 'string';
   'backupScreen.webdav.loadBackupsFailed': 'string';
   'backupScreen.webdav.deleteFailed': 'string';
@@ -219,6 +223,7 @@ export interface StringMap {
   'backupScreen.s3.forcePathStyle': 'string';
   'backupScreen.s3.forcePathStyleDescription': 'string';
   'backupScreen.s3.notConfigured': 'string';
+  'backupScreen.s3.configurationChanged': 'string';
   'backupScreen.s3.connectionFailed': 'string';
   'backupScreen.s3.loadBackupsFailed': 'string';
   'backupScreen.s3.deleteFailed': 'string';

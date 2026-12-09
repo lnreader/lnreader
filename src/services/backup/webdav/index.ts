@@ -29,7 +29,7 @@ const cleanupFile = async (path: string) => {
 };
 
 export const createWebDavBackup = async (
-  { backupName, options }: WebDavBackupData,
+  { backupName, options, configVersion }: WebDavBackupData,
   setMeta?: TaskProgressUpdater,
 ) => {
   const archivePath = getInternalCachePath('BackupData-webdav.zip');
@@ -37,6 +37,9 @@ export const createWebDavBackup = async (
     const config = await getWebDavConfig();
     if (!config) {
       throw new Error(getString('backupScreen.webdav.notConfigured'));
+    }
+    if (config.configVersion !== configVersion) {
+      throw new Error(getString('backupScreen.webdav.configurationChanged'));
     }
 
     const backupResult = await packageBackupToArchive(
@@ -87,7 +90,7 @@ export const createWebDavBackup = async (
 };
 
 export const webDavRestore = async (
-  { remotePath }: WebDavRestoreData,
+  { remotePath, configVersion }: WebDavRestoreData,
   setMeta?: TaskProgressUpdater,
 ) => {
   const archivePath = getInternalCachePath('BackupData-webdav-restore.zip');
@@ -95,6 +98,9 @@ export const webDavRestore = async (
     const config = await getWebDavConfig();
     if (!config) {
       throw new Error(getString('backupScreen.webdav.notConfigured'));
+    }
+    if (config.configVersion !== configVersion) {
+      throw new Error(getString('backupScreen.webdav.configurationChanged'));
     }
 
     setMeta?.(meta => ({

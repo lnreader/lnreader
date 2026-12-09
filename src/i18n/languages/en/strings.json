@@ -218,6 +218,9 @@
     "selfHost": "Self Host",
     "selfHostDesc": "Backup to your server",
     "connect": "Connect",
+    "connectAnyway": "Connect anyway",
+    "insecureConnectionTitle": "Unencrypted HTTP connection",
+    "insecureConnectionMessage": "This server uses HTTP instead of HTTPS. Your credentials and backup data will be sent unencrypted and could be read on the network. Only continue on a trusted local network.",
     "editConfiguration": "Edit configuration",
     "disconnect": "Disconnect",
     "deleteBackupTitle": "Delete backup",
@@ -232,6 +235,7 @@
       "username": "Username (optional)",
       "password": "Password (optional)",
       "notConfigured": "WebDAV is not configured",
+      "configurationChanged": "WebDAV configuration changed before this task ran",
       "connectionFailed": "Connection failed: %{error}",
       "loadBackupsFailed": "Couldn't load backups: %{error}",
       "deleteFailed": "Couldn't delete backup: %{error}"
@@ -249,6 +253,7 @@
       "forcePathStyle": "Force path-style URLs",
       "forcePathStyleDescription": "Needed for MinIO, R2, and self-hosted S3 servers",
       "notConfigured": "S3 storage is not configured",
+      "configurationChanged": "S3 configuration changed before this task ran",
       "connectionFailed": "Connection failed: %{error}",
       "loadBackupsFailed": "Couldn't load backups: %{error}",
       "deleteFailed": "Couldn't delete backup: %{error}"

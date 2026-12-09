@@ -21,12 +21,15 @@ const readSecretAccessKey = async (): Promise<string> => {
   }
 };
 
-export const getS3Config = async (): Promise<S3Config | null> => {
+export type S3ResolvedConfig = S3Config & { configVersion: number };
+
+export const getS3Config = async (): Promise<S3ResolvedConfig | null> => {
   const stored = getMMKVObject<S3StoredConfig>(S3_BACKUP_CONFIG);
   if (
     !stored?.endpoint?.trim() ||
     !stored?.bucket?.trim() ||
-    !stored?.accessKeyId?.trim()
+    !stored?.accessKeyId?.trim() ||
+    typeof stored.configVersion !== 'number'
   ) {
     return null;
   }
@@ -41,11 +44,17 @@ export const getS3Config = async (): Promise<S3Config | null> => {
     prefix: normalizeS3Prefix(stored.prefix ?? DEFAULT_S3_PREFIX),
     accessKeyId: stored.accessKeyId.trim(),
     forcePathStyle: stored.forcePathStyle ?? true,
+    configVersion: stored.configVersion,
     secretAccessKey,
   };
 };
 
 export const saveS3Config = async (config: S3Config): Promise<void> => {
+  const previous = getMMKVObject<S3StoredConfig>(S3_BACKUP_CONFIG);
+  const configVersion = Math.max(
+    Date.now(),
+    (previous?.configVersion ?? 0) + 1,
+  );
   const stored: S3StoredConfig = {
     endpoint: config.endpoint.trim(),
     region: config.region.trim() || DEFAULT_S3_REGION,
@@ -53,6 +62,7 @@ export const saveS3Config = async (config: S3Config): Promise<void> => {
     prefix: normalizeS3Prefix(config.prefix),
     accessKeyId: config.accessKeyId.trim(),
     forcePathStyle: config.forcePathStyle,
+    configVersion,
   };
   await SecureStore.setItemAsync(S3_BACKUP_SECRET_KEY, config.secretAccessKey);
   setMMKVObject(S3_BACKUP_CONFIG, stored);
@@ -85,7 +95,8 @@ export const useS3Backup = () => {
     isConfigured: Boolean(
       storedConfig?.endpoint?.trim() &&
       storedConfig?.bucket?.trim() &&
-      storedConfig?.accessKeyId?.trim(),
+      storedConfig?.accessKeyId?.trim() &&
+      typeof storedConfig?.configVersion === 'number',
     ),
     loadSecretAccessKey,
     saveConfig,

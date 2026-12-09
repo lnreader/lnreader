@@ -57,6 +57,7 @@ describe('WebDAV backup service', () => {
       remotePath: '/LNReader',
       username: 'u',
       password: 'p',
+      configVersion: 10,
     };
     jest.mocked(getWebDavConfig).mockResolvedValue(config);
     jest.mocked(packageBackupToArchive).mockResolvedValue({
@@ -67,7 +68,7 @@ describe('WebDAV backup service', () => {
       .mocked(webDavApi.uploadBackup)
       .mockResolvedValue('/LNReader/my-backup.zip');
 
-    await createWebDavBackup({ backupName: 'my-backup' });
+    await createWebDavBackup({ backupName: 'my-backup', configVersion: 10 });
 
     expect(packageBackupToArchive).toHaveBeenCalledWith(
       '/internal-cache/BackupData-webdav.zip',
@@ -92,6 +93,7 @@ describe('WebDAV backup service', () => {
       remotePath: '/LNReader',
       username: '',
       password: '',
+      configVersion: 10,
     });
     jest.mocked(packageBackupToArchive).mockResolvedValue({
       failedNovelCount: 0,
@@ -102,7 +104,7 @@ describe('WebDAV backup service', () => {
       .mockRejectedValue(new Error('Network down'));
 
     await expect(
-      createWebDavBackup({ backupName: 'my-backup' }),
+      createWebDavBackup({ backupName: 'my-backup', configVersion: 10 }),
     ).rejects.toThrow('Network down');
 
     expect(NativeFile.unlink).toHaveBeenCalledWith(
@@ -116,12 +118,16 @@ describe('WebDAV backup service', () => {
       remotePath: '/LNReader',
       username: 'u',
       password: 'p',
+      configVersion: 10,
     };
     jest.mocked(getWebDavConfig).mockResolvedValue(config);
     jest.mocked(webDavApi.downloadBackup).mockResolvedValue(undefined);
     jest.mocked(restoreFromArchiveFile).mockResolvedValue('Restored');
 
-    await webDavRestore({ remotePath: '/LNReader/backup.zip' });
+    await webDavRestore({
+      remotePath: '/LNReader/backup.zip',
+      configVersion: 10,
+    });
 
     expect(webDavApi.downloadBackup).toHaveBeenCalledWith(
       config,
@@ -137,6 +143,22 @@ describe('WebDAV backup service', () => {
       '/internal-cache/BackupData-webdav-restore.zip',
     );
   });
+
+  it('rejects queued WebDAV restore if configuration changed', async () => {
+    jest.mocked(getWebDavConfig).mockResolvedValue({
+      url: 'https://other.example.com',
+      remotePath: '/LNReader',
+      username: 'u',
+      password: 'p',
+      configVersion: 20,
+    });
+
+    await expect(
+      webDavRestore({ remotePath: '/LNReader/backup.zip', configVersion: 10 }),
+    ).rejects.toThrow('backupScreen.webdav.configurationChanged');
+    expect(webDavApi.downloadBackup).not.toHaveBeenCalled();
+    expect(restoreFromArchiveFile).not.toHaveBeenCalled();
+  });
 });
 
 describe('S3 backup service', () => {
@@ -148,9 +170,9 @@ describe('S3 backup service', () => {
 
   it('throws when S3 is not configured', async () => {
     jest.mocked(getS3Config).mockResolvedValue(null);
-    await expect(createS3Backup({ backupName: 'test' })).rejects.toThrow(
-      'backupScreen.s3.notConfigured',
-    );
+    await expect(
+      createS3Backup({ backupName: 'test', configVersion: 1 }),
+    ).rejects.toThrow('backupScreen.s3.notConfigured');
   });
 
   it('packages, uploads, and cleans up temp archive', async () => {
@@ -162,6 +184,7 @@ describe('S3 backup service', () => {
       accessKeyId: 'k',
       secretAccessKey: 's',
       forcePathStyle: true,
+      configVersion: 10,
     };
     jest.mocked(getS3Config).mockResolvedValue(config);
     jest.mocked(packageBackupToArchive).mockResolvedValue({
@@ -170,7 +193,7 @@ describe('S3 backup service', () => {
     });
     jest.mocked(s3Api.uploadBackup).mockResolvedValue('LNReader/my-backup.zip');
 
-    await createS3Backup({ backupName: 'my-backup' });
+    await createS3Backup({ backupName: 'my-backup', configVersion: 10 });
 
     expect(s3Api.uploadBackup).toHaveBeenCalledWith(
       config,
@@ -192,12 +215,13 @@ describe('S3 backup service', () => {
       accessKeyId: 'k',
       secretAccessKey: 's',
       forcePathStyle: true,
+      configVersion: 10,
     };
     jest.mocked(getS3Config).mockResolvedValue(config);
     jest.mocked(s3Api.downloadBackup).mockResolvedValue(undefined);
     jest.mocked(restoreFromArchiveFile).mockResolvedValue('Restored');
 
-    await s3Restore({ objectKey: 'LNReader/backup.zip' });
+    await s3Restore({ objectKey: 'LNReader/backup.zip', configVersion: 10 });
 
     expect(s3Api.downloadBackup).toHaveBeenCalledWith(
       config,
@@ -212,5 +236,24 @@ describe('S3 backup service', () => {
     expect(NativeFile.unlink).toHaveBeenCalledWith(
       '/internal-cache/BackupData-s3-restore.zip',
     );
+  });
+
+  it('rejects queued S3 backup if configuration changed', async () => {
+    jest.mocked(getS3Config).mockResolvedValue({
+      endpoint: 'https://other.example.com',
+      region: 'auto',
+      bucket: 'other-bucket',
+      prefix: 'LNReader/',
+      accessKeyId: 'k',
+      secretAccessKey: 's',
+      forcePathStyle: true,
+      configVersion: 20,
+    });
+
+    await expect(
+      createS3Backup({ backupName: 'my-backup', configVersion: 10 }),
+    ).rejects.toThrow('backupScreen.s3.configurationChanged');
+    expect(packageBackupToArchive).not.toHaveBeenCalled();
+    expect(s3Api.uploadBackup).not.toHaveBeenCalled();
   });
 });

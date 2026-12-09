@@ -5,6 +5,7 @@ export interface S3StoredConfig {
   prefix: string;
   accessKeyId: string;
   forcePathStyle: boolean;
+  configVersion?: number;
 }
 
 export interface S3Config extends S3StoredConfig {

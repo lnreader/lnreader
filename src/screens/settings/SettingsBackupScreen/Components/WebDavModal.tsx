@@ -8,7 +8,7 @@ import {
   testConnection,
 } from '@api/webdav';
 import type { WebDavConfig, WebDavStoredConfig } from '@api/webdav/types';
-import { Button, Dialog } from '@components';
+import { Button, ConfirmationDialog, Dialog } from '@components';
 import {
   getWebDavConfig,
   useWebDavBackup,
@@ -61,6 +61,7 @@ function ConfigureWebDav({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [confirmingHttp, setConfirmingHttp] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -77,7 +78,7 @@ function ConfigureWebDav({
     };
   }, [loadPassword]);
 
-  const handleConnect = async () => {
+  const runConnect = async () => {
     setError('');
     setTesting(true);
     const candidate: WebDavConfig = {
@@ -98,6 +99,14 @@ function ConfigureWebDav({
     } finally {
       setTesting(false);
     }
+  };
+
+  const handleConnect = () => {
+    if (/^http:\/\//i.test(url.trim())) {
+      setConfirmingHttp(true);
+      return;
+    }
+    void runConnect();
   };
 
   return (
@@ -186,6 +195,17 @@ function ConfigureWebDav({
           />
         ) : null}
       </View>
+      <ConfirmationDialog
+        visible={confirmingHttp}
+        title={getString('backupScreen.insecureConnectionTitle')}
+        message={getString('backupScreen.insecureConnectionMessage')}
+        confirmLabel={getString('backupScreen.connectAnyway')}
+        onDismiss={() => setConfirmingHttp(false)}
+        onConfirm={() => {
+          setConfirmingHttp(false);
+          void runConnect();
+        }}
+      />
     </>
   );
 }
@@ -235,15 +255,20 @@ export default function WebDavModal({
     setStep(WebDavStep.CONFIGURE);
   }, [clearConfig]);
 
+  const configVersion = config?.configVersion;
+
   const handleCreateBackup = useCallback(
     (backupName: string, options: BackupOptions) => {
+      if (configVersion === undefined) {
+        return;
+      }
       closeModal();
       backgroundTasks.enqueue({
         name: 'WEBDAV_BACKUP',
-        data: { backupName, options },
+        data: { backupName, options, configVersion },
       });
     },
-    [closeModal],
+    [closeModal, configVersion],
   );
 
   const handleLoadBackups = useCallback(async (): Promise<
@@ -272,13 +297,16 @@ export default function WebDavModal({
 
   const handleRestore = useCallback(
     (item: RemoteBackupListItem) => {
+      if (configVersion === undefined) {
+        return;
+      }
       closeModal();
       backgroundTasks.enqueue({
         name: 'WEBDAV_RESTORE',
-        data: { remotePath: item.id },
+        data: { remotePath: item.id, configVersion },
       });
     },
-    [closeModal],
+    [closeModal, configVersion],
   );
 
   const subtitle =

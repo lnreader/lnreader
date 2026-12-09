@@ -29,7 +29,7 @@ const cleanupFile = async (path: string) => {
 };
 
 export const createS3Backup = async (
-  { backupName, options }: S3BackupData,
+  { backupName, options, configVersion }: S3BackupData,
   setMeta?: TaskProgressUpdater,
 ) => {
   const archivePath = getInternalCachePath('BackupData-s3.zip');
@@ -37,6 +37,9 @@ export const createS3Backup = async (
     const config = await getS3Config();
     if (!config) {
       throw new Error(getString('backupScreen.s3.notConfigured'));
+    }
+    if (config.configVersion !== configVersion) {
+      throw new Error(getString('backupScreen.s3.configurationChanged'));
     }
 
     const backupResult = await packageBackupToArchive(
@@ -87,7 +90,7 @@ export const createS3Backup = async (
 };
 
 export const s3Restore = async (
-  { objectKey }: S3RestoreData,
+  { objectKey, configVersion }: S3RestoreData,
   setMeta?: TaskProgressUpdater,
 ) => {
   const archivePath = getInternalCachePath('BackupData-s3-restore.zip');
@@ -95,6 +98,9 @@ export const s3Restore = async (
     const config = await getS3Config();
     if (!config) {
       throw new Error(getString('backupScreen.s3.notConfigured'));
+    }
+    if (config.configVersion !== configVersion) {
+      throw new Error(getString('backupScreen.s3.configurationChanged'));
     }
 
     setMeta?.(meta => ({

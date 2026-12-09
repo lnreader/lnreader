@@ -21,29 +21,39 @@ const readPassword = async (): Promise<string> => {
   }
 };
 
-export const getWebDavConfig = async (): Promise<WebDavConfig | null> => {
-  const stored = getMMKVObject<WebDavStoredConfig>(WEBDAV_BACKUP_CONFIG);
-  if (!stored?.url?.trim()) {
-    return null;
-  }
-  const password = await readPassword();
-  return {
-    url: normalizeWebDavUrl(stored.url),
-    remotePath: normalizeRemotePath(
-      stored.remotePath || DEFAULT_WEBDAV_REMOTE_PATH,
-    ),
-    username: stored.username ?? '',
-    password,
+export type WebDavResolvedConfig = WebDavConfig & { configVersion: number };
+
+export const getWebDavConfig =
+  async (): Promise<WebDavResolvedConfig | null> => {
+    const stored = getMMKVObject<WebDavStoredConfig>(WEBDAV_BACKUP_CONFIG);
+    if (!stored?.url?.trim() || typeof stored.configVersion !== 'number') {
+      return null;
+    }
+    const password = await readPassword();
+    return {
+      url: normalizeWebDavUrl(stored.url),
+      remotePath: normalizeRemotePath(
+        stored.remotePath || DEFAULT_WEBDAV_REMOTE_PATH,
+      ),
+      username: stored.username ?? '',
+      configVersion: stored.configVersion,
+      password,
+    };
   };
-};
 
 export const saveWebDavConfig = async (config: WebDavConfig): Promise<void> => {
+  const previous = getMMKVObject<WebDavStoredConfig>(WEBDAV_BACKUP_CONFIG);
+  const configVersion = Math.max(
+    Date.now(),
+    (previous?.configVersion ?? 0) + 1,
+  );
   const stored: WebDavStoredConfig = {
     url: normalizeWebDavUrl(config.url),
     remotePath: normalizeRemotePath(
       config.remotePath || DEFAULT_WEBDAV_REMOTE_PATH,
     ),
     username: config.username.trim(),
+    configVersion,
   };
   if (config.password) {
     await SecureStore.setItemAsync(WEBDAV_BACKUP_PASSWORD_KEY, config.password);
@@ -78,7 +88,10 @@ export const useWebDavBackup = () => {
 
   return {
     config: storedConfig,
-    isConfigured: Boolean(storedConfig?.url?.trim()),
+    isConfigured: Boolean(
+      storedConfig?.url?.trim() &&
+      typeof storedConfig?.configVersion === 'number',
+    ),
     loadPassword,
     saveConfig,
     clearConfig,

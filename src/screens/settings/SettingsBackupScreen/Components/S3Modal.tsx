@@ -9,7 +9,7 @@ import {
   testConnection,
 } from '@api/s3';
 import type { S3Config, S3StoredConfig } from '@api/s3/types';
-import { Button, Dialog, SwitchItem } from '@components';
+import { Button, ConfirmationDialog, Dialog, SwitchItem } from '@components';
 import { getS3Config, useS3Backup } from '@hooks/persisted/useS3Backup';
 import { getString } from '@i18n/translations';
 import { backgroundTasks } from '@services/backgroundTasks';
@@ -68,6 +68,7 @@ function ConfigureS3({
   );
   const [showSecret, setShowSecret] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [confirmingHttp, setConfirmingHttp] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -91,7 +92,7 @@ function ConfigureS3({
     secretAccessKey.length > 0 &&
     !testing;
 
-  const handleConnect = async () => {
+  const runConnect = async () => {
     setError('');
     setTesting(true);
     const candidate: S3Config = {
@@ -115,6 +116,14 @@ function ConfigureS3({
     } finally {
       setTesting(false);
     }
+  };
+
+  const handleConnect = () => {
+    if (/^http:\/\//i.test(endpoint.trim())) {
+      setConfirmingHttp(true);
+      return;
+    }
+    void runConnect();
   };
 
   return (
@@ -241,6 +250,17 @@ function ConfigureS3({
           />
         ) : null}
       </View>
+      <ConfirmationDialog
+        visible={confirmingHttp}
+        title={getString('backupScreen.insecureConnectionTitle')}
+        message={getString('backupScreen.insecureConnectionMessage')}
+        confirmLabel={getString('backupScreen.connectAnyway')}
+        onDismiss={() => setConfirmingHttp(false)}
+        onConfirm={() => {
+          setConfirmingHttp(false);
+          void runConnect();
+        }}
+      />
     </>
   );
 }
@@ -299,15 +319,20 @@ export default function S3Modal({ visible, theme, closeModal }: S3ModalProps) {
     setStep(S3Step.CONFIGURE);
   }, [clearConfig]);
 
+  const configVersion = config?.configVersion;
+
   const handleCreateBackup = useCallback(
     (backupName: string, options: BackupOptions) => {
+      if (configVersion === undefined) {
+        return;
+      }
       closeModal();
       backgroundTasks.enqueue({
         name: 'S3_BACKUP',
-        data: { backupName, options },
+        data: { backupName, options, configVersion },
       });
     },
-    [closeModal],
+    [closeModal, configVersion],
   );
 
   const handleLoadBackups = useCallback(async (): Promise<
@@ -336,13 +361,16 @@ export default function S3Modal({ visible, theme, closeModal }: S3ModalProps) {
 
   const handleRestore = useCallback(
     (item: RemoteBackupListItem) => {
+      if (configVersion === undefined) {
+        return;
+      }
       closeModal();
       backgroundTasks.enqueue({
         name: 'S3_RESTORE',
-        data: { objectKey: item.id },
+        data: { objectKey: item.id, configVersion },
       });
     },
-    [closeModal],
+    [closeModal, configVersion],
   );
 
   const subtitle =

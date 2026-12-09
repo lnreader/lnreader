@@ -79,6 +79,40 @@ describe('background task definitions', () => {
     );
   });
 
+  it('serializes all backup and restore providers on one shared queue', () => {
+    const s3Backup: BackgroundTask = {
+      name: 'S3_BACKUP',
+      data: { backupName: 'a', configVersion: 1 },
+    };
+    const webDavBackup: BackgroundTask = {
+      name: 'WEBDAV_BACKUP',
+      data: { backupName: 'b', configVersion: 1 },
+    };
+    const localBackup: BackgroundTask = {
+      name: 'LOCAL_BACKUP',
+      data: { destinationUri: 'file://out.zip' },
+    };
+    const s3Restore: BackgroundTask = {
+      name: 'S3_RESTORE',
+      data: { objectKey: 'LNReader/a.zip', configVersion: 1 },
+    };
+
+    const sharedQueue = getBackgroundTaskQueueName(s3Backup);
+    expect(getBackgroundTaskQueueName(webDavBackup)).toBe(sharedQueue);
+    expect(getBackgroundTaskQueueName(localBackup)).toBe(sharedQueue);
+    expect(getBackgroundTaskQueueName(s3Restore)).toBe(sharedQueue);
+    expect(
+      willTaskWaitInQueue(webDavBackup, [
+        {
+          id: 's3-1',
+          task: s3Backup,
+          state: 'running',
+          meta: createBackgroundTaskMetadata(s3Backup, true),
+        },
+      ]),
+    ).toBe(true);
+  });
+
   it('only reports queueing when a lane or the global limit blocks a task', () => {
     const createDownload = (pluginId: string): BackgroundTask => ({
       name: 'DOWNLOAD_CHAPTER',

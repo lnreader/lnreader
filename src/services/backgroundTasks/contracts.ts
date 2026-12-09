@@ -16,19 +16,23 @@ export type SelfHostData = {
 export type WebDavBackupData = {
   backupName: string;
   options?: BackupOptions;
+  configVersion: number;
 };
 
 export type WebDavRestoreData = {
   remotePath: string;
+  configVersion: number;
 };
 
 export type S3BackupData = {
   backupName: string;
   options?: BackupOptions;
+  configVersion: number;
 };
 
 export type S3RestoreData = {
   objectKey: string;
+  configVersion: number;
 };
 
 export type DriveBackupData =
