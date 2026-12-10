@@ -761,6 +761,7 @@ export interface StringMap {
   'statsScreen.topNovelsByTimeSpent': 'string';
   'statsScreen.topCategoriesByTimeSpent': 'string';
   'statsScreen.totalTimeSpent': 'string';
+  'statsScreen.timeTrackingOff': 'string';
   'statsScreen.showNovels': 'string';
   'statsScreen.showCategories': 'string';
   'statsScreen.plugins': 'string';
