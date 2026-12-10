@@ -463,6 +463,72 @@ const seekbarClass = (pageReader: { hidden: { val: boolean } }): string => {
   }).trim();
 };
 
+type MockTtsSession = {
+  progress: { index: number; total: number };
+  state: string;
+};
+const ttsSession = (
+  jest.requireMock('../../hooks/useTtsSession') as {
+    useTtsSession(): MockTtsSession;
+  }
+).useTtsSession();
+
+const setTts = (
+  view: ReturnType<typeof render>,
+  update: Partial<MockTtsSession>,
+) => {
+  Object.assign(ttsSession, update);
+  view.rerender(ui());
+};
+
+describe('WebViewReader speech progress', () => {
+  beforeEach(() => {
+    mockInstalledPlugins.length = 0;
+    mockStoredReaderSettings = undefined;
+    mockSaveProgress.mockClear();
+  });
+
+  afterEach(() => {
+    Object.assign(ttsSession, {
+      progress: { index: 0, total: 0 },
+      state: 'idle',
+    });
+  });
+
+  it.each(['loading', 'completed'])(
+    'saves a chapter heard to its end as read once speech reaches %s',
+    state => {
+      const view = renderLoadedReader();
+      setTts(view, { state: 'playing' });
+      mockSaveProgress.mockClear();
+
+      setTts(view, { state });
+      expect(mockSaveProgress).toHaveBeenCalledTimes(1);
+      expect(mockSaveProgress).toHaveBeenCalledWith(100);
+
+      // A new `saveProgress` does not save the same speech state again.
+      mockContext = { ...mockContext, saveProgress: jest.fn() };
+      view.rerender(ui());
+      expect(mockContext.saveProgress).not.toHaveBeenCalled();
+      expect(mockSaveProgress).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('saves the paragraphs already spoken while speech plays', () => {
+    const view = renderLoadedReader();
+    setTts(view, { progress: { index: 3, total: 10 } });
+    expect(mockSaveProgress).not.toHaveBeenCalled();
+
+    setTts(view, { state: 'playing' });
+    setTts(view, { progress: { index: 5, total: 10 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(50);
+
+    setTts(view, { state: 'paused', progress: { index: 6, total: 9 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(66);
+    expect(mockSaveProgress).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('WebViewReader page reload', () => {
   beforeEach(() => {
     mockInstalledPlugins.length = 0;

@@ -322,10 +322,25 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     readerSettingsRef.current = readerSettings;
   }, [readerSettings]);
 
+  // Kept in refs so that a new `saveProgress` does not save a speech state or
+  // position again, possibly to a chapter that it does not belong to.
+  const saveProgressRef = useRef(saveProgress);
+  const ttsStateRef = useRef(ttsState);
   useEffect(() => {
+    saveProgressRef.current = saveProgress;
+  }, [saveProgress]);
+
+  useEffect(() => {
+    ttsStateRef.current = ttsState;
     isTTSReadingRef.current = ttsState === 'playing';
     if (ttsState === 'idle' || ttsState === 'error') {
       cancelTtsTransition();
+    }
+    // The native queue reached its end: the chapter was heard to the end.
+    // Saved from here, before any move to the next chapter, because the page
+    // only saves on scroll, which Android pauses while the screen is off.
+    if (ttsState === 'loading' || ttsState === 'completed') {
+      saveProgressRef.current(100);
     }
     webViewRef.current?.injectJavaScript(`
       window.tts?.setPlaybackState?.(${JSON.stringify(ttsState)});
@@ -448,6 +463,17 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       `);
     }
   }, [ttsProgress, webViewRef]);
+
+  // The paragraphs already spoken, so that the position is kept while the page
+  // cannot scroll. Reaching the end is saved from the speech state instead.
+  useEffect(() => {
+    const state = ttsStateRef.current;
+    if (ttsProgress.total > 0 && (state === 'playing' || state === 'paused')) {
+      saveProgressRef.current(
+        Math.floor((ttsProgress.index / ttsProgress.total) * 100),
+      );
+    }
+  }, [ttsProgress]);
 
   useEffect(() => {
     if (activeChapterIdRef.current !== chapter.id) {
