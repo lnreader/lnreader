@@ -265,6 +265,36 @@ describe('installPlugin', () => {
   });
 });
 
+describe('installPlugin download timeout', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('gives up on a download that never answers instead of hanging', async () => {
+    jest.useFakeTimers();
+    const plugin = {
+      id: 'stalled',
+      name: 'Stalled plugin',
+      url: 'https://example.com/stalled.js',
+    } as PluginItem;
+    jest.spyOn(global, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          );
+        }),
+    );
+
+    const outcome = installPlugin(plugin).then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    await jest.advanceTimersByTimeAsync(15000);
+
+    await expect(outcome).resolves.toBe('aborted');
+    expect(getPlugin('stalled')).toBeUndefined();
+  });
+});
+
 describe('getFilterSuggestions', () => {
   it('returns no suggestions for a plugin without the optional method', async () => {
     jest

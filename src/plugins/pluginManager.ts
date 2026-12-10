@@ -157,12 +157,27 @@ const migrateLegacyPluginFiles = async (pluginId: string) => {
   }
 };
 
+const PLUGIN_DOWNLOAD_TIMEOUT_MS = 15 * 1000;
+
 const installPlugin = async (
   _plugin: PluginItem,
 ): Promise<Plugin | undefined> => {
-  const rawCode = await fetch(_plugin.url, {
-    headers: { 'pragma': 'no-cache', 'cache-control': 'no-cache' },
-  }).then(res => res.text());
+  // Without a limit, a stalled connection would hang this forever, and with it
+  // the app's startup when a missing plugin is re-downloaded there.
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    PLUGIN_DOWNLOAD_TIMEOUT_MS,
+  );
+  let rawCode: string;
+  try {
+    rawCode = await fetch(_plugin.url, {
+      headers: { 'pragma': 'no-cache', 'cache-control': 'no-cache' },
+      signal: controller.signal,
+    }).then(res => res.text());
+  } finally {
+    clearTimeout(timer);
+  }
   const plugin = initPlugin(_plugin.id, rawCode);
   if (!plugin) {
     return undefined;
