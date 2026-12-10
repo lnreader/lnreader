@@ -65,6 +65,7 @@ import {
 } from '../utils/ttsControllerPosition';
 import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
 import { createReaderLinkHandlers } from '../utils/handleReaderLink';
+import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 
 export type WebViewPostEvent = {
   type: string;
@@ -412,7 +413,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         if (timerExpiredAtBoundary) {
           cancelSleepTimer();
         }
-      } catch {
+      } catch (e) {
+        recordNonFatalError('reader.ttsTransition', e);
         stopTts();
       } finally {
         if (transitionGeneration === ttsTransitionGenerationRef.current) {
@@ -906,6 +908,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         html: applyTextModifications(next.html, removeText, replaceText),
       });
     } catch (e) {
+      recordNonFatalError('reader.infiniteScroll', e);
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));
     }
   };

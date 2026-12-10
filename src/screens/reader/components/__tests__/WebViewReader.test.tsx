@@ -6,6 +6,10 @@ import * as Linking from 'expo-linking';
 import * as customCode from '@utils/customCode';
 import { act, render } from '@test-utils';
 import type { ChapterInfo, NovelInfo } from '@database/types';
+import {
+  clearRecentNonFatalErrors,
+  getRecentNonFatalErrors,
+} from '@services/crashLogs/recentErrors';
 import WebViewReader, { CHAPTER_SWAP_TIMEOUT_MS } from '../WebViewReader';
 
 type WebViewProps = {
@@ -255,10 +259,12 @@ describe('WebViewReader chapter changes', () => {
   beforeEach(() => {
     mockInstalledPlugins.length = 0;
     mockStoredReaderSettings = undefined;
+    clearRecentNonFatalErrors();
   });
 
   afterEach(() => {
     mockStoredReaderSettings = undefined;
+    clearRecentNonFatalErrors();
   });
 
   it('swaps the next chapter into the loaded page', () => {
@@ -439,6 +445,38 @@ describe('WebViewReader chapter changes', () => {
     expect(
       scripts.some(script => script.includes('window.continuousScroll?.fail(')),
     ).toBe(false);
+  });
+
+  it('records a non-fatal crash log entry when continuous-next fails', async () => {
+    const view = renderLoadedReader();
+    const loadChapterAfter = jest
+      .fn()
+      .mockRejectedValue(
+        new TypeError('Cannot convert undefined value to object'),
+      );
+    mockContext = {
+      ...mockContext,
+      loadChapterAfter,
+    };
+    view.rerender(ui());
+
+    await act(async () => {
+      mockWebView.props!.onMessage({
+        nativeEvent: {
+          data: JSON.stringify({ type: 'continuous-next', chapterId: 1 }),
+        },
+      });
+    });
+
+    expect(
+      injected().some(script =>
+        script.includes('window.continuousScroll?.fail('),
+      ),
+    ).toBe(true);
+    const entries = getRecentNonFatalErrors();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toContain('(reader.infiniteScroll)');
+    expect(entries[0]).toContain('Cannot convert undefined value to object');
   });
 });
 
