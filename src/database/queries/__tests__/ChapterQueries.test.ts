@@ -10,6 +10,7 @@ import { insertTestNovel, insertTestChapter, clearAllTables } from './testData';
 import { chapterSchema } from '@database/schema';
 import { eq } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
+import dayjs from 'dayjs';
 
 import {
   markChapterRead,
@@ -1736,28 +1737,59 @@ describe('ChapterQueries', () => {
     const db = getTestDb();
     const novel = await insertTestNovel(db);
     const other = await insertTestNovel(db);
+    const localDay = (time: string) => dayjs(time).format('YYYY-MM-DD');
+    const day = localDay('2026-11-20T11:00:00Z');
+    const previousDay = localDay('2026-11-19T11:00:00Z');
     const morning = await insertTestChapter(db, novel, {
-      updatedTime: '2026-11-20T09:00:00Z',
+      updatedTime: '2026-11-20T11:00:00Z',
     });
     const evening = await insertTestChapter(db, novel, {
-      updatedTime: '2026-11-20T18:00:00Z',
+      updatedTime: '2026-11-20T11:30:00Z',
     });
-    await insertTestChapter(db, novel, { updatedTime: '2026-11-21T09:00:00Z' });
-    await insertTestChapter(db, other, { updatedTime: '2026-11-20T09:00:00Z' });
+    await insertTestChapter(db, novel, { updatedTime: '2026-11-21T11:00:00Z' });
+    await insertTestChapter(db, other, { updatedTime: '2026-11-20T11:00:00Z' });
     const otherUpdate = await insertTestChapter(db, other, {
-      updatedTime: '2026-11-19T09:00:00Z',
+      updatedTime: '2026-11-19T11:00:00Z',
     });
 
     const rows = await getGroupedUpdateChaptersQuery([
-      [novel, '2026-11-20'],
-      [other, '2026-11-19'],
+      [novel, day],
+      [other, previousDay],
     ]).all();
 
     expect(rows.map(({ id, updateDate }) => [id, updateDate])).toEqual([
-      [evening, '2026-11-20'],
-      [morning, '2026-11-20'],
-      [otherUpdate, '2026-11-19'],
+      [evening, day],
+      [morning, day],
+      [otherUpdate, previousDay],
     ]);
+  });
+
+  it('groups updates by the local day of their UTC timestamp', async () => {
+    const db = getTestDb();
+    const novel = await insertTestNovel(db);
+    // 20:10 on Dec 7 in the pinned test zone (jest.config.js), Dec 8 in UTC.
+    const utcChapter = await insertTestChapter(db, novel, {
+      updatedTime: '2026-12-08T04:10:00.000Z',
+    });
+    const legacyChapter = await insertTestChapter(db, novel, {
+      updatedTime: '2026-12-01 23:30:00',
+    });
+
+    const overview = await getUpdatedOverviewFromDb();
+    expect(overview.map(({ updateDate }) => updateDate)).toEqual([
+      '2026-12-07',
+      '2026-12-01',
+    ]);
+    expect(
+      (await getDetailedUpdatesFromDb(novel, false, '2026-12-07')).map(
+        c => c.id,
+      ),
+    ).toEqual([utcChapter]);
+    expect(
+      (await getDetailedUpdatesFromDb(novel, false, '2026-12-01')).map(
+        c => c.id,
+      ),
+    ).toEqual([legacyChapter]);
   });
 
   it('loads chapter details only for singleton downloads and requested novels', async () => {

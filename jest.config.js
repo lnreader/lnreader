@@ -1,4 +1,8 @@
 // jest.config.js
+
+// Pin a zone west of UTC so date logic that confuses UTC and local days fails
+// in CI (which runs in UTC) instead of only on users' devices.
+process.env.TZ = 'America/Los_Angeles';
 const baseModuleNameMapper = {
   '^@components$': '<rootDir>/src/components/index',
   '^@components/(.*)$': '<rootDir>/src/components/$1',
