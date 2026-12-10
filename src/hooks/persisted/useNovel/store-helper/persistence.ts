@@ -61,7 +61,12 @@ const isValidNovelSettings = (value: unknown): value is NovelSettings => {
 };
 
 const isValidChapterLike = (value: unknown): value is ChapterInfo => {
-  return isRecord(value) && typeof value.id === 'number';
+  return (
+    isRecord(value) &&
+    typeof value.id === 'number' &&
+    typeof value.path === 'string' &&
+    value.path.length > 0
+  );
 };
 
 export const createNovelPersistenceBridge = (
