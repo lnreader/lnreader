@@ -1605,4 +1605,154 @@ describe('LAST_READ_PREFIX reconciliation during restoreData', () => {
     );
     expect(MMKVStorage.set).toHaveBeenCalledWith(unmappedKey, unmappedRaw);
   });
+
+  it('keeps restoring other novels, plugins, and downloaded mappings when reconciling one novel fails', async () => {
+    const novel2Path = 'second-novel';
+    const lastReadKey2 = `LAST_READ_PREFIX_${PLUGIN_ID}_${novel2Path}`;
+    const ch2Path = `${novel2Path}/12`;
+    const staleEntry1 = makeBackupChapter(24788, 1, '2026-12-09 21:36:08');
+    const staleEntry2 = {
+      ...makeBackupChapter(24789, 2, '2026-12-09 22:00:00'),
+      path: ch2Path,
+    };
+    const restoredRow2 = {
+      ...makeBackupChapter(502, 2, '2026-12-09 22:00:00'),
+      path: ch2Path,
+    };
+    const backupNovel1 = {
+      id: 1,
+      pluginId: PLUGIN_ID,
+      path: NOVEL_PATH,
+      name: 'First Novel',
+      chapters: [makeBackupChapter(24788, 1, '2026-12-09 21:36:08')],
+    };
+    const backupNovel2 = {
+      id: 2,
+      pluginId: PLUGIN_ID,
+      path: novel2Path,
+      name: 'Second Novel',
+      chapters: [staleEntry2],
+    };
+    const manifest = JSON.stringify({
+      appVersion: '2.1.5',
+      formatVersion: 2,
+      sections: {
+        library: true,
+        settings: true,
+        plugins: true,
+        downloadedFiles: false,
+      },
+    });
+    const pluginsList = [
+      {
+        id: PLUGIN_ID,
+        name: 'Fenrir',
+        site: 'https://example.com',
+        version: '1.0.0',
+        icon: '',
+        lang: 'en',
+        url: '',
+      },
+    ];
+    jest.mocked(NativeFile.exists).mockImplementation(async path => {
+      if (path.endsWith('/Version.json')) return true;
+      if (path.endsWith('/NovelAndChapters')) return true;
+      if (path.endsWith('/Category.json')) return true;
+      if (path.endsWith('/Setting.json')) return true;
+      if (path.endsWith('/Plugins.json')) return true;
+      return false;
+    });
+    jest.mocked(NativeFile.fileSize).mockResolvedValue(128);
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: '1.json',
+        path: '/cache/NovelAndChapters/1.json',
+        isDirectory: false,
+      },
+      {
+        name: '2.json',
+        path: '/cache/NovelAndChapters/2.json',
+        isDirectory: false,
+      },
+    ]);
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith('/Version.json')) return manifest;
+      if (path.endsWith('/NovelAndChapters/1.json')) {
+        return JSON.stringify(backupNovel1);
+      }
+      if (path.endsWith('/NovelAndChapters/2.json')) {
+        return JSON.stringify(backupNovel2);
+      }
+      if (path.endsWith('/Category.json')) return '[]';
+      if (path.endsWith('/Setting.json')) {
+        return JSON.stringify({
+          [LAST_READ_KEY]: JSON.stringify(staleEntry1),
+          [lastReadKey2]: JSON.stringify(staleEntry2),
+        });
+      }
+      if (path.endsWith('/Plugins.json')) {
+        return JSON.stringify(pluginsList);
+      }
+      throw new Error(`Unexpected readFile: ${path}`);
+    });
+    jest.mocked(_restoreNovelsAndChapters).mockResolvedValue([
+      {
+        mapping: {
+          pluginId: PLUGIN_ID,
+          backupNovelId: 1,
+          restoredNovelId: 1,
+          chapters: [],
+        },
+      },
+      {
+        mapping: {
+          pluginId: PLUGIN_ID,
+          backupNovelId: 2,
+          restoredNovelId: 2,
+          chapters: [],
+        },
+      },
+    ]);
+    jest
+      .mocked(getChapterByPath)
+      .mockRejectedValueOnce(new Error('sqlite busy'))
+      .mockResolvedValueOnce(restoredRow2);
+
+    const result = await restoreData('/cache');
+
+    expect(result.novelCount).toBe(2);
+    expect(result.novelMappings).toHaveLength(2);
+    expect(result.failedSectionCount).toBe(1);
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      lastReadKey2,
+      JSON.stringify(restoredRow2),
+    );
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      'INSTALL_PLUGINS',
+      JSON.stringify(pluginsList),
+    );
+  });
+
+  it('records a warning without aborting restore when getAllNovels fails during settings-only lastRead reconciliation', async () => {
+    const staleEntry = makeBackupChapter(24788, 1, '2026-12-09 21:36:08');
+    setupBackup({
+      sections: {
+        library: false,
+        settings: true,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      settingsData: {
+        [LAST_READ_KEY]: JSON.stringify(staleEntry),
+      },
+    });
+    jest
+      .mocked(getAllNovels)
+      .mockRejectedValueOnce(new Error('db read failed'));
+
+    const result = await restoreData('/cache');
+
+    expect(result.settingsRestored).toBe(true);
+    expect(result.failedSectionCount).toBe(1);
+  });
 });

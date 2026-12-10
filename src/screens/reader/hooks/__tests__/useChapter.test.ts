@@ -435,6 +435,48 @@ describe('useChapter', () => {
     expect(result.current.chapterText).toBe('SANITIZED:real chapter 231 body');
   });
 
+  it('opens a downloaded restored chapter offline when the stale route chapter fails to load', async () => {
+    const staleRouteChapter = {
+      ...initialChapter,
+      id: 24788,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+    };
+    const realChapter = {
+      ...initialChapter,
+      id: 231,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+      isDownloaded: true,
+    };
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockGetDbChapter.mockImplementation(async (id: number) =>
+      id === 24788 ? undefined : realChapter,
+    );
+    mockGetChapterByPath.mockResolvedValue(realChapter);
+    (NativeFile.readFile as jest.Mock).mockImplementation(
+      async (filePath: string) => {
+        if (filePath.includes('/231/')) {
+          return 'offline restored body';
+        }
+        throw new Error('File not found');
+      },
+    );
+    mockFetchChapter.mockRejectedValue(new Error('Network request failed'));
+
+    const { result } = renderHook(() => useFlatChapter(staleRouteChapter));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.chapter.id).toBe(231);
+    expect(result.current.chapterText).toBe('SANITIZED:offline restored body');
+    expect(store.chapterTextCache.remove).toHaveBeenCalledWith(24788);
+  });
+
   it('updates chapter progress, caps at 100, and marks chapter read/tracker progress near completion', async () => {
     const store = createStore();
     const updateAllTrackedNovels = jest.fn();

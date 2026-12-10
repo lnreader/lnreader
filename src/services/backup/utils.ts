@@ -209,44 +209,66 @@ const reconcileRestoredLastRead = async ({
     { restoredNovelId: number; hasReadTime: boolean }
   >;
   lastReadFromSettings: Map<string, string>;
-}) => {
+}): Promise<boolean> => {
+  let hasFailures = false;
+
   for (const [lastReadKey, entry] of restoredNovelsByLastReadKey) {
     const raw = lastReadFromSettings.get(lastReadKey);
     lastReadFromSettings.delete(lastReadKey);
-    if (raw === undefined && !entry.hasReadTime) {
-      syncLastReadKey(lastReadKey, undefined);
-      continue;
+    try {
+      if (raw === undefined && !entry.hasReadTime) {
+        syncLastReadKey(lastReadKey, undefined);
+        continue;
+      }
+      const resolved = await resolveRestoredLastRead(
+        entry.restoredNovelId,
+        raw,
+        entry.hasReadTime,
+      );
+      syncLastReadKey(lastReadKey, resolved, raw !== undefined);
+    } catch {
+      hasFailures = true;
     }
-    const resolved = await resolveRestoredLastRead(
-      entry.restoredNovelId,
-      raw,
-      entry.hasReadTime,
-    );
-    syncLastReadKey(lastReadKey, resolved, raw !== undefined);
   }
 
   if (lastReadFromSettings.size === 0) {
-    return;
+    return hasFailures;
   }
 
-  const existingNovelsByLastReadKey = new Map(
-    (await getAllNovels()).map(novel => [
-      keyContract.lastRead({
-        pluginId: novel.pluginId,
-        novelPath: novel.path,
-      }),
-      novel.id,
-    ]),
-  );
-  for (const [lastReadKey, raw] of lastReadFromSettings) {
-    const existingNovelId = existingNovelsByLastReadKey.get(lastReadKey);
-    if (existingNovelId === undefined) {
-      MMKVStorage.set(lastReadKey, raw);
-      continue;
-    }
-    const resolved = await resolveRestoredLastRead(existingNovelId, raw, true);
-    syncLastReadKey(lastReadKey, resolved, true);
+  let existingNovelsByLastReadKey: Map<string, number>;
+  try {
+    existingNovelsByLastReadKey = new Map(
+      (await getAllNovels()).map(novel => [
+        keyContract.lastRead({
+          pluginId: novel.pluginId,
+          novelPath: novel.path,
+        }),
+        novel.id,
+      ]),
+    );
+  } catch {
+    return true;
   }
+
+  for (const [lastReadKey, raw] of lastReadFromSettings) {
+    try {
+      const existingNovelId = existingNovelsByLastReadKey.get(lastReadKey);
+      if (existingNovelId === undefined) {
+        MMKVStorage.set(lastReadKey, raw);
+        continue;
+      }
+      const resolved = await resolveRestoredLastRead(
+        existingNovelId,
+        raw,
+        true,
+      );
+      syncLastReadKey(lastReadKey, resolved, true);
+    } catch {
+      hasFailures = true;
+    }
+  }
+
+  return hasFailures;
 };
 
 export const CACHE_DIR_PATH =
@@ -895,10 +917,14 @@ export const restoreData = async (
     }
   }
 
-  await reconcileRestoredLastRead({
-    restoredNovelsByLastReadKey,
-    lastReadFromSettings,
-  });
+  if (
+    await reconcileRestoredLastRead({
+      restoredNovelsByLastReadKey,
+      lastReadFromSettings,
+    })
+  ) {
+    failedSectionCount++;
+  }
 
   // installed plugin registry
   if (manifest.sections.plugins) {

@@ -416,14 +416,18 @@ export default function useChapter(
       markChapterRequest();
 
       try {
-        // Start the text load first: it is the only thing needed to paint.
+        // Start the text load first: it is the only thing needed to paint,
+        // but resolve DB identity before awaiting it so a stale route ID
+        // failing offline never masks a downloaded chapter under its new ID.
         const hadCachedRequested =
           chapterTextCache.read(requested.id) !== undefined;
         const htmlPromise = loadChapterHtml(requested);
-        const [dbChapterById, initialHtml] = await Promise.all([
-          navChapter ? undefined : getDbChapter(requested.id),
-          htmlPromise,
-        ]);
+        if (typeof htmlPromise !== 'string') {
+          htmlPromise.catch(() => {});
+        }
+        const dbChapterById = navChapter
+          ? undefined
+          : await getDbChapter(requested.id);
         if (isStale() || canCommit?.() === false) {
           return;
         }
@@ -451,7 +455,7 @@ export default function useChapter(
         const chap = dbChapter ?? requested;
         const html = identityChanged
           ? await loadChapterHtml(dbChapter!)
-          : initialHtml;
+          : await htmlPromise;
         if (isStale() || canCommit?.() === false) {
           return;
         }
