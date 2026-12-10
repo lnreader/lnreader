@@ -313,12 +313,27 @@ const SettingsTranslationScreen = ({
         onDismiss={languageModal.setFalse}
         onSelect={value => setTranslationSettings({ targetLang: value })}
       />
+      <ChoiceModal
+        title={editingField ? getString(editingField.labelKey) : ''}
+        choices={(editingField?.choices ?? []).map(value => ({
+          value,
+          label: value,
+        }))}
+        selected={editingField ? fieldValue(editingField) : ''}
+        visible={editingField?.choices !== undefined}
+        onDismiss={() => setEditingField(undefined)}
+        onSelect={value => {
+          if (editingField) {
+            setProviderConfig({ [editingField.key]: value });
+          }
+        }}
+      />
       <TextFieldModal
         title={editingField ? getString(editingField.labelKey) : ''}
         value={editingField ? fieldValue(editingField) : ''}
         multiline={editingField?.multiline}
         keyboardType={editingField?.keyboardType}
-        visible={editingField !== undefined}
+        visible={editingField !== undefined && !editingField.choices}
         onDismiss={() => setEditingField(undefined)}
         onSubmit={value => {
           if (!editingField) {

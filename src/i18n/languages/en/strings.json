@@ -1043,7 +1043,7 @@
   "translation": {
     "failed": "Translation failed",
     "nothingToTranslate": "Nothing to translate in this chapter",
-    "partialFailure": "%{failed} of %{total} sections failed to translate",
+    "partialFailure": "%{failed} of %{total} sections failed to translate. Turn translation off and on again to retry.",
     "bulkFailures": "%{failed} of %{total} chapters failed to translate"
   },
   "translationSettings": {
@@ -1092,7 +1092,8 @@
     "clearAll": "Clear all translations",
     "clearAllDesc": "Delete cached translated chapters. Originals are kept.",
     "clearAllConfirm": "Translated chapters will be deleted for every novel. Downloaded originals are not affected.",
-    "cleared": "Deleted %{count} translated chapters"
+    "cleared": "Deleted %{count} translated chapters",
+    "method": "Request method"
   },
   "novelTranslation": {
     "title": "Translation",

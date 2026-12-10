@@ -99,8 +99,37 @@ beforeEach(() => {
   mockedTranslate.mockResolvedValue(okResult('<p>traduit</p>'));
 });
 
+const mockLoadChapter = jest.fn();
+
+type HookProps = {
+  documentChapter: ChapterInfo;
+  activeChapter: ChapterInfo;
+  html: string;
+};
+
+/**
+ * `documentChapter` is what `html` belongs to; `activeChapter` is the one
+ * being read. They only differ once infinite scrolling has moved the reader
+ * into a chapter appended below the document.
+ */
+const renderWith = (initialProps: HookProps) =>
+  renderHook<ReturnType<typeof useChapterTranslation>, HookProps>(
+    ({ documentChapter, activeChapter, html }) =>
+      useChapterTranslation(novel, {
+        documentChapter,
+        activeChapter,
+        originalHtml: html,
+        loadChapter: mockLoadChapter,
+      }),
+    { initialProps },
+  );
+
 const render = () =>
-  renderHook(() => useChapterTranslation(novel, chapter, ORIGINAL));
+  renderWith({
+    documentChapter: chapter,
+    activeChapter: chapter,
+    html: ORIGINAL,
+  });
 
 describe('availability', () => {
   it('hides the control when translation is disabled', () => {
@@ -279,11 +308,10 @@ describe('toggling', () => {
 
 describe('chapter changes', () => {
   it('drops the previous chapter’s translation', async () => {
-    const { result, rerender } = renderHook<
-      ReturnType<typeof useChapterTranslation>,
-      { chap: ChapterInfo; html: string }
-    >(({ chap, html }) => useChapterTranslation(novel, chap, html), {
-      initialProps: { chap: chapter, html: ORIGINAL },
+    const { result, rerender } = renderWith({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
     });
 
     await act(async () => result.current.translation.toggleTranslation());
@@ -292,7 +320,11 @@ describe('chapter changes', () => {
     );
 
     const nextChapter = { ...chapter, id: 8 } as ChapterInfo;
-    rerender({ chap: nextChapter, html: '<p>next chapter</p>' });
+    rerender({
+      documentChapter: nextChapter,
+      activeChapter: nextChapter,
+      html: '<p>next chapter</p>',
+    });
 
     // Critical: never show chapter 7's translation against chapter 8's text.
     expect(result.current.displayedHtml).toBe('<p>next chapter</p>');
@@ -360,5 +392,209 @@ describe('per-novel settings', () => {
       expect.anything(),
       expect.objectContaining({ targetLang: 'fr' }),
     );
+  });
+});
+
+describe('infinite scrolling', () => {
+  const appended = { ...chapter, id: 8, name: 'Ch 2' } as ChapterInfo;
+
+  it('never caches the document chapter’s text under the appended chapter’s id', async () => {
+    setNovelSettings({ autoTranslate: true });
+    const { rerender } = renderWith({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+
+    // Scrolling into an appended chapter changes the active chapter while the
+    // document — and so the HTML — still belongs to chapter 7.
+    rerender({
+      documentChapter: chapter,
+      activeChapter: appended,
+      html: ORIGINAL,
+    });
+
+    // The wrong call, if any, only happens after an async cache read, so a
+    // bare waitFor would pass before it had the chance to.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(mockedTranslate).toHaveBeenCalledTimes(1);
+    expect(mockedReadCached).not.toHaveBeenCalledWith(
+      expect.objectContaining({ chapterId: appended.id }),
+      expect.anything(),
+    );
+    for (const [location, options] of mockedTranslate.mock.calls) {
+      expect(location.chapterId).toBe(chapter.id);
+      expect(options.html).toBe(ORIGINAL);
+    }
+  });
+
+  it('rebuilds the document around the appended chapter before translating it', async () => {
+    const { result } = renderWith({
+      documentChapter: chapter,
+      activeChapter: appended,
+      html: ORIGINAL,
+    });
+
+    await act(async () => result.current.translation.toggleTranslation());
+
+    expect(mockLoadChapter).toHaveBeenCalledWith(appended);
+    // Translating now would pair chapter 7's HTML with chapter 8.
+    expect(mockedTranslate).not.toHaveBeenCalled();
+  });
+
+  it('translates the appended chapter once it becomes the document', async () => {
+    const { result, rerender } = renderWith({
+      documentChapter: chapter,
+      activeChapter: appended,
+      html: ORIGINAL,
+    });
+    await act(async () => result.current.translation.toggleTranslation());
+
+    rerender({
+      documentChapter: appended,
+      activeChapter: appended,
+      html: '<p>chapter two</p>',
+    });
+
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+    expect(mockedTranslate.mock.calls[0][0]).toMatchObject({ chapterId: 8 });
+    expect(mockedTranslate.mock.calls[0][1].html).toBe('<p>chapter two</p>');
+  });
+
+  it('does not swap in a translation that finishes after the reader scrolled on', async () => {
+    let finish: (
+      value: Awaited<ReturnType<typeof translateChapter>>,
+    ) => void = () => {};
+    mockedTranslate.mockImplementation(
+      () => new Promise(resolve => (finish = resolve)),
+    );
+    const { result, rerender } = renderWith({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+    await act(async () => result.current.translation.toggleTranslation());
+
+    rerender({
+      documentChapter: chapter,
+      activeChapter: appended,
+      html: ORIGINAL,
+    });
+    await act(async () => finish(okResult('<p>traduit</p>')));
+
+    // Swapping the document now would throw the reader back to chapter 7.
+    expect(result.current.displayedHtml).toBe(ORIGINAL);
+  });
+});
+
+describe('automatic attempts', () => {
+  it('tries auto-translate once per chapter instead of looping on failure', async () => {
+    setNovelSettings({ autoTranslate: true });
+    mockedTranslate.mockRejectedValue(new Error('no key'));
+
+    const { result } = render();
+
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(result.current.translation.translating).toBe(false),
+    );
+    // Give a looping effect every chance to fire again.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(mockedTranslate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not loop when the chapter has nothing to translate', async () => {
+    setNovelSettings({ autoTranslate: true });
+    mockedTranslate.mockResolvedValue({
+      html: ORIGINAL,
+      totalChunks: 0,
+      failures: [],
+      complete: true,
+      empty: true,
+    });
+
+    render();
+
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(mockedTranslate).toHaveBeenCalledTimes(1);
+  });
+
+  it('still lets a tap retry after an automatic attempt failed', async () => {
+    setNovelSettings({ autoTranslate: true });
+    mockedTranslate.mockRejectedValueOnce(new Error('flaky'));
+
+    const { result } = render();
+    await waitFor(() =>
+      expect(result.current.translation.translating).toBe(false),
+    );
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+
+    await act(async () => result.current.translation.toggleTranslation());
+
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>traduit</p>'),
+    );
+    expect(mockedTranslate).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again when the target language changes', async () => {
+    setNovelSettings({ autoTranslate: true });
+    mockedTranslate.mockRejectedValue(new Error('unsupported'));
+
+    const { rerender } = render();
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+
+    setNovelSettings({ autoTranslate: true, targetLang: 'de' });
+    rerender({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('retrying a partial translation', () => {
+  const partial = {
+    html: '<p>partly</p>',
+    totalChunks: 2,
+    failures: [
+      {
+        chunkIndex: 1,
+        start: 40,
+        count: 40,
+        kind: 'rate-limit' as const,
+        retryable: true,
+        message: 'slow down',
+      },
+    ],
+    complete: false,
+    empty: false,
+  };
+
+  it('translates again when a partial result is turned off and on', async () => {
+    mockedTranslate.mockResolvedValueOnce(partial);
+    const { result } = render();
+
+    await act(async () => result.current.translation.toggleTranslation());
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>partly</p>'),
+    );
+    await act(async () => result.current.translation.toggleTranslation());
+    await act(async () => result.current.translation.toggleTranslation());
+
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>traduit</p>'),
+    );
+    expect(mockedTranslate).toHaveBeenCalledTimes(2);
   });
 });

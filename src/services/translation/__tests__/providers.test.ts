@@ -160,6 +160,25 @@ describe('fillPromptTemplate', () => {
 });
 
 describe('parseJsonArrayResponse', () => {
+  it('accepts an array wrapped in a translations object', () => {
+    // JSON modes routinely make models wrap the requested array this way.
+    expect(
+      parseJsonArrayResponse('{"translations":["a","b"]}', 2, 'Test'),
+    ).toEqual(['a', 'b']);
+  });
+
+  it('accepts an object holding exactly one array under another key', () => {
+    expect(parseJsonArrayResponse('{"result":["a"]}', 1, 'Test')).toEqual([
+      'a',
+    ]);
+  });
+
+  it('rejects an object with several arrays rather than guessing', () => {
+    expect(() =>
+      parseJsonArrayResponse('{"a":["x"],"b":["y"]}', 1, 'Test'),
+    ).toThrow(TranslationError);
+  });
+
   it('parses a bare JSON array', () => {
     expect(parseJsonArrayResponse('["a","b"]', 2, 'Test')).toEqual(['a', 'b']);
   });

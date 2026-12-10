@@ -50,6 +50,7 @@ export type ProviderFieldKey =
   | 'model'
   | 'region'
   | 'url'
+  | 'method'
   | 'headersTemplate'
   | 'bodyTemplate'
   | 'responsePath'
@@ -64,6 +65,8 @@ export interface ProviderFieldSpec {
   keyboardType?: 'default' | 'url';
   /** Save is rejected unless the value contains this substring. */
   requiredPlaceholder?: string;
+  /** Edited with a picker over these values instead of free text. */
+  choices?: readonly string[];
 }
 
 const FIELD_SPECS: Record<ProviderFieldKey, ProviderFieldSpec> = {
@@ -78,6 +81,11 @@ const FIELD_SPECS: Record<ProviderFieldKey, ProviderFieldSpec> = {
     key: 'url',
     labelKey: 'translationSettings.requestUrl',
     keyboardType: 'url',
+  },
+  method: {
+    key: 'method',
+    labelKey: 'translationSettings.method',
+    choices: ['POST', 'GET', 'PUT'],
   },
   headersTemplate: {
     key: 'headersTemplate',
@@ -129,7 +137,13 @@ export const PROVIDER_FIELDS: Record<
   huggingface: fields('endpoint', 'model', ...PROMPT_FIELDS),
   microsoft: fields('endpoint', 'region'),
   systran: fields('endpoint'),
-  customhttp: fields('url', 'headersTemplate', 'bodyTemplate', 'responsePath'),
+  customhttp: fields(
+    'url',
+    'method',
+    'headersTemplate',
+    'bodyTemplate',
+    'responsePath',
+  ),
 };
 
 /**

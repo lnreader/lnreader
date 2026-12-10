@@ -39,10 +39,29 @@ export interface ChapterTranslation {
   toggleTranslation: () => void;
 }
 
+interface UseChapterTranslationOptions {
+  /**
+   * The chapter `originalHtml` belongs to. With infinite scrolling this is
+   * not necessarily the chapter being read, and translation must always be
+   * keyed by the chapter its HTML came from, or one chapter's text gets
+   * cached under another's id.
+   */
+  documentChapter: ChapterInfo;
+  originalHtml: string;
+  /** The chapter being read, which infinite scrolling can move past the document. */
+  activeChapter: ChapterInfo;
+  /** Rebuilds the reader document around a chapter, as navigating to it does. */
+  loadChapter: (chapter: ChapterInfo) => unknown;
+}
+
 export default function useChapterTranslation(
   novel: NovelInfo,
-  chapter: ChapterInfo,
-  originalHtml: string,
+  {
+    documentChapter,
+    originalHtml,
+    activeChapter,
+    loadChapter,
+  }: UseChapterTranslationOptions,
 ) {
   const {
     enabled,
@@ -63,8 +82,10 @@ export default function useChapterTranslation(
   const [translating, setTranslating] = useState(false);
   const [translationFailures, setTranslationFailures] =
     useState<ChunkFailure[]>(NO_FAILURES);
-  /** Lets chapter changes reset state during render instead of in an effect. */
-  const [renderedChapterId, setRenderedChapterId] = useState(chapter.id);
+  /** Lets document changes reset state during render instead of in an effect. */
+  const [renderedChapterId, setRenderedChapterId] = useState(
+    documentChapter.id,
+  );
 
   /**
    * Which chapters the reader has toggled on this session. Spec §6.1 asks for
@@ -72,13 +93,31 @@ export default function useChapterTranslation(
    * so a ref is the whole mechanism.
    */
   const sessionToggles = useRef(new Map<number, boolean>());
+  /**
+   * Automatic attempts already made, keyed by chapter, language and provider.
+   * A failed attempt leaves nothing translated, which would otherwise satisfy
+   * the auto-translate condition again as soon as `translating` clears and
+   * retry forever. A tap on the control, or a change of language or provider,
+   * is what earns another try.
+   */
+  const attempted = useRef(new Set<string>());
   const abortRef = useRef<AbortController>(null);
-  /** Guards against a slow translation publishing after the chapter changed. */
-  const chapterIdRef = useRef(chapter.id);
+  /** Guards against a slow translation publishing after the document changed. */
+  const chapterIdRef = useRef(documentChapter.id);
+  const activeChapterIdRef = useRef(activeChapter.id);
 
   useEffect(() => {
-    chapterIdRef.current = chapter.id;
-  }, [chapter.id]);
+    chapterIdRef.current = documentChapter.id;
+  }, [documentChapter.id]);
+
+  useEffect(() => {
+    activeChapterIdRef.current = activeChapter.id;
+  }, [activeChapter.id]);
+
+  const attemptKey = useCallback(
+    (chapterId: number) => `${chapterId}|${targetLang}|${config.provider}`,
+    [targetLang, config.provider],
+  );
 
   /**
    * Whether the active provider needs a key. Derived during render — only the
@@ -126,27 +165,39 @@ export default function useChapterTranslation(
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      attempted.current.add(attemptKey(chapterId));
 
       setTranslating(true);
       setTranslationFailures(NO_FAILURES);
 
       const location = {
         pluginId: novel.pluginId,
-        novelId: chapter.novelId,
+        novelId: documentChapter.novelId,
         chapterId,
       };
+      const isStale = () =>
+        controller.signal.aborted || chapterIdRef.current !== chapterId;
+      /**
+       * Swapping the document's HTML rebuilds the reader around the document
+       * chapter. Once infinite scrolling has carried the reader into a chapter
+       * appended below it, that would throw them back a chapter, so a result
+       * that arrives then is left in the cache instead of being shown.
+       */
+      const readerLeftDocument = () => activeChapterIdRef.current !== chapterId;
 
       try {
         // A cached translation makes re-toggling free, and is what makes the
         // session-restore path below cheap.
         const cached = await readTranslatedChapter(location, targetLang);
-        if (controller.signal.aborted || chapterIdRef.current !== chapterId) {
+        if (isStale()) {
           return;
         }
         if (cached) {
           setTranslatedHtml(cached);
-          setShowTranslation(true);
-          sessionToggles.current.set(chapterId, true);
+          if (!readerLeftDocument()) {
+            setShowTranslation(true);
+            sessionToggles.current.set(chapterId, true);
+          }
           return;
         }
 
@@ -162,7 +213,7 @@ export default function useChapterTranslation(
           signal: controller.signal,
         });
 
-        if (controller.signal.aborted || chapterIdRef.current !== chapterId) {
+        if (isStale()) {
           return;
         }
 
@@ -172,8 +223,11 @@ export default function useChapterTranslation(
         }
 
         setTranslatedHtml(result.html);
-        setShowTranslation(true);
         setTranslationFailures(result.failures);
+        if (readerLeftDocument()) {
+          return;
+        }
+        setShowTranslation(true);
         sessionToggles.current.set(chapterId, true);
 
         // Partial failure is surfaced rather than passed off as a clean
@@ -187,7 +241,7 @@ export default function useChapterTranslation(
           );
         }
       } catch (error) {
-        if (controller.signal.aborted || chapterIdRef.current !== chapterId) {
+        if (isStale()) {
           return;
         }
         showToast(
@@ -203,8 +257,9 @@ export default function useChapterTranslation(
       }
     },
     [
+      attemptKey,
       novel.pluginId,
-      chapter.novelId,
+      documentChapter.novelId,
       originalHtml,
       config,
       targetLang,
@@ -216,10 +271,10 @@ export default function useChapterTranslation(
     ],
   );
 
-  // Drop the previous chapter's translation during render, so the reader never
-  // paints one chapter's text against another's translation.
-  if (chapter.id !== renderedChapterId) {
-    setRenderedChapterId(chapter.id);
+  // Drop the previous document's translation during render, so the reader
+  // never paints one chapter's text against another's translation.
+  if (documentChapter.id !== renderedChapterId) {
+    setRenderedChapterId(documentChapter.id);
     setTranslating(false);
     setTranslatedHtml(undefined);
     setTranslationFailures(NO_FAILURES);
@@ -227,66 +282,89 @@ export default function useChapterTranslation(
   }
 
   // Aborting an in-flight request is external cleanup, so it stays an effect.
-  // The cleanup runs both on chapter change and on unmount.
+  // The cleanup runs both on document change and on unmount.
   useEffect(
     () => () => {
       abortRef.current?.abort();
       abortRef.current = null;
     },
-    [chapter.id],
+    [documentChapter.id],
   );
 
   /**
    * Translates without being asked, in two cases: restoring a chapter the
    * reader already translated this session, and per-novel auto-translate.
-   *
-   * An explicit per-chapter choice always wins over auto-translate, so a
-   * reader who toggled this chapter back to the original is not overridden on
-   * the next render. Only runs once the chapter's own text has loaded, since
-   * a cache miss falls through to translating `originalHtml`.
+   * Each runs at most once per chapter, language and provider; see
+   * `attempted`. Only runs once the chapter's own text has loaded, since a
+   * cache miss falls through to translating `originalHtml`.
    */
   useEffect(() => {
     if (!configured || !originalHtml || translatedHtml || translating) {
       return;
     }
+    const chapterId = documentChapter.id;
+    if (attempted.current.has(attemptKey(chapterId))) {
+      return;
+    }
     // Read inside the effect, not during render: an explicit per-chapter
     // choice wins over auto-translate, so a reader who toggled this chapter
     // back to the original is not immediately overridden.
-    const toggledThisSession = sessionToggles.current.get(chapter.id);
+    const toggledThisSession = sessionToggles.current.get(chapterId);
     if (!(toggledThisSession ?? autoTranslate)) {
       return;
     }
-    void runTranslation(chapter.id);
+    void runTranslation(chapterId);
   }, [
     configured,
     originalHtml,
     translatedHtml,
     translating,
     autoTranslate,
-    chapter.id,
+    documentChapter.id,
+    attemptKey,
     runTranslation,
   ]);
+
+  /** The control reflects the chapter being read, not the document. */
+  const readingDocument = activeChapter.id === documentChapter.id;
+  const translationShown = showTranslation && readingDocument;
 
   const toggleTranslation = useCallback(() => {
     if (translating) {
       return;
     }
+    if (!readingDocument) {
+      // Infinite scrolling has moved the reader into an appended chapter.
+      // Rebuild the document around it, as navigating to it would, and let
+      // the session-restore effect translate it once its text has loaded.
+      sessionToggles.current.set(activeChapter.id, true);
+      attempted.current.delete(attemptKey(activeChapter.id));
+      loadChapter(activeChapter);
+      return;
+    }
     if (showTranslation) {
       setShowTranslation(false);
-      sessionToggles.current.set(chapter.id, false);
+      sessionToggles.current.set(documentChapter.id, false);
       return;
     }
-    if (translatedHtml) {
+    // A partial result is only reused when nothing failed; otherwise turning
+    // translation back on is the way to retry the chapter.
+    if (translatedHtml && translationFailures.length === 0) {
       setShowTranslation(true);
-      sessionToggles.current.set(chapter.id, true);
+      sessionToggles.current.set(documentChapter.id, true);
       return;
     }
-    void runTranslation(chapter.id);
+    void runTranslation(documentChapter.id);
   }, [
     translating,
+    readingDocument,
+    activeChapter,
+    attemptKey,
+    loadChapter,
     showTranslation,
     translatedHtml,
-    chapter.id,
+    translationFailures,
+    documentChapter.id,
     runTranslation,
   ]);
 
@@ -299,14 +377,14 @@ export default function useChapterTranslation(
   const translation: ChapterTranslation = useMemo(
     () => ({
       translationAvailable: configured,
-      showTranslation,
+      showTranslation: translationShown,
       translating,
       translationFailures,
       toggleTranslation,
     }),
     [
       configured,
-      showTranslation,
+      translationShown,
       translating,
       translationFailures,
       toggleTranslation,
@@ -315,7 +393,7 @@ export default function useChapterTranslation(
 
   return {
     translation,
-    /** The HTML the reader should render. */
+    /** The HTML the reader document should be built from. */
     displayedHtml:
       showTranslation && translatedHtml ? translatedHtml : originalHtml,
   };

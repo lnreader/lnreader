@@ -930,6 +930,7 @@ export interface StringMap {
   'translationSettings.clearAllDesc': 'string';
   'translationSettings.clearAllConfirm': 'string';
   'translationSettings.cleared': 'string';
+  'translationSettings.method': 'string';
   'novelTranslation.title': 'string';
   'novelTranslation.autoTranslate': 'string';
   'novelTranslation.autoTranslateDesc': 'string';

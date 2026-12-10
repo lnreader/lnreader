@@ -7,7 +7,6 @@ import { translateChapter } from '../translateChapter';
 import { fetchChapter } from '@services/plugin/fetch';
 import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { getTranslationSettings } from '@hooks/persisted/useTranslationSettings';
-import { getNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
 
 jest.mock('../storage', () => ({ hasTranslatedChapter: jest.fn() }));
 jest.mock('../translateChapter', () => ({ translateChapter: jest.fn() }));
@@ -17,9 +16,6 @@ jest.mock('@screens/reader/utils/sanitizeChapterText', () => ({
 }));
 jest.mock('@hooks/persisted/useTranslationSettings', () => ({
   getTranslationSettings: jest.fn(),
-}));
-jest.mock('@hooks/persisted/useNovelTranslationSettings', () => ({
-  getNovelTranslationSettings: jest.fn(),
 }));
 
 const mockedHasTranslated = hasTranslatedChapter as jest.MockedFunction<
@@ -34,14 +30,12 @@ const mockedFetchChapter = fetchChapter as jest.MockedFunction<
 const mockedSettings = getTranslationSettings as jest.MockedFunction<
   typeof getTranslationSettings
 >;
-const mockedNovelSettings = getNovelTranslationSettings as jest.MockedFunction<
-  typeof getNovelTranslationSettings
->;
 
 const data = {
   novelId: 1,
   novelName: 'Novel',
   pluginId: 'plug',
+  targetLang: 'ja',
   chapters: [
     { chapterId: 10, chapterName: 'Ch 1', chapterPath: '/c1' },
     { chapterId: 11, chapterName: 'Ch 2', chapterPath: '/c2' },
@@ -85,7 +79,6 @@ beforeEach(() => {
     requestDelayMs: 0,
     requestTimeoutMs: 1000,
   } as unknown as ReturnType<typeof getTranslationSettings>);
-  mockedNovelSettings.mockReturnValue({ autoTranslate: false });
   mockedHasTranslated.mockResolvedValue(false);
   mockedTranslate.mockResolvedValue(okResult);
   (NativeFile.readFile as jest.Mock).mockResolvedValue('<p>downloaded</p>');
@@ -146,20 +139,26 @@ describe('translateNovelChapters', () => {
     expect(mockedTranslate.mock.calls[0][0]).toMatchObject({ chapterId: 11 });
   });
 
-  it('uses the per-novel language override when set', async () => {
-    mockedNovelSettings.mockReturnValue({
-      autoTranslate: false,
+  it('translates into the language the job was queued with', async () => {
+    await run();
+    expect(mockedTranslate.mock.calls[0][1].targetLang).toBe('ja');
+  });
+
+  it('keeps that language on resume even if the setting changed meanwhile', async () => {
+    // Re-reading settings on resume would translate the remaining chapters
+    // into a different language from those the checkpoint already skipped.
+    mockedSettings.mockReturnValue({
+      ...mockedSettings(),
       targetLang: 'de',
     });
 
-    await run();
+    await run(JSON.stringify({ nextIndex: 1, failures: [] }));
 
-    expect(mockedTranslate.mock.calls[0][1].targetLang).toBe('de');
-  });
-
-  it('falls back to the global language with no override', async () => {
-    await run();
-    expect(mockedTranslate.mock.calls[0][1].targetLang).toBe('fr');
+    expect(mockedTranslate.mock.calls[0][1].targetLang).toBe('ja');
+    expect(mockedHasTranslated).toHaveBeenCalledWith(
+      expect.objectContaining({ chapterId: 11 }),
+      'ja',
+    );
   });
 
   it('checkpoints after every chapter so a killed run resumes', async () => {

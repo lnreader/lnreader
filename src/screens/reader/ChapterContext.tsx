@@ -39,11 +39,12 @@ export function ChapterContextProvider({
     novel,
   );
 
-  const { displayedHtml, translation } = useChapterTranslation(
-    novel,
-    chapterContext.chapter,
-    chapterContext.chapterText,
-  );
+  const { displayedHtml, translation } = useChapterTranslation(novel, {
+    documentChapter: chapterContext.documentChapter,
+    originalHtml: chapterContext.chapterText,
+    activeChapter: chapterContext.chapter,
+    loadChapter: chapterContext.getChapter,
+  });
 
   const contextValue = useMemo(
     () => ({

@@ -65,10 +65,11 @@ const createOpenAICompatibleProvider = (
           { role: 'system', content: config.systemPrompt },
           { role: 'user', content: prompt },
         ],
-        // Constrains decoding to JSON where supported; providers that don't
-        // recognise it ignore it, and `parseJsonArrayResponse` still strips
-        // any code fence the model emits.
-        response_format: { type: 'json_object' },
+        // No `response_format`: JSON-object mode forbids the top-level array
+        // the prompt asks for, OpenAI rejects it unless the prompt mentions
+        // JSON (user-edited templates may not), and support varies across
+        // these four endpoints. `parseJsonArrayResponse` handles code fences
+        // and object-wrapped arrays instead.
         stream: false,
       },
       { headers: { Authorization: `Bearer ${apiKey}` }, signal },

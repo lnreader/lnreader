@@ -253,9 +253,11 @@ export const translateChapterHtml = async ({
 /**
  * Translates a chapter and caches the result on disk.
  *
- * A partially failed chapter is still written: the untranslated remainder is
- * intact source text, which is more useful than discarding the work, and the
- * returned failures tell the caller what to offer a retry for.
+ * Only a complete translation is cached. Both the reader and the bulk task
+ * treat a cached file as finished and never revisit it, so caching a partial
+ * result would leave its failed paragraphs untranslated for good after a
+ * transient outage. A partial result is still returned, so the caller can
+ * show it, and the next attempt translates the chapter again.
  */
 export const translateChapter = async (
   location: ChapterLocation,
@@ -263,7 +265,7 @@ export const translateChapter = async (
 ): Promise<TranslateChapterResult> => {
   const result = await translateChapterHtml(options);
 
-  if (!result.empty) {
+  if (result.complete && !result.empty) {
     await writeTranslatedChapter(location, options.targetLang, result.html);
   }
 

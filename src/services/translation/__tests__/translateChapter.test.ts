@@ -1,10 +1,12 @@
-import { translateChapterHtml } from '../translateChapter';
+import { translateChapter, translateChapterHtml } from '../translateChapter';
+import { writeTranslatedChapter } from '../storage';
 import { getTranslationProvider } from '../providers';
 import { getApiKey } from '../secureStorage';
 import { TranslationError, type TranslationConfig } from '../types';
 
 jest.mock('../providers', () => ({ getTranslationProvider: jest.fn() }));
 jest.mock('../secureStorage', () => ({ getApiKey: jest.fn() }));
+jest.mock('../storage', () => ({ writeTranslatedChapter: jest.fn() }));
 
 const mockedGetProvider = getTranslationProvider as jest.MockedFunction<
   typeof getTranslationProvider
@@ -294,5 +296,57 @@ describe('translateChapterHtml', () => {
     });
 
     expect(seen).toEqual([false, false]);
+  });
+});
+
+describe('translateChapter caching', () => {
+  const location = { pluginId: 'plug', novelId: 1, chapterId: 7 };
+
+  // clearMocks in jest.config.js is ignored under `projects`, so the storage
+  // mock would otherwise carry the previous test's write into this one.
+  beforeEach(() => {
+    jest.mocked(writeTranslatedChapter).mockClear();
+  });
+
+  it('caches a complete translation', async () => {
+    installProvider(upperBatch);
+
+    await translateChapter(location, {
+      html: buildHtml(2),
+      config,
+      targetLang: 'fr',
+      requestDelayMs: 0,
+    });
+
+    expect(writeTranslatedChapter).toHaveBeenCalledWith(
+      location,
+      'fr',
+      expect.stringContaining('SRC0'),
+    );
+  });
+
+  it('does not cache a partial translation, so a later attempt can repair it', async () => {
+    // The reader and the bulk task both treat a cached file as finished, so a
+    // cached partial result would leave its failed paragraphs untranslated.
+    installProvider(
+      jest.fn(async (texts: string[]) => {
+        if (texts[0] === 'src1') {
+          throw new TranslationError('rate-limit', 'slow down');
+        }
+        return texts.map(t => t.toUpperCase());
+      }),
+    );
+
+    const result = await translateChapter(location, {
+      html: buildHtml(2),
+      config,
+      targetLang: 'fr',
+      chunkSize: 1,
+      requestDelayMs: 0,
+    });
+
+    expect(result.complete).toBe(false);
+    expect(result.html).toContain('SRC0');
+    expect(writeTranslatedChapter).not.toHaveBeenCalled();
   });
 });

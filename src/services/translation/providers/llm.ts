@@ -49,6 +49,28 @@ const stripCodeFence = (raw: string): string => {
  * aligned with the source document and writing it back would silently scramble
  * the chapter.
  */
+/**
+ * JSON modes (Ollama's `format: "json"`, provider-side JSON constraints) often
+ * make a model wrap the requested array in an object such as
+ * `{"translations": [...]}`. Accept that when the object holds exactly one
+ * array, or a `translations` array; anything more ambiguous is rejected rather
+ * than guessed at.
+ */
+const unwrapArray = (value: unknown): unknown[] | undefined => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (Array.isArray(record.translations)) {
+    return record.translations;
+  }
+  const arrays = Object.values(record).filter(Array.isArray);
+  return arrays.length === 1 ? arrays[0] : undefined;
+};
+
 export const parseJsonArrayResponse = (
   raw: string,
   expectedLength: number,
@@ -64,21 +86,22 @@ export const parseJsonArrayResponse = (
     );
   }
 
-  if (!Array.isArray(parsed)) {
+  const array = unwrapArray(parsed);
+  if (!array) {
     throw new TranslationError(
       'bad-response',
       `${providerLabel} returned ${typeof parsed}, expected a JSON array.`,
     );
   }
 
-  if (parsed.length !== expectedLength) {
+  if (array.length !== expectedLength) {
     throw new TranslationError(
       'bad-response',
-      `${providerLabel} returned ${parsed.length} segments for ${expectedLength} inputs.`,
+      `${providerLabel} returned ${array.length} segments for ${expectedLength} inputs.`,
     );
   }
 
-  return parsed.map(entry =>
+  return array.map(entry =>
     typeof entry === 'string' ? entry : String(entry),
   );
 };

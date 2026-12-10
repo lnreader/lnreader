@@ -9,12 +9,34 @@ import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings'
 import { getString } from '@i18n/translations';
 import { TARGET_LANGUAGES, languageLabel } from '@services/translation';
 import { backgroundTasks } from '@services/backgroundTasks';
+import { getAllNovelChapters } from '@database/queries/ChapterQueries';
+import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
 import type { ChapterInfo, NovelInfo } from '@database/types';
 
+/**
+ * Every chapter the reader would see, in reading order: `getAllNovelChapters`
+ * is ordered by id, and the screen's own list is paginated, so neither can be
+ * used as-is. Excluded scanlators are dropped the same way the chapter list
+ * drops them, so their duplicate releases aren't translated and paid for.
+ */
+const chaptersToTranslate = async (
+  novelId: number,
+  excludedScanlators: string[] = [],
+): Promise<ChapterInfo[]> => {
+  const excluded = new Set(excludedScanlators);
+  return (await getAllNovelChapters(novelId))
+    .filter(chapter => !chapter.scanlator || !excluded.has(chapter.scanlator))
+    .sort(
+      (a, b) =>
+        (Number(a.page) || 0) - (Number(b.page) || 0) ||
+        (a.position ?? 0) - (b.position ?? 0),
+    );
+};
+
 interface NovelTranslationModalProps {
   novel: NovelInfo;
-  chapters: ChapterInfo[];
+  excludedScanlators?: string[];
   visible: boolean;
   hideModal: () => void;
 }
@@ -31,7 +53,7 @@ const FOLLOW_GLOBAL = '';
 
 const NovelTranslationModal = ({
   novel,
-  chapters,
+  excludedScanlators,
   visible,
   hideModal,
 }: NovelTranslationModalProps) => {
@@ -40,7 +62,14 @@ const NovelTranslationModal = ({
   const { autoTranslate, targetLang, setNovelTranslationSettings } =
     useNovelTranslationSettings(novel.id);
 
-  const translateAll = () => {
+  const translateAll = async () => {
+    let chapters: ChapterInfo[];
+    try {
+      chapters = await chaptersToTranslate(novel.id, excludedScanlators);
+    } catch (error) {
+      showToast(getErrorMessage(error));
+      return;
+    }
     if (!chapters.length) {
       showToast(getString('novelTranslation.noChapters'));
       return;
@@ -51,6 +80,7 @@ const NovelTranslationModal = ({
         novelId: novel.id,
         novelName: novel.name,
         pluginId: novel.pluginId,
+        targetLang: targetLang ?? globalTargetLang,
         chapters: chapters.map(chapter => ({
           chapterId: chapter.id,
           chapterName: chapter.name,
@@ -136,7 +166,7 @@ const NovelTranslationModal = ({
           offered: one tap would fan out to thousands of chapters against a
           metered, user-paid API with no natural stopping point.
         */}
-        <Dialog.Action onPress={translateAll} disabled={!enabled}>
+        <Dialog.Action onPress={() => void translateAll()} disabled={!enabled}>
           {getString('novelTranslation.translateAll')}
         </Dialog.Action>
         <Dialog.Action onPress={hideModal}>

@@ -62,3 +62,30 @@ describe('provider metadata', () => {
     expect(multiline).toEqual(['headersTemplate', 'bodyTemplate']);
   });
 });
+
+describe('custom HTTP method', () => {
+  it('can be changed, so GET- and PUT-only endpoints are reachable', () => {
+    const method = PROVIDER_FIELDS.customhttp.find(
+      spec => spec.key === 'method',
+    );
+    expect(method?.choices).toEqual(['POST', 'GET', 'PUT']);
+  });
+
+  it('offers every choice field’s default value as one of its choices', () => {
+    const choiceFields = TRANSLATION_PROVIDER_IDS.flatMap(id =>
+      PROVIDER_FIELDS[id]
+        .filter(spec => spec.choices)
+        .map(spec => ({
+          choices: spec.choices,
+          value: (getDefaultConfig(id) as unknown as Record<string, string>)[
+            spec.key
+          ],
+        })),
+    );
+
+    expect(choiceFields.length).toBeGreaterThan(0);
+    for (const { choices, value } of choiceFields) {
+      expect(choices).toContain(value);
+    }
+  });
+});

@@ -73,6 +73,25 @@ describe('openAI-compatible providers', () => {
     ).resolves.toEqual(['un', 'deux']);
   });
 
+  it('does not request JSON-object mode, which forbids a top-level array', async () => {
+    mockFetch({ choices: [{ message: { content: '["un"]' } }] });
+    await openAIProvider.translateBatch(['one'], ctx);
+
+    expect(JSON.parse(lastCall()[1].body)).not.toHaveProperty(
+      'response_format',
+    );
+  });
+
+  it('accepts a reply that wraps the array in an object', async () => {
+    mockFetch({
+      choices: [{ message: { content: '{"translations":["un","deux"]}' } }],
+    });
+
+    await expect(
+      openAIProvider.translateBatch(['one', 'two'], ctx),
+    ).resolves.toEqual(['un', 'deux']);
+  });
+
   it('posts to the chat-completions path with bearer auth', async () => {
     mockFetch({ choices: [{ message: { content: '["un"]' } }] });
     await openAIProvider.translateBatch(['one'], ctx);

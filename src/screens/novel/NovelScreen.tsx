@@ -260,7 +260,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
         {novel && translationModalVisible ? (
           <NovelTranslationModal
             novel={novel}
-            chapters={chapters}
+            excludedScanlators={novelSettings.excludedScanlators}
             hideModal={closeTranslationModal}
             visible
           />

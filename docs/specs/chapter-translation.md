@@ -565,6 +565,36 @@ What changed:
 - Two upstream tests needed our module stubbed alongside the others they
   already stub (`executeTask.test.ts`, `NovelScreen.test.tsx`).
 
+**Review fixes (PR #2372).** An automated review raised seven findings; all
+seven were confirmed against the code and fixed, each with a regression test:
+
+- **Infinite scrolling paired the wrong chapter with its HTML.** Upstream's
+  infinite scrolling (#2092, which landed after this feature was written)
+  splits the chapter being read from the chapter the reader document was built
+  for. Translation is now keyed to the document chapter. Tapping translate
+  inside an appended chapter first rebuilds the document around it, as
+  navigating to it does. A translation that finishes after the reader has
+  scrolled on is cached but not swapped in, because swapping would throw the
+  reader back a chapter. _Limitation:_ auto-translate covers the document
+  chapter only. Chapters appended by infinite scrolling stay in the original
+  language until the reader taps translate on them.
+- **Auto-translate retried forever on failure.** Automatic attempts now run at
+  most once per chapter, language and provider; a tap, or a change of language
+  or provider, earns another try.
+- **Partial translations could never be repaired.** Only complete translations
+  are cached now, so the reader and the bulk task both retry the rest. In the
+  reader, turning a partial translation off and on again retries it.
+- **"Translate all" only covered chapters loaded on screen.** It now reads every
+  chapter from the database, in reading order, without the reader's excluded
+  scanlators.
+- **OpenAI-compatible replies were always rejected.** The request asked for
+  JSON-object mode, which forbids the top-level array the prompt asks for. The
+  mode is no longer requested, and the parser also accepts an array wrapped in
+  an object.
+- **Resuming a bulk job could switch language.** The target language is now
+  fixed on the job when it is queued.
+- **Custom HTTP's method could not be changed.** It now has a picker.
+
 A note for whoever picks this up: `clearMocks`/`restoreMocks` are set at the top
 level of `jest.config.js`, but the repo uses `projects`, and Jest ignores those
 keys outside a project config — so mock state currently leaks between tests

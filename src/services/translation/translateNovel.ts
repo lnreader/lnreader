@@ -16,7 +16,6 @@ import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { NOVEL_STORAGE } from '@utils/Storages';
 import { sleep } from '@utils/sleep';
 import { getTranslationSettings } from '@hooks/persisted/useTranslationSettings';
-import { getNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
 import type {
   BackgroundTaskExecutionContext,
   TaskProgressUpdater,
@@ -38,6 +37,13 @@ export type TranslateNovelData = {
   novelId: number;
   novelName: string;
   pluginId: string;
+  /**
+   * Fixed when the job is queued. Re-reading it on resume would let a
+   * language change while the job is paused translate the remaining chapters
+   * into a different language from the ones already skipped by the
+   * checkpoint, and still report success.
+   */
+  targetLang: string;
   chapters: TranslateNovelChapter[];
 };
 
@@ -68,7 +74,7 @@ const loadChapterHtml = async (
 };
 
 export const translateNovelChapters = async (
-  { novelId, novelName, pluginId, chapters }: TranslateNovelData,
+  { novelId, novelName, pluginId, targetLang, chapters }: TranslateNovelData,
   setMeta: TaskProgressUpdater,
   context: BackgroundTaskExecutionContext,
 ) => {
@@ -77,9 +83,6 @@ export const translateNovelChapters = async (
   }
 
   const settings = getTranslationSettings();
-  const novelSettings = getNovelTranslationSettings(novelId);
-  // A per-novel override wins; otherwise the novel follows the global choice.
-  const targetLang = novelSettings.targetLang ?? settings.targetLang;
 
   const checkpoint = parseTranslationCheckpoint(
     context.checkpoint,
