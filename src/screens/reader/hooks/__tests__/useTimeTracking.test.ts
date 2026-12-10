@@ -109,7 +109,7 @@ describe('useTimeTracking', () => {
     expect(increaseTimeSpent).not.toHaveBeenCalled();
   });
 
-  it('does not track time when the user is inactive for too long', () => {
+  it('caps the time at the inactivity timeout when the user is inactive for too long', () => {
     const onUserInteraction = renderHook(() =>
       useTimeTracking(1, false, 60000, true, increaseTimeSpent),
     ).result.current.onUserInteraction;
@@ -119,7 +119,8 @@ describe('useTimeTracking', () => {
       onUserInteraction();
     });
 
-    expect(increaseTimeSpent).not.toHaveBeenCalled();
+    expect(increaseTimeSpent).toHaveBeenCalledTimes(1);
+    expect(increaseTimeSpent).toHaveBeenCalledWith(1, 60000);
   });
 
   it('resets inactivity timeout correctly', () => {
@@ -160,7 +161,7 @@ describe('useTimeTracking', () => {
     expect(increaseTimeSpent).toHaveBeenCalledTimes(3);
   });
 
-  it('tracks time accurately even when the user goes inactive for a while', () => {
+  it('caps a long inactive gap and tracks normally afterwards', () => {
     const onUserInteraction = renderHook(() =>
       useTimeTracking(1, false, 60000, true, increaseTimeSpent),
     ).result.current.onUserInteraction;
@@ -175,7 +176,7 @@ describe('useTimeTracking', () => {
 
       // Inactivity
       jest.advanceTimersByTime(100000);
-      onUserInteraction(); // shouldn't do anything
+      onUserInteraction(); // counts only the 60s timeout
       jest.advanceTimersByTime(30000);
       onUserInteraction();
     });
@@ -183,9 +184,10 @@ describe('useTimeTracking', () => {
     expect(increaseTimeSpent).toHaveBeenNthCalledWith(1, 1, 30000);
     expect(increaseTimeSpent).toHaveBeenNthCalledWith(2, 1, 10000);
     expect(increaseTimeSpent).toHaveBeenNthCalledWith(3, 1, 50000);
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(4, 1, 30000);
+    expect(increaseTimeSpent).toHaveBeenNthCalledWith(4, 1, 60000);
+    expect(increaseTimeSpent).toHaveBeenNthCalledWith(5, 1, 30000);
 
-    expect(increaseTimeSpent).toHaveBeenCalledTimes(4);
+    expect(increaseTimeSpent).toHaveBeenCalledTimes(5);
   });
 
   it('does not track time in incognito mode', () => {
@@ -260,7 +262,8 @@ describe('useTimeTracking', () => {
     });
 
     expect(increaseTimeSpent).toHaveBeenNthCalledWith(1, 1, 5000);
-    expect(increaseTimeSpent).toHaveBeenCalledTimes(1);
+    expect(increaseTimeSpent).toHaveBeenNthCalledWith(2, 1, 60000);
+    expect(increaseTimeSpent).toHaveBeenCalledTimes(2);
   });
 
   it('does not count the time another screen covers the reader', () => {

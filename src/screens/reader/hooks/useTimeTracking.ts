@@ -18,21 +18,25 @@ export default function useTimeTracking(
   const isTTSReadingRef = useRef(false);
   const focusedRef = useRef(focused);
 
-  /** Increases the time spent on the current chapter since the last user interaction, as long as it was not too long ago */
+  /** Increases the time spent on the current chapter since the last user interaction, capped at the inactivity timeout */
   const flushElapsedTime = useCallback(() => {
     // Like time in the background, covered time counts only while TTS reads.
     const enabled =
       turnedOn &&
       !incognitoMode &&
       (focusedRef.current || isTTSReadingRef.current);
-    const isInactive =
-      inactivityTimeoutMs !== undefined &&
-      Date.now() - lastUserInteractionRef.current > inactivityTimeoutMs;
-    if (enabled && (!isInactive || isTTSReadingRef.current)) {
-      const elapsed = Date.now() - lastUserInteractionRef.current;
-      if (elapsed > 0) {
-        increaseTimeSpent(chapterId, elapsed);
-      }
+    if (!enabled) {
+      return;
+    }
+    // A gap longer than the inactivity timeout counts only up to the timeout:
+    // the reader was most likely still on the page for that long, but not
+    // for the rest. TTS keeps the whole gap since it reads on its own.
+    let elapsed = Date.now() - lastUserInteractionRef.current;
+    if (inactivityTimeoutMs !== undefined && !isTTSReadingRef.current) {
+      elapsed = Math.min(elapsed, inactivityTimeoutMs);
+    }
+    if (elapsed > 0) {
+      increaseTimeSpent(chapterId, elapsed);
     }
   }, [
     chapterId,
