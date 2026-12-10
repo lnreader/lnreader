@@ -12,6 +12,7 @@ const mockUseTrackedNovel = jest.fn();
 const mockUseFullscreenMode = jest.fn();
 
 const mockGetDbChapter = jest.fn();
+const mockGetChapterByPath = jest.fn();
 const mockGetChapterCount = jest.fn();
 const mockGetNextChapter = jest.fn();
 const mockGetPrevChapter = jest.fn();
@@ -48,6 +49,7 @@ jest.mock('@react-navigation/native', () => ({
 
 jest.mock('@database/queries/ChapterQueries', () => ({
   getChapter: (...args: unknown[]) => mockGetDbChapter(...args),
+  getChapterByPath: (...args: unknown[]) => mockGetChapterByPath(...args),
   getChapterCount: (...args: unknown[]) => mockGetChapterCount(...args),
   getNextChapter: (...args: unknown[]) => mockGetNextChapter(...args),
   getPrevChapter: (...args: unknown[]) => mockGetPrevChapter(...args),
@@ -199,6 +201,7 @@ describe('useChapter', () => {
     });
 
     mockGetDbChapter.mockResolvedValue(initialChapter);
+    mockGetChapterByPath.mockResolvedValue(undefined);
     mockGetChapterCount.mockResolvedValue(1);
     mockGetNextChapter.mockResolvedValue(undefined);
     mockGetPrevChapter.mockResolvedValue(undefined);
@@ -301,6 +304,52 @@ describe('useChapter', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(result.current.chapter.progress).toBe(12);
+  });
+
+  it('resolves by (novelId, path) and never writes foreign history when routeChapter.id collides with another novel', async () => {
+    const staleRouteChapter = {
+      ...initialChapter,
+      id: 24788,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+    };
+    const foreignChapter = {
+      ...initialChapter,
+      id: 24788,
+      novelId: 999,
+      path: '/foreign/511',
+      name: 'Foreign Chapter 511',
+    };
+    const realChapter = {
+      ...initialChapter,
+      id: 231,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+      progress: 22,
+    };
+    const store = createStore({ [realChapter.id]: 'real chapter body' });
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockGetDbChapter.mockImplementation(async (id: number) =>
+      id === 24788 ? foreignChapter : realChapter,
+    );
+    mockGetChapterByPath.mockResolvedValue(realChapter);
+
+    const { result, unmount } = renderHook(() =>
+      useFlatChapter(staleRouteChapter),
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(mockGetChapterByPath).toHaveBeenCalledWith(novel.id, '/chapter/231');
+    expect(result.current.chapter.id).toBe(231);
+    expect(result.current.chapter.name).toBe('Chapter 231');
+
+    unmount();
+
+    expect(mockInsertHistory).not.toHaveBeenCalledWith(24788);
+    expect(store.state.setLastRead).not.toHaveBeenCalledWith(foreignChapter);
   });
 
   it('updates chapter progress, caps at 100, and marks chapter read/tracker progress near completion', async () => {

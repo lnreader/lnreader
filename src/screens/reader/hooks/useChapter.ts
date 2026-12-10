@@ -1,5 +1,6 @@
 import {
   getChapter as getDbChapter,
+  getChapterByPath,
   getChapterCount,
   getNextChapter,
   getPrevChapter,
@@ -411,7 +412,7 @@ export default function useChapter(
       try {
         // Start the text load first: it is the only thing needed to paint.
         const htmlPromise = loadChapterHtml(requested);
-        const [dbChapter, html] = await Promise.all([
+        const [dbChapterById, initialHtml] = await Promise.all([
           navChapter ? undefined : getDbChapter(requested.id),
           htmlPromise,
         ]);
@@ -419,7 +420,29 @@ export default function useChapter(
           return;
         }
 
+        // Guard against stale MMKV chapter IDs colliding with another novel's
+        // autoincrement ID after a backup restore.
+        const dbChapter =
+          dbChapterById &&
+          dbChapterById.novelId === novel.id &&
+          dbChapterById.path === requested.path
+            ? dbChapterById
+            : !navChapter && requested.path
+              ? await getChapterByPath(novel.id, requested.path)
+              : undefined;
+        if (isStale() || canCommit?.() === false) {
+          return;
+        }
+
         const chap = dbChapter ?? requested;
+        const html =
+          dbChapter && dbChapter.id !== requested.id && dbChapter.isDownloaded
+            ? await loadChapterHtml(dbChapter)
+            : initialHtml;
+        if (isStale() || canCommit?.() === false) {
+          return;
+        }
+
         documentChaptersRef.current = new Map([[chap.id, chap]]);
         documentHtmlRef.current = new Map([[chap.id, html]]);
         chapterRef.current = chap;
@@ -655,21 +678,37 @@ export default function useChapter(
     }
 
     const chapterId = chapter.id;
+    const chapterPath = chapter.path;
+    const isMatchingChapter = (
+      row: ChapterInfo | undefined,
+    ): row is ChapterInfo =>
+      Boolean(row && row.novelId === novel.id && row.path === chapterPath);
     let started = false;
+    const recordHistory = async (markReadTime: boolean) => {
+      const existing = await getDbChapter(chapterId);
+      if (!isMatchingChapter(existing)) {
+        return;
+      }
+      if (markReadTime) {
+        await insertHistory(chapterId);
+        const updated = await getDbChapter(chapterId);
+        if (isMatchingChapter(updated)) {
+          setLastRead(updated);
+        }
+      } else {
+        setLastRead(existing);
+      }
+    };
     const cancel = runWhenIdle(() => {
       started = true;
-      insertHistory(chapterId);
-      getDbChapter(chapterId).then(result => result && setLastRead(result));
+      void recordHistory(true);
     });
 
     return () => {
       cancel();
-      if (!started) {
-        insertHistory(chapterId);
-      }
-      getDbChapter(chapterId).then(result => result && setLastRead(result));
+      void recordHistory(!started);
     };
-  }, [incognitoMode, setLastRead, chapter.id]);
+  }, [incognitoMode, novel.id, setLastRead, chapter.id, chapter.path]);
 
   const initialLoadRef = useRef(false);
   useEffect(() => {

@@ -150,6 +150,10 @@ export const createNovelPersistenceBridge = (
     storage.set(key, JSON.stringify(value));
   };
 
+  const clearLastRead = (input: NovelPersistenceInput) => {
+    storage.delete(keys.lastRead(input));
+  };
+
   const copySettings = (
     from: NovelPersistenceInput,
     to: NovelPersistenceInput,
@@ -178,6 +182,7 @@ export const createNovelPersistenceBridge = (
     writeSettings,
     readLastRead,
     writeLastRead,
+    clearLastRead,
     copySettings,
     copyLastRead,
   };

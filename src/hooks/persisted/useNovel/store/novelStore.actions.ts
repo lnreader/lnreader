@@ -1,7 +1,10 @@
 import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
 import { getString } from '@i18n/translations';
 import { NovelSettings } from '../types';
-import { BootstrapFailureResult } from '../store-helper/bootstrapService';
+import {
+  BootstrapFailureResult,
+  BootstrapSuccessResult,
+} from '../store-helper/bootstrapService';
 import {
   GetState,
   NovelStoreDependencies,
@@ -47,6 +50,19 @@ export const createNovelStoreActions = ({
     }
   };
 
+  const applyLastReadFromBootstrap = (result: BootstrapSuccessResult) => {
+    if (result.lastReadChanged) {
+      if (result.lastRead) {
+        deps.persistLastRead?.(result.lastRead);
+      } else {
+        deps.clearLastRead?.();
+      }
+    }
+    return result.lastReadChanged || result.lastRead !== undefined
+      ? { lastRead: result.lastRead }
+      : {};
+  };
+
   return {
     bootstrapNovel: async () => {
       if (inflightBootstrap) {
@@ -66,6 +82,7 @@ export const createNovelStoreActions = ({
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
           excludedScanlators: state.novelSettings.excludedScanlators,
+          lastRead: state.lastRead,
         });
 
         if (requestId !== deps.chapterRequestCoordinator.current()) {
@@ -92,6 +109,7 @@ export const createNovelStoreActions = ({
           batchInformation: result.batchInformation,
           firstUnreadChapter: result.firstUnreadChapter,
           scanlators: result.scanlators,
+          ...applyLastReadFromBootstrap(result),
         });
 
         return true;
@@ -112,6 +130,7 @@ export const createNovelStoreActions = ({
         settingsSort: getSettingsSort(state.novelSettings),
         settingsFilter: getSettingsFilter(state.novelSettings),
         excludedScanlators: state.novelSettings.excludedScanlators,
+        lastRead: state.lastRead,
       });
 
       if (!result.ok) {
@@ -129,6 +148,7 @@ export const createNovelStoreActions = ({
         batchInformation: result.batchInformation,
         firstUnreadChapter: result.firstUnreadChapter,
         scanlators: result.scanlators,
+        ...applyLastReadFromBootstrap(result),
       });
 
       return true;
@@ -191,6 +211,7 @@ export const createNovelStoreActions = ({
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
           excludedScanlators: state.novelSettings.excludedScanlators,
+          lastRead: state.lastRead,
         });
 
         if (!refreshed.ok) {
@@ -210,6 +231,7 @@ export const createNovelStoreActions = ({
           batchInformation: refreshed.batchInformation,
           firstUnreadChapter: refreshed.firstUnreadChapter,
           scanlators: refreshed.scanlators,
+          ...applyLastReadFromBootstrap(refreshed),
         });
       } finally {
         if (requestId === deps.chapterRequestCoordinator.current()) {

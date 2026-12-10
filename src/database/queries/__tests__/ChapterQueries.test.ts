@@ -24,6 +24,10 @@ import {
   getAllUndownloadedChapters,
   getAllUndownloadedAndUnreadChapters,
   getChapter,
+  getChapterByPath,
+  getChapterByPathSync,
+  getLastReadChapter,
+  getLastReadChapterSync,
   getCustomPages,
   getPageChapters,
   getPageChapterIds,
@@ -2203,6 +2207,118 @@ describe('ChapterQueries', () => {
       const chapters = await getNovelChapters(novelId);
       const chapter = chapters.find(c => c.id === chapterId);
       expect(chapter?.timeSpent).toBe(750);
+    });
+  });
+
+  describe('getChapterByPath & getChapterByPathSync', () => {
+    it('matches chapter by (novelId, path) across novels and normalizes sync booleans', async () => {
+      const testDb = getTestDb();
+      const novelA = await insertTestNovel(testDb, {
+        path: '/novel-a',
+        pluginId: 'plugin-a',
+      });
+      const novelB = await insertTestNovel(testDb, {
+        path: '/novel-b',
+        pluginId: 'plugin-a',
+      });
+
+      const chAId = await insertTestChapter(testDb, novelA, {
+        path: 'shared/ch-1',
+        name: 'Novel A Ch 1',
+        unread: false,
+        bookmark: true,
+        isDownloaded: true,
+      });
+      const chBId = await insertTestChapter(testDb, novelB, {
+        path: 'shared/ch-1',
+        name: 'Novel B Ch 1',
+        unread: true,
+        bookmark: false,
+        isDownloaded: false,
+      });
+
+      const asyncA = await getChapterByPath(novelA, 'shared/ch-1');
+      const asyncB = await getChapterByPath(novelB, 'shared/ch-1');
+      expect(asyncA?.id).toBe(chAId);
+      expect(asyncA?.novelId).toBe(novelA);
+      expect(asyncB?.id).toBe(chBId);
+      expect(asyncB?.novelId).toBe(novelB);
+      expect(await getChapterByPath(novelA, 'missing')).toBeUndefined();
+
+      const syncA = getChapterByPathSync(novelA, 'shared/ch-1');
+      expect(syncA).toMatchObject({
+        id: chAId,
+        novelId: novelA,
+        unread: false,
+        bookmark: true,
+        isDownloaded: true,
+      });
+      expect(typeof syncA?.unread).toBe('boolean');
+      expect(typeof syncA?.bookmark).toBe('boolean');
+      expect(typeof syncA?.isDownloaded).toBe('boolean');
+      expect(getChapterByPathSync(novelA, 'missing')).toBeUndefined();
+    });
+  });
+
+  describe('getLastReadChapter & getLastReadChapterSync', () => {
+    it('returns the chapter with the most recent readTime (id DESC tiebreaker) and normalizes sync booleans', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const otherNovelId = await insertTestNovel(testDb, {
+        path: '/other-novel',
+        pluginId: 'other-plugin',
+      });
+
+      await insertTestChapter(testDb, novelId, {
+        path: '/ch-1',
+        readTime: '2026-12-01 10:00:00',
+        unread: false,
+      });
+      await insertTestChapter(testDb, novelId, {
+        path: '/ch-2',
+        readTime: '2026-12-09 21:36:08',
+        unread: true,
+      });
+      const ch3Id = await insertTestChapter(testDb, novelId, {
+        path: '/ch-3',
+        readTime: '2026-12-09 21:36:08',
+        unread: true,
+        bookmark: true,
+        isDownloaded: false,
+      });
+      await insertTestChapter(testDb, otherNovelId, {
+        path: '/other-ch',
+        readTime: '2026-12-10 00:00:00',
+      });
+
+      const asyncRes = await getLastReadChapter(novelId);
+      expect(asyncRes?.id).toBe(ch3Id);
+      expect(asyncRes?.novelId).toBe(novelId);
+
+      const syncRes = getLastReadChapterSync(novelId);
+      expect(syncRes).toMatchObject({
+        id: ch3Id,
+        novelId,
+        unread: true,
+        bookmark: true,
+        isDownloaded: false,
+      });
+      expect(typeof syncRes?.unread).toBe('boolean');
+      expect(typeof syncRes?.bookmark).toBe('boolean');
+      expect(typeof syncRes?.isDownloaded).toBe('boolean');
+    });
+
+    it('returns undefined when no chapters have a readTime', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        path: '/ch-1',
+        readTime: null,
+        unread: false,
+      });
+
+      expect(await getLastReadChapter(novelId)).toBeUndefined();
+      expect(getLastReadChapterSync(novelId)).toBeUndefined();
     });
   });
 });

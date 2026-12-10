@@ -697,12 +697,92 @@ export const getAllUndownloadedAndUnreadChapters = async (
     .orderBy(asc(castInt(chapterSchema.page)), asc(chapterSchema.position))
     .all();
 
+const normalizeSyncChapterBooleans = (
+  row: ChapterInfo | undefined,
+): ChapterInfo | undefined =>
+  row
+    ? {
+        ...row,
+        bookmark: Boolean(row.bookmark),
+        unread: Boolean(row.unread),
+        isDownloaded: Boolean(row.isDownloaded),
+      }
+    : undefined;
+
 export const getChapter = async (chapterId: number) =>
   dbManager
     .select()
     .from(chapterSchema)
     .where(eq(chapterSchema.id, chapterId))
     .get();
+
+export const getChapterByPath = async (
+  novelId: number,
+  chapterPath: string,
+): Promise<ChapterInfo | undefined> =>
+  dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        eq(chapterSchema.path, chapterPath),
+      ),
+    )
+    .get();
+
+export const getChapterByPathSync = (
+  novelId: number,
+  chapterPath: string,
+): ChapterInfo | undefined =>
+  normalizeSyncChapterBooleans(
+    dbManager.getSync(
+      dbManager
+        .select()
+        .from(chapterSchema)
+        .where(
+          and(
+            eq(chapterSchema.novelId, novelId),
+            eq(chapterSchema.path, chapterPath),
+          ),
+        ),
+    ),
+  );
+
+export const getLastReadChapter = async (
+  novelId: number,
+): Promise<ChapterInfo | undefined> =>
+  dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        isNotNull(chapterSchema.readTime),
+      ),
+    )
+    .orderBy(desc(chapterSchema.readTime), desc(chapterSchema.id))
+    .limit(1)
+    .get();
+
+export const getLastReadChapterSync = (
+  novelId: number,
+): ChapterInfo | undefined =>
+  normalizeSyncChapterBooleans(
+    dbManager.getSync(
+      dbManager
+        .select()
+        .from(chapterSchema)
+        .where(
+          and(
+            eq(chapterSchema.novelId, novelId),
+            isNotNull(chapterSchema.readTime),
+          ),
+        )
+        .orderBy(desc(chapterSchema.readTime), desc(chapterSchema.id))
+        .limit(1),
+    ),
+  );
 
 export const getPageChapters = async (
   novelId: number,

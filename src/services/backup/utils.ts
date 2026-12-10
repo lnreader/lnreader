@@ -8,7 +8,13 @@ import {
   getAllNovels,
   type RestoreNovelResult,
 } from '@database/queries/NovelQueries';
-import { getAllNovelChapters } from '@database/queries/ChapterQueries';
+import {
+  getAllNovelChapters,
+  getChapterByPath,
+  getLastReadChapter,
+} from '@database/queries/ChapterQueries';
+import { keyContract } from '@hooks/persisted/useNovel/store-helper/keyContract';
+import { LAST_READ_PREFIX } from '@hooks/persisted/useNovel/types';
 import {
   _restoreCategory,
   getAllNovelCategories,
@@ -153,6 +159,15 @@ const parsePluginList = (value: unknown): PluginItem[] => {
     throw new Error('Invalid installed plugin registry');
   }
   return parsed as PluginItem[];
+};
+
+const parseLastReadPath = (raw: string): string | undefined => {
+  try {
+    const parsed = JSON.parse(raw) as { path?: unknown } | null;
+    return typeof parsed?.path === 'string' ? parsed.path : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 export const CACHE_DIR_PATH =
@@ -480,6 +495,12 @@ export const restoreData = async (
   const pluginIds = new Set<string>();
   const novelIdMap = new Map<number, number>();
   const novelMappings: RestoredNovelMapping[] = [];
+  const lastReadKeyPrefix = `${LAST_READ_PREFIX}_`;
+  const restoredNovelsByLastReadKey = new Map<
+    string,
+    { restoredNovelId: number; hasReadTime: boolean }
+  >();
+  const lastReadFromSettings = new Map<string, string>();
   const installedPluginsBeforeRestore = (() => {
     try {
       return parsePluginList(
@@ -550,6 +571,18 @@ export const restoreData = async (
           }
           novelMappings.push(novelMapping);
           novelIdMap.set(pending.backupNovel.id, novelMapping.restoredNovelId);
+          const lastReadKey = keyContract.lastRead({
+            pluginId: pending.backupNovel.pluginId,
+            novelPath: pending.backupNovel.path,
+          });
+          const hasReadTime = pending.backupNovel.chapters.some(
+            ch => ch.readTime !== null && ch.readTime !== undefined,
+          );
+          const existingEntry = restoredNovelsByLastReadKey.get(lastReadKey);
+          restoredNovelsByLastReadKey.set(lastReadKey, {
+            restoredNovelId: novelMapping.restoredNovelId,
+            hasReadTime: (existingEntry?.hasReadTime ?? false) || hasReadTime,
+          });
           restoredNovels.push({ ...pending, novelMapping });
         }
 
@@ -768,10 +801,87 @@ export const restoreData = async (
         );
         delete settingsData[INSTALLED_PLUGINS_KEY];
       }
+      for (const key of Object.keys(settingsData)) {
+        if (key.startsWith(lastReadKeyPrefix)) {
+          if (typeof settingsData[key] === 'string') {
+            lastReadFromSettings.set(key, settingsData[key]);
+          }
+          delete settingsData[key];
+        }
+      }
       restoreMMKVData(settingsData);
       settingsRestored = true;
     } catch {
       // Included in the completion warning below.
+    }
+  }
+
+  // Reconcile MMKV LAST_READ_PREFIX_* entries with restored SQLite chapter IDs
+  // so stale IDs from the backup (or pre-existing MMKV entries on library-only
+  // restores) never collide with reassigned autoincrement IDs.
+  const resolveRestoredLastRead = async (
+    novelId: number,
+    raw: string | undefined,
+    allowHistoryFallback: boolean,
+  ) => {
+    const path = raw !== undefined ? parseLastReadPath(raw) : undefined;
+    const matched = path ? await getChapterByPath(novelId, path) : undefined;
+    if (matched) {
+      return matched;
+    }
+    return allowHistoryFallback ? getLastReadChapter(novelId) : undefined;
+  };
+
+  for (const [lastReadKey, entry] of restoredNovelsByLastReadKey) {
+    const raw = lastReadFromSettings.get(lastReadKey);
+    lastReadFromSettings.delete(lastReadKey);
+    if (raw === undefined && !entry.hasReadTime) {
+      if (MMKVStorage.getString(lastReadKey) !== undefined) {
+        MMKVStorage.remove(lastReadKey);
+      }
+      continue;
+    }
+    const resolved = await resolveRestoredLastRead(
+      entry.restoredNovelId,
+      raw,
+      entry.hasReadTime,
+    );
+    if (resolved) {
+      MMKVStorage.set(lastReadKey, JSON.stringify(resolved));
+    } else if (
+      raw !== undefined ||
+      MMKVStorage.getString(lastReadKey) !== undefined
+    ) {
+      MMKVStorage.remove(lastReadKey);
+    }
+  }
+
+  if (lastReadFromSettings.size > 0) {
+    const existingNovelsByLastReadKey = new Map(
+      (await getAllNovels()).map(novel => [
+        keyContract.lastRead({
+          pluginId: novel.pluginId,
+          novelPath: novel.path,
+        }),
+        novel.id,
+      ]),
+    );
+    for (const [lastReadKey, raw] of lastReadFromSettings) {
+      const existingNovelId = existingNovelsByLastReadKey.get(lastReadKey);
+      if (existingNovelId === undefined) {
+        MMKVStorage.set(lastReadKey, raw);
+        continue;
+      }
+      const resolved = await resolveRestoredLastRead(
+        existingNovelId,
+        raw,
+        true,
+      );
+      if (resolved) {
+        MMKVStorage.set(lastReadKey, JSON.stringify(resolved));
+      } else {
+        MMKVStorage.remove(lastReadKey);
+      }
     }
   }
 

@@ -63,6 +63,9 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
   };
   const transformChapters = jest.fn(chs => chs);
 
+  const persistLastRead = jest.fn();
+  const clearLastRead = jest.fn();
+
   const actions = createNovelStoreActions({
     //@ts-expect-error partial state/actions for testing
     set, //@ts-expect-error
@@ -72,6 +75,8 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
       chapterActionsDependencies: {} as never,
       chapterRequestCoordinator,
       transformChapters,
+      persistLastRead,
+      clearLastRead,
     } as never,
     defaultChapterSort: 'positionAsc',
   });
@@ -81,6 +86,8 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
     getState: () => state,
     bootstrapService,
     chapterRequestCoordinator,
+    persistLastRead,
+    clearLastRead,
   };
 };
 
@@ -167,5 +174,53 @@ describe('novelStore.bootstrap', () => {
     expect(ok).toBe(true);
     expect(harness.getState().error).toBeUndefined();
     expect(harness.getState().novel).toBe(mockNovel);
+  });
+
+  it('persists reconciled lastRead or clears stale lastRead when bootstrap reports lastReadChanged', async () => {
+    const reconciled = {
+      id: 231,
+      novelId: 1,
+      name: 'Chapter 231',
+      path: '/ch/231',
+    };
+    const harness = createHarness();
+    harness.bootstrapService.bootstrapNovelSync.mockReturnValue({
+      ok: true,
+      novel: mockNovel,
+      pages: ['1'],
+      pageIndex: 0,
+      scanlators: [],
+      chapters: [],
+      batchInformation: { batch: 0, total: 0, totalChapters: 0 },
+      firstUnreadChapter: undefined,
+      lastRead: reconciled,
+      lastReadChanged: true,
+    });
+
+    expect(harness.actions.bootstrapNovelSync()).toBe(true);
+    expect(harness.persistLastRead).toHaveBeenCalledWith(reconciled);
+    expect(
+      (harness.getState() as unknown as { lastRead?: unknown }).lastRead,
+    ).toEqual(reconciled);
+
+    const asyncHarness = createHarness();
+    asyncHarness.bootstrapService.bootstrapNovelAsync.mockResolvedValue({
+      ok: true,
+      novel: mockNovel,
+      pages: ['1'],
+      pageIndex: 0,
+      scanlators: [],
+      chapters: [],
+      batchInformation: { batch: 0, total: 0, totalChapters: 0 },
+      firstUnreadChapter: undefined,
+      lastRead: undefined,
+      lastReadChanged: true,
+    });
+
+    await asyncHarness.actions.bootstrapNovel();
+    expect(asyncHarness.clearLastRead).toHaveBeenCalled();
+    expect(
+      (asyncHarness.getState() as unknown as { lastRead?: unknown }).lastRead,
+    ).toBeUndefined();
   });
 });
