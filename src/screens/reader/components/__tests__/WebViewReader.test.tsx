@@ -159,6 +159,7 @@ jest.mock('expo-linking', () => ({
 }));
 
 jest.mock('../../utils/ttsQueue', () => ({
+  ...jest.requireActual('../../utils/ttsQueue'),
   buildTtsQueueFromHtml: () => [],
 }));
 
@@ -500,6 +501,82 @@ const seekbarClass = (pageReader: { hidden: { val: boolean } }): string => {
     Scrollbar: () => null,
   }).trim();
 };
+
+type MockTtsSession = {
+  progress: { index: number; total: number };
+  state: string;
+};
+const ttsSession = (
+  jest.requireMock('../../hooks/useTtsSession') as {
+    useTtsSession(): MockTtsSession;
+  }
+).useTtsSession();
+
+const setTts = (
+  view: ReturnType<typeof render>,
+  update: Partial<MockTtsSession>,
+) => {
+  Object.assign(ttsSession, update);
+  view.rerender(ui());
+};
+
+describe('WebViewReader speech progress', () => {
+  beforeEach(() => {
+    mockInstalledPlugins.length = 0;
+    mockStoredReaderSettings = undefined;
+    mockSaveProgress.mockClear();
+  });
+
+  afterEach(() => {
+    Object.assign(ttsSession, {
+      progress: { index: 0, total: 0 },
+      state: 'idle',
+    });
+  });
+
+  it.each(['loading', 'completed'])(
+    'saves a chapter heard to its end as read once speech reaches %s',
+    state => {
+      const view = renderLoadedReader();
+      setTts(view, { state: 'playing' });
+      mockSaveProgress.mockClear();
+
+      setTts(view, { state });
+      expect(mockSaveProgress).toHaveBeenCalledTimes(1);
+      expect(mockSaveProgress).toHaveBeenCalledWith(100);
+
+      // A new `saveProgress` does not save the same speech state again.
+      mockContext = { ...mockContext, saveProgress: jest.fn() };
+      view.rerender(ui());
+      expect(mockContext.saveProgress).not.toHaveBeenCalled();
+      expect(mockSaveProgress).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('saves the share of the text spoken while speech plays', () => {
+    const view = renderLoadedReader();
+    // Paragraphs of 60, 20, 10 and 10 characters.
+    post({
+      type: 'tts-queue',
+      data: {
+        queue: ['a'.repeat(60), 'b'.repeat(20), 'c'.repeat(10), 'd'.repeat(10)],
+      },
+    });
+    setTts(view, { progress: { index: 0, total: 4 } });
+    expect(mockSaveProgress).not.toHaveBeenCalled();
+
+    setTts(view, { state: 'playing' });
+    setTts(view, { progress: { index: 1, total: 4 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(80);
+
+    setTts(view, { state: 'paused', progress: { index: 2, total: 4 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(90);
+
+    // Progress of a queue other than the one sent is not saved.
+    setTts(view, { progress: { index: 3, total: 7 } });
+    expect(mockSaveProgress).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('WebViewReader page reload', () => {
   beforeEach(() => {
