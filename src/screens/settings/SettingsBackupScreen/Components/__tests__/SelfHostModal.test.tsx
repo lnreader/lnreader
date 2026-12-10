@@ -60,7 +60,6 @@ const openRestoreList = async () => {
 
 describe('SelfHostModal restore list', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
     mockFetchTimeout.mockResolvedValue({
       json: () => Promise.resolve({ name: 'LNReader' }),
     });

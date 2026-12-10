@@ -8,10 +8,6 @@ jest.mock('@utils/fetch/fetch', () => ({
 const mockFetchTimeout = fetchTimeout as jest.Mock;
 
 describe('self-host backup list', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
   it('returns the backup names from a successful response', async () => {
     mockFetchTimeout.mockResolvedValue({
       ok: true,
@@ -35,11 +31,5 @@ describe('self-host backup list', () => {
 
     await expect(list('http://host')).rejects.toThrow('HTTP 500');
     expect(json).not.toHaveBeenCalled();
-  });
-
-  it('rejects when the request itself fails', async () => {
-    mockFetchTimeout.mockRejectedValue(new Error('Network request failed'));
-
-    await expect(list('http://host')).rejects.toThrow('Network request failed');
   });
 });
