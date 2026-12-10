@@ -62,6 +62,23 @@ export const createNovelStoreActions = ({
     }
   };
 
+  const captureLastReadGuard = () => {
+    const initialLastRead = get().lastRead;
+    const startVersion = lastReadVersion;
+    return (result: BootstrapSuccessResult) => {
+      if (
+        lastReadVersion !== startVersion ||
+        get().lastRead !== initialLastRead
+      ) {
+        return {};
+      }
+      persistResolvedLastRead(result);
+      return result.lastReadChanged || result.lastRead !== undefined
+        ? { lastRead: result.lastRead }
+        : {};
+    };
+  };
+
   return {
     bootstrapNovel: async () => {
       if (inflightBootstrap) {
@@ -73,8 +90,7 @@ export const createNovelStoreActions = ({
         set({ loading: true, fetching: true, error: undefined });
 
         const state = get();
-        const initialLastRead = state.lastRead;
-        const startLastReadVersion = lastReadVersion;
+        const applyResolvedLastRead = captureLastReadGuard();
         const result = await deps.bootstrapService.bootstrapNovelAsync({
           novel: state.novel,
           novelPath: state.novelPath,
@@ -99,14 +115,8 @@ export const createNovelStoreActions = ({
           return false;
         }
 
-        const canApplyLastRead =
-          lastReadVersion === startLastReadVersion &&
-          get().lastRead === initialLastRead;
-
         persistResolvedPageIndex(result.pageIndex);
-        if (canApplyLastRead) {
-          persistResolvedLastRead(result);
-        }
+        const lastReadPatch = applyResolvedLastRead(result);
         set({
           loading: false,
           fetching: false,
@@ -117,10 +127,7 @@ export const createNovelStoreActions = ({
           batchInformation: result.batchInformation,
           firstUnreadChapter: result.firstUnreadChapter,
           scanlators: result.scanlators,
-          ...(canApplyLastRead &&
-          (result.lastReadChanged || result.lastRead !== undefined)
-            ? { lastRead: result.lastRead }
-            : {}),
+          ...lastReadPatch,
         });
 
         return true;
@@ -217,8 +224,7 @@ export const createNovelStoreActions = ({
       set({ loading: true, fetching: true });
       try {
         const state = get();
-        const initialLastRead = state.lastRead;
-        const startLastReadVersion = lastReadVersion;
+        const applyResolvedLastRead = captureLastReadGuard();
         const refreshed = await deps.bootstrapService.bootstrapNovelAsync({
           novel: undefined,
           novelPath: state.novelPath,
@@ -238,14 +244,8 @@ export const createNovelStoreActions = ({
           return;
         }
 
-        const canApplyLastRead =
-          lastReadVersion === startLastReadVersion &&
-          get().lastRead === initialLastRead;
-
         persistResolvedPageIndex(refreshed.pageIndex);
-        if (canApplyLastRead) {
-          persistResolvedLastRead(refreshed);
-        }
+        const lastReadPatch = applyResolvedLastRead(refreshed);
         set({
           novel: refreshed.novel,
           pages: refreshed.pages,
@@ -254,10 +254,7 @@ export const createNovelStoreActions = ({
           batchInformation: refreshed.batchInformation,
           firstUnreadChapter: refreshed.firstUnreadChapter,
           scanlators: refreshed.scanlators,
-          ...(canApplyLastRead &&
-          (refreshed.lastReadChanged || refreshed.lastRead !== undefined)
-            ? { lastRead: refreshed.lastRead }
-            : {}),
+          ...lastReadPatch,
         });
       } finally {
         if (requestId === deps.chapterRequestCoordinator.current()) {

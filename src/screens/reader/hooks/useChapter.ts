@@ -243,15 +243,20 @@ export default function useChapter(
           chap.name,
           text,
         );
-        if (!text.trim()) {
+        if (!text.trim() && chapterTextCache.read(chap.id) === pending) {
           chapterTextCache.remove(chap.id);
         }
         return sanitized;
       });
       chapterTextCache.write(chap.id, pending);
       // Never keep a failed load in the cache, otherwise a retry would
-      // resolve instantly with the same failure.
-      pending.catch(() => chapterTextCache.remove(chap.id));
+      // resolve instantly with the same failure. Guard by promise identity so
+      // a late-failing speculative load never evicts a newer load for the same ID.
+      pending.catch(() => {
+        if (chapterTextCache.read(chap.id) === pending) {
+          chapterTextCache.remove(chap.id);
+        }
+      });
 
       return pending;
     },

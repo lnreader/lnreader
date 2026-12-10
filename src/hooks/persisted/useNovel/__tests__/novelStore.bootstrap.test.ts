@@ -226,45 +226,51 @@ describe('novelStore.bootstrap', () => {
     ).toBeUndefined();
   });
 
-  it('does not overwrite a newer lastRead set while bootstrapNovel is in flight', async () => {
-    const oldChapter = {
-      id: 10,
+  const makeChapter = (id: number): ChapterInfo =>
+    ({
+      id,
       novelId: 1,
-      name: 'Chapter 10',
-      path: '/ch/10',
-    } as ChapterInfo;
-    const newerChapter = {
-      id: 11,
-      novelId: 1,
-      name: 'Chapter 11',
-      path: '/ch/11',
-    } as ChapterInfo;
-    const harness = createHarness({ lastRead: oldChapter });
-    let resolveBootstrap!: (value: unknown) => void;
+      name: `Chapter ${id}`,
+      path: `/ch/${id}`,
+    }) as ChapterInfo;
+
+  const makeBootstrapSuccess = (overrides: Record<string, unknown> = {}) => ({
+    ok: true,
+    novel: mockNovel,
+    pages: ['1'],
+    pageIndex: 0,
+    scanlators: [],
+    chapters: [],
+    batchInformation: { batch: 0, total: 0, totalChapters: 0 },
+    firstUnreadChapter: undefined,
+    ...overrides,
+  });
+
+  const mockDeferredBootstrap = (harness: ReturnType<typeof createHarness>) => {
+    let resolvePromise!: (value: unknown) => void;
     harness.bootstrapService.bootstrapNovelAsync.mockImplementation(
       () =>
-        new Promise(resolve => {
-          resolveBootstrap = resolve;
+        new Promise(res => {
+          resolvePromise = res;
         }),
     );
+    return { resolve: (value: unknown) => resolvePromise(value) };
+  };
+
+  it('does not overwrite a newer lastRead set while bootstrapNovel is in flight', async () => {
+    const oldChapter = makeChapter(10);
+    const newerChapter = makeChapter(11);
+    const harness = createHarness({ lastRead: oldChapter });
+    const { resolve } = mockDeferredBootstrap(harness);
 
     const bootstrapPromise = harness.actions.bootstrapNovel();
     harness.actions.setLastRead(newerChapter);
     harness.persistLastRead.mockClear();
     harness.clearLastRead.mockClear();
 
-    resolveBootstrap({
-      ok: true,
-      novel: mockNovel,
-      pages: ['1'],
-      pageIndex: 0,
-      scanlators: [],
-      chapters: [],
-      batchInformation: { batch: 0, total: 0, totalChapters: 0 },
-      firstUnreadChapter: undefined,
-      lastRead: oldChapter,
-      lastReadChanged: true,
-    });
+    resolve(
+      makeBootstrapSuccess({ lastRead: oldChapter, lastReadChanged: true }),
+    );
     await bootstrapPromise;
 
     expect(harness.getState().novel).toBe(mockNovel);
@@ -274,44 +280,19 @@ describe('novelStore.bootstrap', () => {
   });
 
   it('does not overwrite a newer lastRead set while refreshNovel is in flight', async () => {
-    const oldChapter = {
-      id: 10,
-      novelId: 1,
-      name: 'Chapter 10',
-      path: '/ch/10',
-    } as ChapterInfo;
-    const newerChapter = {
-      id: 11,
-      novelId: 1,
-      name: 'Chapter 11',
-      path: '/ch/11',
-    } as ChapterInfo;
+    const oldChapter = makeChapter(10);
+    const newerChapter = makeChapter(11);
     const harness = createHarness({ lastRead: oldChapter });
-    let resolveRefresh!: (value: unknown) => void;
-    harness.bootstrapService.bootstrapNovelAsync.mockImplementation(
-      () =>
-        new Promise(resolve => {
-          resolveRefresh = resolve;
-        }),
-    );
+    const { resolve } = mockDeferredBootstrap(harness);
 
     const refreshPromise = harness.actions.refreshNovel();
     harness.actions.setLastRead(newerChapter);
     harness.persistLastRead.mockClear();
     harness.clearLastRead.mockClear();
 
-    resolveRefresh({
-      ok: true,
-      novel: mockNovel,
-      pages: ['1'],
-      pageIndex: 0,
-      scanlators: [],
-      chapters: [],
-      batchInformation: { batch: 0, total: 0, totalChapters: 0 },
-      firstUnreadChapter: undefined,
-      lastRead: undefined,
-      lastReadChanged: true,
-    });
+    resolve(
+      makeBootstrapSuccess({ lastRead: undefined, lastReadChanged: true }),
+    );
     await refreshPromise;
 
     expect(harness.getState().novel).toBe(mockNovel);

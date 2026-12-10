@@ -1398,18 +1398,30 @@ describe('LAST_READ_PREFIX reconciliation during restoreData', () => {
     sections,
     readTime = '2026-12-09 21:36:08',
     settingsData,
+    novels,
+    pluginsList,
   }: {
     sections: BackupOptions;
     readTime?: string | null;
     settingsData?: Record<string, unknown>;
+    novels?: {
+      id: number;
+      pluginId: string;
+      path: string;
+      name: string;
+      chapters: ReturnType<typeof makeBackupChapter>[];
+    }[];
+    pluginsList?: unknown[];
   }) => {
-    const backupNovel = {
-      id: 1,
-      pluginId: PLUGIN_ID,
-      path: NOVEL_PATH,
-      name: 'Raising Villains the Right Way',
-      chapters: [makeBackupChapter(24788, 1, readTime)],
-    };
+    const backupNovels = novels ?? [
+      {
+        id: 1,
+        pluginId: PLUGIN_ID,
+        path: NOVEL_PATH,
+        name: 'Raising Villains the Right Way',
+        chapters: [makeBackupChapter(24788, 1, readTime)],
+      },
+    ];
     const manifest = JSON.stringify({
       appVersion: '2.1.5',
       formatVersion: 2,
@@ -1420,35 +1432,42 @@ describe('LAST_READ_PREFIX reconciliation during restoreData', () => {
       if (path.endsWith('/NovelAndChapters')) return sections.library;
       if (path.endsWith('/Category.json')) return sections.library;
       if (path.endsWith('/Setting.json')) return settingsData !== undefined;
+      if (path.endsWith('/Plugins.json')) return pluginsList !== undefined;
       return false;
     });
     jest.mocked(NativeFile.fileSize).mockResolvedValue(128);
-    jest.mocked(NativeFile.readDir).mockResolvedValue([
-      {
-        name: '1.json',
-        path: '/cache/NovelAndChapters/1.json',
+    jest.mocked(NativeFile.readDir).mockResolvedValue(
+      backupNovels.map(novel => ({
+        name: `${novel.id}.json`,
+        path: `/cache/NovelAndChapters/${novel.id}.json`,
         isDirectory: false,
-      },
-    ]);
+      })),
+    );
     jest.mocked(NativeFile.readFile).mockImplementation(async path => {
       if (path.endsWith('/Version.json')) return manifest;
-      if (path.endsWith('/NovelAndChapters/1.json')) {
-        return JSON.stringify(backupNovel);
+      const novelMatch = backupNovels.find(novel =>
+        path.endsWith(`/NovelAndChapters/${novel.id}.json`),
+      );
+      if (novelMatch) {
+        return JSON.stringify(novelMatch);
       }
       if (path.endsWith('/Category.json')) return '[]';
       if (path.endsWith('/Setting.json')) return JSON.stringify(settingsData);
+      if (path.endsWith('/Plugins.json') && pluginsList !== undefined) {
+        return JSON.stringify(pluginsList);
+      }
       throw new Error(`Unexpected readFile: ${path}`);
     });
-    jest.mocked(_restoreNovelsAndChapters).mockResolvedValue([
-      {
+    jest.mocked(_restoreNovelsAndChapters).mockResolvedValue(
+      backupNovels.map(novel => ({
         mapping: {
-          pluginId: PLUGIN_ID,
-          backupNovelId: 1,
-          restoredNovelId: 1,
+          pluginId: novel.pluginId,
+          backupNovelId: novel.id,
+          restoredNovelId: novel.id,
           chapters: [],
         },
-      },
-    ]);
+      })),
+    );
   };
 
   beforeEach(() => {
@@ -1619,30 +1638,6 @@ describe('LAST_READ_PREFIX reconciliation during restoreData', () => {
       ...makeBackupChapter(502, 2, '2026-12-09 22:00:00'),
       path: ch2Path,
     };
-    const backupNovel1 = {
-      id: 1,
-      pluginId: PLUGIN_ID,
-      path: NOVEL_PATH,
-      name: 'First Novel',
-      chapters: [makeBackupChapter(24788, 1, '2026-12-09 21:36:08')],
-    };
-    const backupNovel2 = {
-      id: 2,
-      pluginId: PLUGIN_ID,
-      path: novel2Path,
-      name: 'Second Novel',
-      chapters: [staleEntry2],
-    };
-    const manifest = JSON.stringify({
-      appVersion: '2.1.5',
-      formatVersion: 2,
-      sections: {
-        library: true,
-        settings: true,
-        plugins: true,
-        downloadedFiles: false,
-      },
-    });
     const pluginsList = [
       {
         id: PLUGIN_ID,
@@ -1654,65 +1649,35 @@ describe('LAST_READ_PREFIX reconciliation during restoreData', () => {
         url: '',
       },
     ];
-    jest.mocked(NativeFile.exists).mockImplementation(async path => {
-      if (path.endsWith('/Version.json')) return true;
-      if (path.endsWith('/NovelAndChapters')) return true;
-      if (path.endsWith('/Category.json')) return true;
-      if (path.endsWith('/Setting.json')) return true;
-      if (path.endsWith('/Plugins.json')) return true;
-      return false;
-    });
-    jest.mocked(NativeFile.fileSize).mockResolvedValue(128);
-    jest.mocked(NativeFile.readDir).mockResolvedValue([
-      {
-        name: '1.json',
-        path: '/cache/NovelAndChapters/1.json',
-        isDirectory: false,
+    setupBackup({
+      sections: {
+        library: true,
+        settings: true,
+        plugins: true,
+        downloadedFiles: false,
       },
-      {
-        name: '2.json',
-        path: '/cache/NovelAndChapters/2.json',
-        isDirectory: false,
-      },
-    ]);
-    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
-      if (path.endsWith('/Version.json')) return manifest;
-      if (path.endsWith('/NovelAndChapters/1.json')) {
-        return JSON.stringify(backupNovel1);
-      }
-      if (path.endsWith('/NovelAndChapters/2.json')) {
-        return JSON.stringify(backupNovel2);
-      }
-      if (path.endsWith('/Category.json')) return '[]';
-      if (path.endsWith('/Setting.json')) {
-        return JSON.stringify({
-          [LAST_READ_KEY]: JSON.stringify(staleEntry1),
-          [lastReadKey2]: JSON.stringify(staleEntry2),
-        });
-      }
-      if (path.endsWith('/Plugins.json')) {
-        return JSON.stringify(pluginsList);
-      }
-      throw new Error(`Unexpected readFile: ${path}`);
-    });
-    jest.mocked(_restoreNovelsAndChapters).mockResolvedValue([
-      {
-        mapping: {
+      novels: [
+        {
+          id: 1,
           pluginId: PLUGIN_ID,
-          backupNovelId: 1,
-          restoredNovelId: 1,
-          chapters: [],
+          path: NOVEL_PATH,
+          name: 'First Novel',
+          chapters: [staleEntry1],
         },
-      },
-      {
-        mapping: {
+        {
+          id: 2,
           pluginId: PLUGIN_ID,
-          backupNovelId: 2,
-          restoredNovelId: 2,
-          chapters: [],
+          path: novel2Path,
+          name: 'Second Novel',
+          chapters: [staleEntry2],
         },
+      ],
+      settingsData: {
+        [LAST_READ_KEY]: JSON.stringify(staleEntry1),
+        [lastReadKey2]: JSON.stringify(staleEntry2),
       },
-    ]);
+      pluginsList,
+    });
     jest
       .mocked(getChapterByPath)
       .mockRejectedValueOnce(new Error('sqlite busy'))

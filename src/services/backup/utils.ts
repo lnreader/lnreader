@@ -209,7 +209,7 @@ const reconcileRestoredLastRead = async ({
     { restoredNovelId: number; hasReadTime: boolean }
   >;
   lastReadFromSettings: Map<string, string>;
-}): Promise<boolean> => {
+}): Promise<{ hasFailures: boolean }> => {
   let hasFailures = false;
 
   for (const [lastReadKey, entry] of restoredNovelsByLastReadKey) {
@@ -232,7 +232,7 @@ const reconcileRestoredLastRead = async ({
   }
 
   if (lastReadFromSettings.size === 0) {
-    return hasFailures;
+    return { hasFailures };
   }
 
   let existingNovelsByLastReadKey: Map<string, number>;
@@ -247,7 +247,7 @@ const reconcileRestoredLastRead = async ({
       ]),
     );
   } catch {
-    return true;
+    return { hasFailures: true };
   }
 
   for (const [lastReadKey, raw] of lastReadFromSettings) {
@@ -268,7 +268,7 @@ const reconcileRestoredLastRead = async ({
     }
   }
 
-  return hasFailures;
+  return { hasFailures };
 };
 
 export const CACHE_DIR_PATH =
@@ -917,12 +917,12 @@ export const restoreData = async (
     }
   }
 
-  if (
+  const { hasFailures: lastReadReconcileFailed } =
     await reconcileRestoredLastRead({
       restoredNovelsByLastReadKey,
       lastReadFromSettings,
-    })
-  ) {
+    });
+  if (lastReadReconcileFailed) {
     failedSectionCount++;
   }
 
