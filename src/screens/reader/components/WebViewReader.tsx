@@ -44,7 +44,7 @@ import { Dialog } from '@components/Dialog';
 import { TextInput } from 'react-native-paper';
 import useCustomCode from './Hooks/useCustomCode';
 import useTextModifications from './Hooks/useTextModifications';
-import { buildTtsQueueFromHtml } from '../utils/ttsQueue';
+import { buildTtsQueueFromHtml, ttsQueueProgress } from '../utils/ttsQueue';
 import { applyTextModifications } from '@utils/customCode';
 import TtsSleepTimerDialog from './TtsSleepTimerDialog';
 import {
@@ -326,6 +326,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   // position again, possibly to a chapter that it does not belong to.
   const saveProgressRef = useRef(saveProgress);
   const ttsStateRef = useRef(ttsState);
+  const ttsQueueRef = useRef<string[]>([]);
   useEffect(() => {
     saveProgressRef.current = saveProgress;
   }, [saveProgress]);
@@ -402,6 +403,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           return;
         }
 
+        ttsQueueRef.current = queue;
         const queueLoaded = await loadQueue(
           queue,
           0,
@@ -464,14 +466,17 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     }
   }, [ttsProgress, webViewRef]);
 
-  // The paragraphs already spoken, so that the position is kept while the page
-  // cannot scroll. Reaching the end is saved from the speech state instead.
+  // The position reached, kept while the page cannot scroll. Reaching the end
+  // is saved from the speech state instead.
   useEffect(() => {
     const state = ttsStateRef.current;
-    if (ttsProgress.total > 0 && (state === 'playing' || state === 'paused')) {
-      saveProgressRef.current(
-        Math.floor((ttsProgress.index / ttsProgress.total) * 100),
-      );
+    const queue = ttsQueueRef.current;
+    if (
+      ttsProgress.total > 0 &&
+      ttsProgress.total === queue.length &&
+      (state === 'playing' || state === 'paused')
+    ) {
+      saveProgressRef.current(ttsQueueProgress(queue, ttsProgress.index));
     }
   }, [ttsProgress]);
 
@@ -1025,6 +1030,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                 typeof payload?.startIndex === 'number'
                   ? payload.startIndex
                   : 0;
+              ttsQueueRef.current = queue;
               void loadAndPlay(
                 queue,
                 startIndex,

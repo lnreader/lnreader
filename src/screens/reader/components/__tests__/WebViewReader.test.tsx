@@ -155,6 +155,7 @@ jest.mock('expo-linking', () => ({
 }));
 
 jest.mock('../../utils/ttsQueue', () => ({
+  ...jest.requireActual('../../utils/ttsQueue'),
   buildTtsQueueFromHtml: () => [],
 }));
 
@@ -514,17 +515,27 @@ describe('WebViewReader speech progress', () => {
     },
   );
 
-  it('saves the paragraphs already spoken while speech plays', () => {
+  it('saves the share of the text spoken while speech plays', () => {
     const view = renderLoadedReader();
-    setTts(view, { progress: { index: 3, total: 10 } });
+    // Paragraphs of 60, 20, 10 and 10 characters.
+    post({
+      type: 'tts-queue',
+      data: {
+        queue: ['a'.repeat(60), 'b'.repeat(20), 'c'.repeat(10), 'd'.repeat(10)],
+      },
+    });
+    setTts(view, { progress: { index: 0, total: 4 } });
     expect(mockSaveProgress).not.toHaveBeenCalled();
 
     setTts(view, { state: 'playing' });
-    setTts(view, { progress: { index: 5, total: 10 } });
-    expect(mockSaveProgress).toHaveBeenLastCalledWith(50);
+    setTts(view, { progress: { index: 1, total: 4 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(80);
 
-    setTts(view, { state: 'paused', progress: { index: 6, total: 9 } });
-    expect(mockSaveProgress).toHaveBeenLastCalledWith(66);
+    setTts(view, { state: 'paused', progress: { index: 2, total: 4 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(90);
+
+    // Progress of a queue other than the one sent is not saved.
+    setTts(view, { progress: { index: 3, total: 7 } });
     expect(mockSaveProgress).toHaveBeenCalledTimes(2);
   });
 });
