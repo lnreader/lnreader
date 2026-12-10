@@ -51,23 +51,43 @@ export type DownloadIndex = {
   novelIds: Set<number>;
 };
 
+/**
+ * `downloadChapters` reports `index / chapters.length` as its progress just
+ * before each chapter, so the progress also says how many chapters the task
+ * has already processed. Native task records report -1 for no progress.
+ */
+export const getProcessedChapterCount = ({
+  task,
+  meta,
+}: QueuedBackgroundTask) => {
+  if (task?.name !== 'DOWNLOAD_CHAPTER' || !meta?.progress) return 0;
+  const total = task.data.chapters.length;
+  return Math.min(Math.max(Math.round(meta.progress * total), 0), total);
+};
+
 export const getDownloadIndex = (
   tasks: QueuedBackgroundTask[],
 ): DownloadIndex => {
   const chapterIds = new Set<number>();
   const novelIds = new Set<number>();
 
-  for (const { task } of tasks) {
+  for (const queued of tasks) {
+    const { task } = queued;
     if (task?.name !== 'DOWNLOAD_CHAPTER') continue;
     if (task.data.novelId !== undefined) {
       novelIds.add(task.data.novelId);
     }
-    for (const chapter of task.data.chapters) {
-      chapterIds.add(chapter.chapterId);
+    // Novels stay indexed until the task ends so the novel screen keeps
+    // reconciling downloaded flags; only finished chapters drop out.
+    const processed = getProcessedChapterCount(queued);
+    task.data.chapters.forEach((chapter, index) => {
+      if (index >= processed) {
+        chapterIds.add(chapter.chapterId);
+      }
       if (chapter.novelId !== undefined) {
         novelIds.add(chapter.novelId);
       }
-    }
+    });
   }
 
   return { chapterIds, novelIds };

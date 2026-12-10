@@ -2,7 +2,11 @@ import {
   _restoreNovelsAndChapters,
   getAllNovels,
 } from '@database/queries/NovelQueries';
-import { getAllNovelChapters } from '@database/queries/ChapterQueries';
+import {
+  getAllNovelChapters,
+  getChapterByPath,
+  getLastReadChapter,
+} from '@database/queries/ChapterQueries';
 import {
   _restoreCategory,
   getAllNovelCategories,
@@ -29,6 +33,8 @@ jest.mock('@database/queries/NovelQueries', () => ({
 
 jest.mock('@database/queries/ChapterQueries', () => ({
   getAllNovelChapters: jest.fn(),
+  getChapterByPath: jest.fn(),
+  getLastReadChapter: jest.fn(),
 }));
 
 jest.mock('@database/queries/CategoryQueries', () => ({
@@ -55,6 +61,7 @@ jest.mock('@utils/mmkv/mmkv', () => ({
     getBoolean: jest.fn(),
     getString: jest.fn(),
     set: jest.fn(),
+    remove: jest.fn(),
   },
 }));
 
@@ -1355,5 +1362,362 @@ describe('restore working files', () => {
     await expect(
       clearRestoreWorkingFilesAfterRestore('content://backup.zip'),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('LAST_READ_PREFIX reconciliation during restoreData', () => {
+  const NOVEL_PATH = 'became-the-patron-of-villains';
+  const PLUGIN_ID = 'fenrir';
+  const LAST_READ_KEY = `LAST_READ_PREFIX_${PLUGIN_ID}_${NOVEL_PATH}`;
+  const CH231_PATH = 'became-the-patron-of-villains/231~~uuid';
+
+  const makeBackupChapter = (
+    id: number,
+    novelId: number,
+    readTime: string | null,
+  ) => ({
+    id,
+    novelId,
+    path: CH231_PATH,
+    name: 'Chapter 231',
+    releaseTime: '2025-10-29T20:59:44.000000Z',
+    bookmark: false,
+    unread: true,
+    readTime,
+    isDownloaded: false,
+    updatedTime: null,
+    chapterNumber: 231,
+    page: '1',
+    position: 230,
+    progress: 22,
+    scanlator: null,
+    timeSpent: 226506,
+  });
+
+  const setupBackup = ({
+    sections,
+    readTime = '2026-12-09 21:36:08',
+    settingsData,
+    novels,
+    pluginsList,
+  }: {
+    sections: BackupOptions;
+    readTime?: string | null;
+    settingsData?: Record<string, unknown>;
+    novels?: {
+      id: number;
+      pluginId: string;
+      path: string;
+      name: string;
+      chapters: ReturnType<typeof makeBackupChapter>[];
+    }[];
+    pluginsList?: unknown[];
+  }) => {
+    const backupNovels = novels ?? [
+      {
+        id: 1,
+        pluginId: PLUGIN_ID,
+        path: NOVEL_PATH,
+        name: 'Raising Villains the Right Way',
+        chapters: [makeBackupChapter(24788, 1, readTime)],
+      },
+    ];
+    const manifest = JSON.stringify({
+      appVersion: '2.1.5',
+      formatVersion: 2,
+      sections,
+    });
+    jest.mocked(NativeFile.exists).mockImplementation(async path => {
+      if (path.endsWith('/Version.json')) return true;
+      if (path.endsWith('/NovelAndChapters')) return sections.library;
+      if (path.endsWith('/Category.json')) return sections.library;
+      if (path.endsWith('/Setting.json')) return settingsData !== undefined;
+      if (path.endsWith('/Plugins.json')) return pluginsList !== undefined;
+      return false;
+    });
+    jest.mocked(NativeFile.fileSize).mockResolvedValue(128);
+    jest.mocked(NativeFile.readDir).mockResolvedValue(
+      backupNovels.map(novel => ({
+        name: `${novel.id}.json`,
+        path: `/cache/NovelAndChapters/${novel.id}.json`,
+        isDirectory: false,
+      })),
+    );
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith('/Version.json')) return manifest;
+      const novelMatch = backupNovels.find(novel =>
+        path.endsWith(`/NovelAndChapters/${novel.id}.json`),
+      );
+      if (novelMatch) {
+        return JSON.stringify(novelMatch);
+      }
+      if (path.endsWith('/Category.json')) return '[]';
+      if (path.endsWith('/Setting.json')) return JSON.stringify(settingsData);
+      if (path.endsWith('/Plugins.json') && pluginsList !== undefined) {
+        return JSON.stringify(pluginsList);
+      }
+      throw new Error(`Unexpected readFile: ${path}`);
+    });
+    jest.mocked(_restoreNovelsAndChapters).mockResolvedValue(
+      backupNovels.map(novel => ({
+        mapping: {
+          pluginId: novel.pluginId,
+          backupNovelId: novel.id,
+          restoredNovelId: novel.id,
+          chapters: [],
+        },
+      })),
+    );
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(MMKVStorage.getString).mockReturnValue(undefined);
+    jest.mocked(getAllNovels).mockResolvedValue([]);
+    jest.mocked(getChapterByPath).mockResolvedValue(undefined);
+    jest.mocked(getLastReadChapter).mockResolvedValue(undefined);
+  });
+
+  it('remaps LAST_READ_PREFIX_* from stale backup chapter IDs to restored SQLite rows on full restore', async () => {
+    const staleEntry = makeBackupChapter(24788, 1, '2026-12-09 21:36:08');
+    const restoredRow = makeBackupChapter(231, 1, '2026-12-09 21:36:08');
+    setupBackup({
+      sections: {
+        library: true,
+        settings: true,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      settingsData: {
+        THEME: 'dark',
+        [LAST_READ_KEY]: JSON.stringify(staleEntry),
+      },
+    });
+    jest.mocked(getChapterByPath).mockResolvedValueOnce(restoredRow);
+
+    await restoreData('/cache');
+
+    expect(getChapterByPath).toHaveBeenCalledWith(1, CH231_PATH);
+    expect(MMKVStorage.set).toHaveBeenCalledWith('THEME', 'dark');
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      LAST_READ_KEY,
+      JSON.stringify(restoredRow),
+    );
+    expect(MMKVStorage.set).not.toHaveBeenCalledWith(
+      LAST_READ_KEY,
+      JSON.stringify(staleEntry),
+    );
+  });
+
+  it('falls back to SQLite getLastReadChapter when LAST_READ_PREFIX_* path is missing or corrupted', async () => {
+    const corruptedEntry = {
+      ...makeBackupChapter(24788, 1, '2026-12-09 21:36:08'),
+      path: 'wrong-novel/511',
+    };
+    const fallbackRow = makeBackupChapter(231, 1, '2026-12-09 21:36:08');
+    setupBackup({
+      sections: {
+        library: true,
+        settings: true,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      settingsData: {
+        [LAST_READ_KEY]: JSON.stringify(corruptedEntry),
+      },
+    });
+    jest.mocked(getChapterByPath).mockResolvedValueOnce(undefined);
+    jest.mocked(getLastReadChapter).mockResolvedValueOnce(fallbackRow);
+
+    await restoreData('/cache');
+
+    expect(getChapterByPath).toHaveBeenCalledWith(1, 'wrong-novel/511');
+    expect(getLastReadChapter).toHaveBeenCalledWith(1);
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      LAST_READ_KEY,
+      JSON.stringify(fallbackRow),
+    );
+  });
+
+  it('syncs LAST_READ_PREFIX_* from SQLite readTime on library-only restore and clears stale keys for unread novels', async () => {
+    const restoredRow = makeBackupChapter(231, 1, '2026-12-09 21:36:08');
+    setupBackup({
+      sections: {
+        library: true,
+        settings: false,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      readTime: '2026-12-09 21:36:08',
+    });
+    jest.mocked(getLastReadChapter).mockResolvedValueOnce(restoredRow);
+
+    await restoreData('/cache');
+
+    expect(getLastReadChapter).toHaveBeenCalledWith(1);
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      LAST_READ_KEY,
+      JSON.stringify(restoredRow),
+    );
+
+    jest.clearAllMocks();
+    setupBackup({
+      sections: {
+        library: true,
+        settings: false,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      readTime: null,
+    });
+    jest
+      .mocked(MMKVStorage.getString)
+      .mockImplementation(key =>
+        key === LAST_READ_KEY
+          ? JSON.stringify(makeBackupChapter(999, 1, null))
+          : undefined,
+      );
+
+    await restoreData('/cache');
+
+    expect(MMKVStorage.remove).toHaveBeenCalledWith(LAST_READ_KEY);
+  });
+
+  it('remaps LAST_READ_PREFIX_* against existing DB novels on settings-only restore and keeps unmapped novels', async () => {
+    const staleEntry = makeBackupChapter(24788, 1, '2026-12-09 21:36:08');
+    const existingRow = makeBackupChapter(231, 1, '2026-12-09 21:36:08');
+    const unmappedKey = 'LAST_READ_PREFIX_other_missing-novel';
+    const unmappedRaw = JSON.stringify({
+      id: 99,
+      novelId: 5,
+      path: 'p',
+      name: 'Ch 1',
+    });
+    setupBackup({
+      sections: {
+        library: false,
+        settings: true,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      settingsData: {
+        [LAST_READ_KEY]: JSON.stringify(staleEntry),
+        [unmappedKey]: unmappedRaw,
+      },
+    });
+    jest.mocked(getAllNovels).mockResolvedValueOnce([
+      {
+        id: 1,
+        pluginId: PLUGIN_ID,
+        path: NOVEL_PATH,
+        name: 'Raising Villains the Right Way',
+      },
+    ]);
+    jest.mocked(getChapterByPath).mockResolvedValueOnce(existingRow);
+
+    await restoreData('/cache');
+
+    expect(getChapterByPath).toHaveBeenCalledWith(1, CH231_PATH);
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      LAST_READ_KEY,
+      JSON.stringify(existingRow),
+    );
+    expect(MMKVStorage.set).toHaveBeenCalledWith(unmappedKey, unmappedRaw);
+  });
+
+  it('keeps restoring other novels, plugins, and downloaded mappings when reconciling one novel fails', async () => {
+    const novel2Path = 'second-novel';
+    const lastReadKey2 = `LAST_READ_PREFIX_${PLUGIN_ID}_${novel2Path}`;
+    const ch2Path = `${novel2Path}/12`;
+    const staleEntry1 = makeBackupChapter(24788, 1, '2026-12-09 21:36:08');
+    const staleEntry2 = {
+      ...makeBackupChapter(24789, 2, '2026-12-09 22:00:00'),
+      path: ch2Path,
+    };
+    const restoredRow2 = {
+      ...makeBackupChapter(502, 2, '2026-12-09 22:00:00'),
+      path: ch2Path,
+    };
+    const pluginsList = [
+      {
+        id: PLUGIN_ID,
+        name: 'Fenrir',
+        site: 'https://example.com',
+        version: '1.0.0',
+        icon: '',
+        lang: 'en',
+        url: '',
+      },
+    ];
+    setupBackup({
+      sections: {
+        library: true,
+        settings: true,
+        plugins: true,
+        downloadedFiles: false,
+      },
+      novels: [
+        {
+          id: 1,
+          pluginId: PLUGIN_ID,
+          path: NOVEL_PATH,
+          name: 'First Novel',
+          chapters: [staleEntry1],
+        },
+        {
+          id: 2,
+          pluginId: PLUGIN_ID,
+          path: novel2Path,
+          name: 'Second Novel',
+          chapters: [staleEntry2],
+        },
+      ],
+      settingsData: {
+        [LAST_READ_KEY]: JSON.stringify(staleEntry1),
+        [lastReadKey2]: JSON.stringify(staleEntry2),
+      },
+      pluginsList,
+    });
+    jest
+      .mocked(getChapterByPath)
+      .mockRejectedValueOnce(new Error('sqlite busy'))
+      .mockResolvedValueOnce(restoredRow2);
+
+    const result = await restoreData('/cache');
+
+    expect(result.novelCount).toBe(2);
+    expect(result.novelMappings).toHaveLength(2);
+    expect(result.failedSectionCount).toBe(1);
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      lastReadKey2,
+      JSON.stringify(restoredRow2),
+    );
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      'INSTALL_PLUGINS',
+      JSON.stringify(pluginsList),
+    );
+  });
+
+  it('records a warning without aborting restore when getAllNovels fails during settings-only lastRead reconciliation', async () => {
+    const staleEntry = makeBackupChapter(24788, 1, '2026-12-09 21:36:08');
+    setupBackup({
+      sections: {
+        library: false,
+        settings: true,
+        plugins: false,
+        downloadedFiles: false,
+      },
+      settingsData: {
+        [LAST_READ_KEY]: JSON.stringify(staleEntry),
+      },
+    });
+    jest
+      .mocked(getAllNovels)
+      .mockRejectedValueOnce(new Error('db read failed'));
+
+    const result = await restoreData('/cache');
+
+    expect(result.settingsRestored).toBe(true);
+    expect(result.failedSectionCount).toBe(1);
   });
 });

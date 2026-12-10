@@ -549,6 +549,7 @@ const chapterNovelIdIndex = chapterRestoreColumns.keys.indexOf('novelId');
 const chapterIsDownloadedIndex =
   chapterRestoreColumns.keys.indexOf('isDownloaded');
 const chapterUnreadIndex = chapterRestoreColumns.keys.indexOf('unread');
+const chapterReadTimeIndex = chapterRestoreColumns.keys.indexOf('readTime');
 const chapterUpdatedTimeIndex =
   chapterRestoreColumns.keys.indexOf('updatedTime');
 
@@ -673,6 +674,7 @@ const restoreNovelAndChapters = async (
   const { keys, columns } = chapterRestoreColumns;
   let downloadedCount = 0;
   let unreadCount = 0;
+  let hasReadTime = false;
   let hasUpdatedTime = false;
   // SQLite runs each insert on its own thread, so the next statement's
   // parameters are built while the previous one executes. Statements run in
@@ -696,6 +698,8 @@ const restoreNovelAndChapters = async (
           if (value === 1) downloadedCount++;
         } else if (c === chapterUnreadIndex) {
           if (value === 1) unreadCount++;
+        } else if (c === chapterReadTimeIndex) {
+          if (value !== null) hasReadTime = true;
         } else if (c === chapterUpdatedTimeIndex) {
           if (value !== null) hasUpdatedTime = true;
         }
@@ -730,12 +734,18 @@ const restoreNovelAndChapters = async (
   }
 
   if (chapters.length > 0) {
-    await tx.execute(
-      (hasUpdatedTime
-        ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
-        : NOVEL_STATS_AFTER_INSERT) + ' WHERE id = ?',
-      [chapters.length, downloadedCount, unreadCount, restoredNovel.id],
-    );
+    const baseStats = hasUpdatedTime
+      ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
+      : NOVEL_STATS_AFTER_INSERT;
+    const lastReadClause = hasReadTime
+      ? ', lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id)'
+      : '';
+    await tx.execute(`${baseStats}${lastReadClause} WHERE id = ?`, [
+      chapters.length,
+      downloadedCount,
+      unreadCount,
+      restoredNovel.id,
+    ]);
   }
 
   const chapterMappings: RestoredNovelMapping['chapters'] = [];

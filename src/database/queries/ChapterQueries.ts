@@ -697,12 +697,73 @@ export const getAllUndownloadedAndUnreadChapters = async (
     .orderBy(asc(castInt(chapterSchema.page)), asc(chapterSchema.position))
     .all();
 
+const normalizeSyncChapterBooleans = (
+  row: ChapterInfo | undefined,
+): ChapterInfo | undefined =>
+  row
+    ? {
+        ...row,
+        bookmark: Boolean(row.bookmark),
+        unread: Boolean(row.unread),
+        isDownloaded: Boolean(row.isDownloaded),
+      }
+    : undefined;
+
 export const getChapter = async (chapterId: number) =>
   dbManager
     .select()
     .from(chapterSchema)
     .where(eq(chapterSchema.id, chapterId))
     .get();
+
+const chapterByPathQuery = (novelId: number, chapterPath: string) =>
+  dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        eq(chapterSchema.path, chapterPath),
+      ),
+    );
+
+const lastReadChapterQuery = (novelId: number) =>
+  dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        isNotNull(chapterSchema.readTime),
+      ),
+    )
+    .orderBy(desc(chapterSchema.readTime), desc(chapterSchema.id))
+    .limit(1);
+
+export const getChapterByPath = async (
+  novelId: number,
+  chapterPath: string,
+): Promise<ChapterInfo | undefined> =>
+  chapterByPathQuery(novelId, chapterPath).get();
+
+export const getChapterByPathSync = (
+  novelId: number,
+  chapterPath: string,
+): ChapterInfo | undefined =>
+  normalizeSyncChapterBooleans(
+    dbManager.getSync(chapterByPathQuery(novelId, chapterPath)),
+  );
+
+export const getLastReadChapter = async (
+  novelId: number,
+): Promise<ChapterInfo | undefined> => lastReadChapterQuery(novelId).get();
+
+export const getLastReadChapterSync = (
+  novelId: number,
+): ChapterInfo | undefined =>
+  normalizeSyncChapterBooleans(
+    dbManager.getSync(lastReadChapterQuery(novelId)),
+  );
 
 export const getPageChapters = async (
   novelId: number,
@@ -1098,6 +1159,16 @@ export const getNovelDownloadedChapters = async (
   return query.all();
 };
 
+// updatedTime is written as UTC ISO ('...Z'), so the update day must be taken
+// in local time; a bare DATE() yields the UTC day, which is "tomorrow" for
+// users west of UTC late in the evening. Legacy rows without the 'Z' suffix
+// were written in local time already.
+const localUpdateDate = sql<string>`CASE
+  WHEN ${chapterSchema.updatedTime} LIKE '%Z'
+    THEN DATE(${chapterSchema.updatedTime}, 'localtime')
+  ELSE DATE(${chapterSchema.updatedTime})
+END`;
+
 export const getUpdatedOverviewFromDb = async () =>
   dbManager
     .select({
@@ -1107,9 +1178,7 @@ export const getUpdatedOverviewFromDb = async () =>
       novelName: novelSchema.name,
       novelCover: novelSchema.cover,
       novelPath: novelSchema.path,
-      updateDate: sql<string>`DATE(${chapterSchema.updatedTime})`.as(
-        'update_date',
-      ),
+      updateDate: localUpdateDate.as('update_date'),
       updatesPerDay: count(),
     })
     .from(chapterSchema)
@@ -1142,9 +1211,7 @@ export const getDetailedUpdatesQuery = (
         onlyDownloadableChapters
           ? eq(chapterSchema.isDownloaded, true)
           : isNotNull(chapterSchema.updatedTime),
-        updateDate
-          ? eq(sql<string>`DATE(${chapterSchema.updatedTime})`, updateDate)
-          : undefined,
+        updateDate ? eq(localUpdateDate, updateDate) : undefined,
       ),
     )
     .orderBy(desc(chapterSchema.updatedTime))
@@ -1153,7 +1220,7 @@ export const getDetailedUpdatesQuery = (
 export const getGroupedUpdateChaptersQuery = (
   groups: readonly (readonly [novelId: number, updateDate: string])[],
 ) => {
-  const updateDate = sql<string>`DATE(${chapterSchema.updatedTime})`;
+  const updateDate = localUpdateDate;
   return (
     dbManager
       .select({
