@@ -645,6 +645,66 @@ describe('bootstrapService', () => {
       lastReadChanged: true,
     });
   });
+
+  it('guards against malformed lastRead missing path and detects field drift when id/novelId match', () => {
+    setupDbFirstSuccess();
+    const novelWithChapters = {
+      ...mockNovel,
+      totalChapters: mockChapters.length,
+    };
+    mockGetNovelById.mockReturnValue(novelWithChapters);
+    const service = createBootstrapService();
+
+    const fallbackChapter = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      readTime: '2026-12-09 21:36:08',
+    });
+    mockGetLastReadChapterSync.mockReturnValueOnce(fallbackChapter);
+    const malformedResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: { id: 231 } as ChapterInfo,
+    });
+    expect(mockGetChapterByPathSync).not.toHaveBeenCalled();
+    expect(malformedResult).toMatchObject({
+      ok: true,
+      lastRead: fallbackChapter,
+      lastReadChanged: true,
+    });
+
+    const staleFields = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      progress: 10,
+      readTime: '2026-12-01 00:00:00',
+    });
+    const refreshedDbRow = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      progress: 63,
+      readTime: '2026-12-09 21:39:50',
+    });
+    mockGetChapterByPathSync.mockReturnValueOnce(refreshedDbRow);
+    const driftResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: staleFields,
+    });
+    expect(driftResult).toMatchObject({
+      ok: true,
+      lastRead: refreshedDbRow,
+      lastReadChanged: true,
+    });
+  });
 });
 
 describe('bootstrapService.reloadLoadedChapters', () => {

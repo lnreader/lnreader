@@ -352,6 +352,89 @@ describe('useChapter', () => {
     expect(store.state.setLastRead).not.toHaveBeenCalledWith(foreignChapter);
   });
 
+  it('reloads HTML and clears chapterTextCache when stale id collides with a downloaded chapter on disk', async () => {
+    const staleRouteChapter = {
+      ...initialChapter,
+      id: 24788,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+    };
+    const foreignChapter = {
+      ...initialChapter,
+      id: 24788,
+      novelId: 999,
+      path: '/foreign/511',
+      name: 'Foreign Chapter 511',
+    };
+    const realChapter = {
+      ...initialChapter,
+      id: 231,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+      isDownloaded: false,
+    };
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockGetDbChapter.mockImplementation(async (id: number) =>
+      id === 24788 ? foreignChapter : realChapter,
+    );
+    mockGetChapterByPath.mockResolvedValue(realChapter);
+    (NativeFile.readFile as jest.Mock).mockImplementation(
+      async (filePath: string) => {
+        if (filePath.includes('/24788/')) {
+          return 'wrong downloaded body';
+        }
+        throw new Error('File not found');
+      },
+    );
+    mockFetchChapter.mockResolvedValue('real chapter 231 body');
+
+    const { result } = renderHook(() => useFlatChapter(staleRouteChapter));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.chapterText).toBe('SANITIZED:real chapter 231 body');
+    expect(store.chapterTextCache.remove).toHaveBeenCalledWith(24788);
+  });
+
+  it('reloads HTML when routeChapter id matches but novelId is stale and collides on disk', async () => {
+    const staleRouteChapter = {
+      ...initialChapter,
+      id: 231,
+      novelId: 999,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+    };
+    const realChapter = {
+      ...initialChapter,
+      id: 231,
+      novelId: novel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+      isDownloaded: false,
+    };
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockGetDbChapter.mockResolvedValue(realChapter);
+    (NativeFile.readFile as jest.Mock).mockImplementation(
+      async (filePath: string) => {
+        if (filePath.includes('/999/231/')) {
+          return 'wrong novel 999 body';
+        }
+        throw new Error('File not found');
+      },
+    );
+    mockFetchChapter.mockResolvedValue('real chapter 231 body');
+
+    const { result } = renderHook(() => useFlatChapter(staleRouteChapter));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.chapterText).toBe('SANITIZED:real chapter 231 body');
+  });
+
   it('updates chapter progress, caps at 100, and marks chapter read/tracker progress near completion', async () => {
     const store = createStore();
     const updateAllTrackedNovels = jest.fn();

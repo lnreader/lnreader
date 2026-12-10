@@ -50,17 +50,15 @@ export const createNovelStoreActions = ({
     }
   };
 
-  const applyLastReadFromBootstrap = (result: BootstrapSuccessResult) => {
-    if (result.lastReadChanged) {
-      if (result.lastRead) {
-        deps.persistLastRead?.(result.lastRead);
-      } else {
-        deps.clearLastRead?.();
-      }
+  const persistResolvedLastRead = (result: BootstrapSuccessResult) => {
+    if (!result.lastReadChanged) {
+      return;
     }
-    return result.lastReadChanged || result.lastRead !== undefined
-      ? { lastRead: result.lastRead }
-      : {};
+    if (result.lastRead) {
+      deps.persistLastRead?.(result.lastRead);
+    } else {
+      deps.clearLastRead?.();
+    }
   };
 
   return {
@@ -99,6 +97,7 @@ export const createNovelStoreActions = ({
         }
 
         persistResolvedPageIndex(result.pageIndex);
+        persistResolvedLastRead(result);
         set({
           loading: false,
           fetching: false,
@@ -109,7 +108,9 @@ export const createNovelStoreActions = ({
           batchInformation: result.batchInformation,
           firstUnreadChapter: result.firstUnreadChapter,
           scanlators: result.scanlators,
-          ...applyLastReadFromBootstrap(result),
+          ...(result.lastReadChanged || result.lastRead !== undefined
+            ? { lastRead: result.lastRead }
+            : {}),
         });
 
         return true;
@@ -138,6 +139,7 @@ export const createNovelStoreActions = ({
       }
 
       persistResolvedPageIndex(result.pageIndex);
+      persistResolvedLastRead(result);
       set({
         loading: false,
         fetching: false,
@@ -148,7 +150,9 @@ export const createNovelStoreActions = ({
         batchInformation: result.batchInformation,
         firstUnreadChapter: result.firstUnreadChapter,
         scanlators: result.scanlators,
-        ...applyLastReadFromBootstrap(result),
+        ...(result.lastReadChanged || result.lastRead !== undefined
+          ? { lastRead: result.lastRead }
+          : {}),
       });
 
       return true;
@@ -223,6 +227,7 @@ export const createNovelStoreActions = ({
         }
 
         persistResolvedPageIndex(refreshed.pageIndex);
+        persistResolvedLastRead(refreshed);
         set({
           novel: refreshed.novel,
           pages: refreshed.pages,
@@ -231,7 +236,9 @@ export const createNovelStoreActions = ({
           batchInformation: refreshed.batchInformation,
           firstUnreadChapter: refreshed.firstUnreadChapter,
           scanlators: refreshed.scanlators,
-          ...applyLastReadFromBootstrap(refreshed),
+          ...(refreshed.lastReadChanged || refreshed.lastRead !== undefined
+            ? { lastRead: refreshed.lastRead }
+            : {}),
         });
       } finally {
         if (requestId === deps.chapterRequestCoordinator.current()) {

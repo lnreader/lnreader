@@ -716,10 +716,7 @@ export const getChapter = async (chapterId: number) =>
     .where(eq(chapterSchema.id, chapterId))
     .get();
 
-export const getChapterByPath = async (
-  novelId: number,
-  chapterPath: string,
-): Promise<ChapterInfo | undefined> =>
+const chapterByPathQuery = (novelId: number, chapterPath: string) =>
   dbManager
     .select()
     .from(chapterSchema)
@@ -728,30 +725,9 @@ export const getChapterByPath = async (
         eq(chapterSchema.novelId, novelId),
         eq(chapterSchema.path, chapterPath),
       ),
-    )
-    .get();
+    );
 
-export const getChapterByPathSync = (
-  novelId: number,
-  chapterPath: string,
-): ChapterInfo | undefined =>
-  normalizeSyncChapterBooleans(
-    dbManager.getSync(
-      dbManager
-        .select()
-        .from(chapterSchema)
-        .where(
-          and(
-            eq(chapterSchema.novelId, novelId),
-            eq(chapterSchema.path, chapterPath),
-          ),
-        ),
-    ),
-  );
-
-export const getLastReadChapter = async (
-  novelId: number,
-): Promise<ChapterInfo | undefined> =>
+const lastReadChapterQuery = (novelId: number) =>
   dbManager
     .select()
     .from(chapterSchema)
@@ -762,26 +738,31 @@ export const getLastReadChapter = async (
       ),
     )
     .orderBy(desc(chapterSchema.readTime), desc(chapterSchema.id))
-    .limit(1)
-    .get();
+    .limit(1);
+
+export const getChapterByPath = async (
+  novelId: number,
+  chapterPath: string,
+): Promise<ChapterInfo | undefined> =>
+  chapterByPathQuery(novelId, chapterPath).get();
+
+export const getChapterByPathSync = (
+  novelId: number,
+  chapterPath: string,
+): ChapterInfo | undefined =>
+  normalizeSyncChapterBooleans(
+    dbManager.getSync(chapterByPathQuery(novelId, chapterPath)),
+  );
+
+export const getLastReadChapter = async (
+  novelId: number,
+): Promise<ChapterInfo | undefined> => lastReadChapterQuery(novelId).get();
 
 export const getLastReadChapterSync = (
   novelId: number,
 ): ChapterInfo | undefined =>
   normalizeSyncChapterBooleans(
-    dbManager.getSync(
-      dbManager
-        .select()
-        .from(chapterSchema)
-        .where(
-          and(
-            eq(chapterSchema.novelId, novelId),
-            isNotNull(chapterSchema.readTime),
-          ),
-        )
-        .orderBy(desc(chapterSchema.readTime), desc(chapterSchema.id))
-        .limit(1),
-    ),
+    dbManager.getSync(lastReadChapterQuery(novelId)),
   );
 
 export const getPageChapters = async (

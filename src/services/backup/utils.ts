@@ -170,6 +170,85 @@ const parseLastReadPath = (raw: string): string | undefined => {
   }
 };
 
+const resolveRestoredLastRead = async (
+  novelId: number,
+  raw: string | undefined,
+  allowHistoryFallback: boolean,
+) => {
+  const path = raw !== undefined ? parseLastReadPath(raw) : undefined;
+  const matched = path ? await getChapterByPath(novelId, path) : undefined;
+  if (matched) {
+    return matched;
+  }
+  return allowHistoryFallback ? getLastReadChapter(novelId) : undefined;
+};
+
+const syncLastReadKey = (
+  key: string,
+  resolved: Awaited<ReturnType<typeof resolveRestoredLastRead>>,
+  forceRemove = false,
+) => {
+  if (resolved) {
+    MMKVStorage.set(key, JSON.stringify(resolved));
+  } else if (forceRemove || MMKVStorage.getString(key) !== undefined) {
+    MMKVStorage.remove(key);
+  }
+};
+
+/**
+ * Reconciles MMKV `LAST_READ_PREFIX_*` entries with SQLite chapter IDs after a
+ * backup restore so stale backup IDs (or pre-existing MMKV entries on
+ * library-only restores) never collide with reassigned autoincrement IDs.
+ */
+const reconcileRestoredLastRead = async ({
+  restoredNovelsByLastReadKey,
+  lastReadFromSettings,
+}: {
+  restoredNovelsByLastReadKey: Map<
+    string,
+    { restoredNovelId: number; hasReadTime: boolean }
+  >;
+  lastReadFromSettings: Map<string, string>;
+}) => {
+  for (const [lastReadKey, entry] of restoredNovelsByLastReadKey) {
+    const raw = lastReadFromSettings.get(lastReadKey);
+    lastReadFromSettings.delete(lastReadKey);
+    if (raw === undefined && !entry.hasReadTime) {
+      syncLastReadKey(lastReadKey, undefined);
+      continue;
+    }
+    const resolved = await resolveRestoredLastRead(
+      entry.restoredNovelId,
+      raw,
+      entry.hasReadTime,
+    );
+    syncLastReadKey(lastReadKey, resolved, raw !== undefined);
+  }
+
+  if (lastReadFromSettings.size === 0) {
+    return;
+  }
+
+  const existingNovelsByLastReadKey = new Map(
+    (await getAllNovels()).map(novel => [
+      keyContract.lastRead({
+        pluginId: novel.pluginId,
+        novelPath: novel.path,
+      }),
+      novel.id,
+    ]),
+  );
+  for (const [lastReadKey, raw] of lastReadFromSettings) {
+    const existingNovelId = existingNovelsByLastReadKey.get(lastReadKey);
+    if (existingNovelId === undefined) {
+      MMKVStorage.set(lastReadKey, raw);
+      continue;
+    }
+    const resolved = await resolveRestoredLastRead(existingNovelId, raw, true);
+    syncLastReadKey(lastReadKey, resolved, true);
+  }
+};
+
 export const CACHE_DIR_PATH =
   NativeFile.ExternalCachesDirectoryPath + '/BackupData';
 
@@ -816,74 +895,10 @@ export const restoreData = async (
     }
   }
 
-  // Reconcile MMKV LAST_READ_PREFIX_* entries with restored SQLite chapter IDs
-  // so stale IDs from the backup (or pre-existing MMKV entries on library-only
-  // restores) never collide with reassigned autoincrement IDs.
-  const resolveRestoredLastRead = async (
-    novelId: number,
-    raw: string | undefined,
-    allowHistoryFallback: boolean,
-  ) => {
-    const path = raw !== undefined ? parseLastReadPath(raw) : undefined;
-    const matched = path ? await getChapterByPath(novelId, path) : undefined;
-    if (matched) {
-      return matched;
-    }
-    return allowHistoryFallback ? getLastReadChapter(novelId) : undefined;
-  };
-
-  for (const [lastReadKey, entry] of restoredNovelsByLastReadKey) {
-    const raw = lastReadFromSettings.get(lastReadKey);
-    lastReadFromSettings.delete(lastReadKey);
-    if (raw === undefined && !entry.hasReadTime) {
-      if (MMKVStorage.getString(lastReadKey) !== undefined) {
-        MMKVStorage.remove(lastReadKey);
-      }
-      continue;
-    }
-    const resolved = await resolveRestoredLastRead(
-      entry.restoredNovelId,
-      raw,
-      entry.hasReadTime,
-    );
-    if (resolved) {
-      MMKVStorage.set(lastReadKey, JSON.stringify(resolved));
-    } else if (
-      raw !== undefined ||
-      MMKVStorage.getString(lastReadKey) !== undefined
-    ) {
-      MMKVStorage.remove(lastReadKey);
-    }
-  }
-
-  if (lastReadFromSettings.size > 0) {
-    const existingNovelsByLastReadKey = new Map(
-      (await getAllNovels()).map(novel => [
-        keyContract.lastRead({
-          pluginId: novel.pluginId,
-          novelPath: novel.path,
-        }),
-        novel.id,
-      ]),
-    );
-    for (const [lastReadKey, raw] of lastReadFromSettings) {
-      const existingNovelId = existingNovelsByLastReadKey.get(lastReadKey);
-      if (existingNovelId === undefined) {
-        MMKVStorage.set(lastReadKey, raw);
-        continue;
-      }
-      const resolved = await resolveRestoredLastRead(
-        existingNovelId,
-        raw,
-        true,
-      );
-      if (resolved) {
-        MMKVStorage.set(lastReadKey, JSON.stringify(resolved));
-      } else {
-        MMKVStorage.remove(lastReadKey);
-      }
-    }
-  }
+  await reconcileRestoredLastRead({
+    restoredNovelsByLastReadKey,
+    lastReadFromSettings,
+  });
 
   // installed plugin registry
   if (manifest.sections.plugins) {

@@ -402,6 +402,12 @@ export default function useChapter(
     [loadNextPageChapter, loadPageBoundaryChapter, prefetchChapter],
   );
 
+  const isChapterForNovel = useCallback(
+    (row: ChapterInfo | undefined, expectedPath: string): row is ChapterInfo =>
+      Boolean(row && row.novelId === novel.id && row.path === expectedPath),
+    [novel.id],
+  );
+
   const getChapter = useCallback(
     async (navChapter?: ChapterInfo, canCommit?: () => boolean) => {
       const loadId = ++loadIdRef.current;
@@ -411,6 +417,8 @@ export default function useChapter(
 
       try {
         // Start the text load first: it is the only thing needed to paint.
+        const hadCachedRequested =
+          chapterTextCache.read(requested.id) !== undefined;
         const htmlPromise = loadChapterHtml(requested);
         const [dbChapterById, initialHtml] = await Promise.all([
           navChapter ? undefined : getDbChapter(requested.id),
@@ -422,23 +430,28 @@ export default function useChapter(
 
         // Guard against stale MMKV chapter IDs colliding with another novel's
         // autoincrement ID after a backup restore.
-        const dbChapter =
-          dbChapterById &&
-          dbChapterById.novelId === novel.id &&
-          dbChapterById.path === requested.path
-            ? dbChapterById
-            : !navChapter && requested.path
-              ? await getChapterByPath(novel.id, requested.path)
-              : undefined;
+        const dbChapter = isChapterForNovel(dbChapterById, requested.path)
+          ? dbChapterById
+          : !navChapter && requested.path
+            ? await getChapterByPath(novel.id, requested.path)
+            : undefined;
         if (isStale() || canCommit?.() === false) {
           return;
         }
 
+        const identityChanged = Boolean(
+          dbChapter &&
+          (dbChapter.id !== requested.id ||
+            dbChapter.novelId !== requested.novelId),
+        );
+        if (identityChanged && !hadCachedRequested) {
+          chapterTextCache.remove(requested.id);
+        }
+
         const chap = dbChapter ?? requested;
-        const html =
-          dbChapter && dbChapter.id !== requested.id && dbChapter.isDownloaded
-            ? await loadChapterHtml(dbChapter)
-            : initialHtml;
+        const html = identityChanged
+          ? await loadChapterHtml(dbChapter!)
+          : initialHtml;
         if (isStale() || canCommit?.() === false) {
           return;
         }
@@ -463,7 +476,13 @@ export default function useChapter(
         return undefined;
       }
     },
-    [loadChapterHtml, resolveAdjacentChapters],
+    [
+      chapterTextCache,
+      isChapterForNovel,
+      loadChapterHtml,
+      novel.id,
+      resolveAdjacentChapters,
+    ],
   );
 
   const searchChapterText = useCallback(
@@ -679,20 +698,16 @@ export default function useChapter(
 
     const chapterId = chapter.id;
     const chapterPath = chapter.path;
-    const isMatchingChapter = (
-      row: ChapterInfo | undefined,
-    ): row is ChapterInfo =>
-      Boolean(row && row.novelId === novel.id && row.path === chapterPath);
     let started = false;
     const recordHistory = async (markReadTime: boolean) => {
       const existing = await getDbChapter(chapterId);
-      if (!isMatchingChapter(existing)) {
+      if (!isChapterForNovel(existing, chapterPath)) {
         return;
       }
       if (markReadTime) {
         await insertHistory(chapterId);
         const updated = await getDbChapter(chapterId);
-        if (isMatchingChapter(updated)) {
+        if (isChapterForNovel(updated, chapterPath)) {
           setLastRead(updated);
         }
       } else {
@@ -708,7 +723,7 @@ export default function useChapter(
       cancel();
       void recordHistory(!started);
     };
-  }, [incognitoMode, novel.id, setLastRead, chapter.id, chapter.path]);
+  }, [chapter.id, chapter.path, incognitoMode, isChapterForNovel, setLastRead]);
 
   const initialLoadRef = useRef(false);
   useEffect(() => {

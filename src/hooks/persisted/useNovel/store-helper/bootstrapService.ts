@@ -129,31 +129,44 @@ export const createBootstrapService = (
     return tmpPages.length > 0 ? tmpPages : ['1'];
   };
 
+  const hasLastReadChanged = (
+    previous: ChapterInfo,
+    next: ChapterInfo,
+  ): boolean =>
+    previous.id !== next.id ||
+    previous.novelId !== next.novelId ||
+    previous.name !== next.name ||
+    previous.unread !== next.unread ||
+    previous.readTime !== next.readTime ||
+    previous.progress !== next.progress ||
+    previous.position !== next.position ||
+    previous.page !== next.page;
+
   const resolveLastRead = (
     novelId: number,
     currentLastRead: ChapterInfo | undefined,
   ): { lastRead: ChapterInfo | undefined; lastReadChanged: boolean } => {
     if (currentLastRead) {
-      const matched = deps.getChapterByPathSync?.(
-        novelId,
-        currentLastRead.path,
-      );
+      const hasValidPath =
+        typeof currentLastRead.path === 'string' &&
+        currentLastRead.path.length > 0;
+      const matched = hasValidPath
+        ? deps.getChapterByPathSync(novelId, currentLastRead.path)
+        : undefined;
       if (matched) {
         return {
           lastRead: matched,
-          lastReadChanged:
-            matched.id !== currentLastRead.id ||
-            matched.novelId !== currentLastRead.novelId,
+          lastReadChanged: hasLastReadChanged(currentLastRead, matched),
         };
       }
-      const fallback = deps.getLastReadChapterSync?.(novelId);
+      const fallback = deps.getLastReadChapterSync(novelId);
       return {
-        lastRead: fallback ?? undefined,
+        lastRead: fallback,
         lastReadChanged: true,
       };
     }
 
-    const fromHistory = deps.getLastReadChapterSync?.(novelId);
+    const fromHistory = deps.getLastReadChapterSync(novelId);
     if (fromHistory) {
       return {
         lastRead: fromHistory,
