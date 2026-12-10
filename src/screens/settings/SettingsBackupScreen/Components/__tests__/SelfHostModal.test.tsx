@@ -1,14 +1,24 @@
 import { list } from '@api/remote';
 import type { ThemeColors } from '@theme/types';
+import type { ReactNode } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { fetchTimeout } from '@utils/fetch/fetch';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@test-utils';
 import SelfHostModal from '../SelfHostModal';
 
 jest.mock('@i18n/translations', () => ({
   getString: (key: string, params?: { error?: string }) =>
     params?.error ? `${key}: ${params.error}` : key,
 }));
+
+jest.mock('@screens/novel/NovelContext', () => ({
+  NovelContextProvider: ({ children }: { children: ReactNode }) => children,
+}));
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);
 
 jest.mock('@hooks/persisted', () => ({
   useAppSettings: () => ({}),
