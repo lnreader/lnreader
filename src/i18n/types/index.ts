@@ -199,6 +199,7 @@ export interface StringMap {
   'backupScreen.deleteBackupTitle': 'string';
   'backupScreen.deleteBackupMessage': 'string';
   'backupScreen.backupDeleted': 'string';
+  'backupScreen.backupAlreadyExists': 'string';
   'backupScreen.webdav.title': 'string';
   'backupScreen.webdav.description': 'string';
   'backupScreen.webdav.backupTitle': 'string';

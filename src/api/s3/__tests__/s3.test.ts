@@ -239,11 +239,51 @@ describe('S3 API client', () => {
         headers: expect.objectContaining({
           'x-amz-content-sha256': 'a'.repeat(64),
           'content-type': 'application/zip',
+          'if-none-match': '*',
           authorization: expect.stringContaining('AWS4-HMAC-SHA256'),
         }),
       }),
     );
     expect(release).toHaveBeenCalled();
+  });
+
+  it('rejects uploads that would overwrite an existing object', async () => {
+    jest.mocked(File).mockImplementation(function (this: any, uri: string) {
+      this.uri = uri;
+      this.digest = jest.fn().mockResolvedValue('a'.repeat(64));
+      return this;
+    } as any);
+    const uploadAsync = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 412, body: '', headers: {} })
+      .mockResolvedValueOnce({
+        status: 409,
+        body: '<Error><Code>ConditionalRequestConflict</Code><Message>Conflict</Message></Error>',
+        headers: {},
+      })
+      .mockResolvedValueOnce({
+        status: 409,
+        body: '<Error><Code>OperationAborted</Code><Message>Busy</Message></Error>',
+        headers: {},
+      });
+    jest.mocked(UploadTask).mockImplementation(function (this: any) {
+      this.uploadAsync = uploadAsync;
+      this.release = jest.fn();
+      return this;
+    } as any);
+
+    const upload = () =>
+      uploadBackup(mockConfig, 'daily_backup', '/cache/BackupData-s3.zip');
+
+    await expect(upload()).rejects.toThrow(
+      'A backup named daily_backup.zip already exists',
+    );
+    await expect(upload()).rejects.toThrow(
+      'A backup named daily_backup.zip already exists',
+    );
+    await expect(upload()).rejects.toThrow(
+      'S3 upload failed (409): OperationAborted - Busy',
+    );
   });
 
   it('downloads via signed DownloadTask and deletes via signed DELETE', async () => {

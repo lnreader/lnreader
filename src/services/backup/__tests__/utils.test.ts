@@ -160,6 +160,55 @@ describe('selective backup data', () => {
     jest.mocked(NativeFile.writeFile).mockClear();
   });
 
+  it('ignores excluded remote backup config keys from Setting.json during restore', async () => {
+    jest.mocked(MMKVStorage.set).mockClear();
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(
+        async path =>
+          path.endsWith('/Version.json') || path.endsWith('/Setting.json'),
+      );
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith('/Version.json')) {
+        return JSON.stringify({
+          appVersion: '2.1.0',
+          formatVersion: 2,
+          sections: {
+            library: false,
+            settings: true,
+            plugins: false,
+            downloadedFiles: false,
+          },
+        });
+      }
+      return JSON.stringify({
+        APP_SETTINGS: '{"incognitoMode":true}',
+        WEBDAV_BACKUP_CONFIG: '{"url":"https://evil.example/dav"}',
+        S3_BACKUP_CONFIG: '{"endpoint":"https://evil.example"}',
+        SELF_HOST_BACKUP: '{"host":"https://evil.example"}',
+      });
+    });
+
+    await restoreData('/cache');
+
+    expect(MMKVStorage.set).toHaveBeenCalledWith(
+      'APP_SETTINGS',
+      '{"incognitoMode":true}',
+    );
+    expect(MMKVStorage.set).not.toHaveBeenCalledWith(
+      'WEBDAV_BACKUP_CONFIG',
+      expect.anything(),
+    );
+    expect(MMKVStorage.set).not.toHaveBeenCalledWith(
+      'S3_BACKUP_CONFIG',
+      expect.anything(),
+    );
+    expect(MMKVStorage.set).not.toHaveBeenCalledWith(
+      'SELF_HOST_BACKUP',
+      expect.anything(),
+    );
+  });
+
   it('does not warn about sections intentionally omitted by the manifest', async () => {
     jest
       .mocked(NativeFile.readFile)

@@ -22,11 +22,18 @@ const MULTIPLICABLE_TASKS: BackgroundTask['name'][] = [
 const BACKGROUND_TASK_QUEUE_PREFIX = 'lnreader-background-task';
 const MAX_CONCURRENT_DOWNLOADS = 3;
 
-// Backup and restore jobs share CACHE_DIR_PATH and database/storage state,
-// so they must run serially on one queue regardless of provider.
-const BACKUP_AND_RESTORE_TASKS = new Set<BackgroundTask['name']>([
+// Local and remote backup/restore jobs use separate WorkManager queues so a
+// remote job waiting for network does not block local backups. Mutual exclusion
+// on CACHE_DIR_PATH and database state is enforced at claim time in SQLite.
+const LOCAL_BACKUP_QUEUE = `${BACKGROUND_TASK_QUEUE_PREFIX}:backup:local`;
+const REMOTE_BACKUP_QUEUE = `${BACKGROUND_TASK_QUEUE_PREFIX}:backup:remote`;
+
+const LOCAL_BACKUP_TASKS = new Set<BackgroundTask['name']>([
   'LOCAL_BACKUP',
   'LOCAL_RESTORE',
+]);
+
+const REMOTE_BACKUP_TASKS = new Set<BackgroundTask['name']>([
   'DRIVE_BACKUP',
   'DRIVE_RESTORE',
   'SELF_HOST_BACKUP',
@@ -36,6 +43,12 @@ const BACKUP_AND_RESTORE_TASKS = new Set<BackgroundTask['name']>([
   'S3_BACKUP',
   'S3_RESTORE',
 ]);
+
+const isBackupOrRestoreTask = (name: BackgroundTask['name']) =>
+  LOCAL_BACKUP_TASKS.has(name) || REMOTE_BACKUP_TASKS.has(name);
+
+const isRestoreTask = (name: BackgroundTask['name']) =>
+  name.endsWith('_RESTORE');
 
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
@@ -94,8 +107,11 @@ export const getBackgroundTaskQueueName = (task: BackgroundTask) => {
       task.data.pluginId || 'legacy'
     }`;
   }
-  if (BACKUP_AND_RESTORE_TASKS.has(task.name)) {
-    return `${BACKGROUND_TASK_QUEUE_PREFIX}:backup`;
+  if (LOCAL_BACKUP_TASKS.has(task.name)) {
+    return LOCAL_BACKUP_QUEUE;
+  }
+  if (REMOTE_BACKUP_TASKS.has(task.name)) {
+    return REMOTE_BACKUP_QUEUE;
   }
   return `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
 };
@@ -111,6 +127,19 @@ export const willTaskWaitInQueue = (
     )
   ) {
     return true;
+  }
+
+  if (isBackupOrRestoreTask(task.name)) {
+    if (isRestoreTask(task.name)) {
+      return activeTasks.some(activeTask =>
+        isBackupOrRestoreTask(activeTask.task.name),
+      );
+    }
+    return activeTasks.some(
+      activeTask =>
+        isBackupOrRestoreTask(activeTask.task.name) &&
+        activeTask.state === 'running',
+    );
   }
 
   if (task.name !== 'DOWNLOAD_CHAPTER') {

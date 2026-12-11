@@ -1,5 +1,6 @@
 import { DownloadTask, File, UploadTask, UploadType } from 'expo-file-system';
 import { createClient, type FileStat } from 'webdav';
+import { getString } from '@i18n/translations';
 import type {
   TransferProgressCallback,
   WebDavBackupItem,
@@ -173,6 +174,8 @@ const putArchive = async (
     headers: {
       ...headers,
       'Content-Type': 'application/zip',
+      // Create-only: never silently replace an existing archive with the same name.
+      'If-None-Match': '*',
     },
     onProgress: onProgress
       ? ({ bytesSent, totalBytes }) => {
@@ -219,6 +222,12 @@ export const uploadBackup = async (
   if (result.status === 404 || result.status === 409) {
     await ensureDirectory(config);
     result = await putArchive(url, localZipPath, headers, onProgress);
+  }
+
+  if (result.status === 412) {
+    throw new Error(
+      getString('backupScreen.backupAlreadyExists', { name: filename }),
+    );
   }
 
   if (result.status < 200 || result.status >= 300) {

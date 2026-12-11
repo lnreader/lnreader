@@ -1,4 +1,5 @@
 import { DownloadTask, File, UploadTask, UploadType } from 'expo-file-system';
+import { getString } from '@i18n/translations';
 import { signS3Request } from './signer';
 import { parseListObjectsV2Xml, parseS3ErrorXml } from './xml';
 import type {
@@ -46,6 +47,14 @@ const formatS3Error = (
   }
   return new Error(`S3 ${action} failed (${status})`);
 };
+
+// 412 is the conditional-write rejection; 409 ConditionalRequestConflict is
+// returned when a concurrent conditional write to the same key wins the race.
+const isObjectExistsResponse = (status: number, body?: string): boolean =>
+  status === 412 ||
+  (status === 409 &&
+    !!body &&
+    parseS3ErrorXml(body).code === 'ConditionalRequestConflict');
 
 const parseTimestamp = (value?: string): number => {
   if (!value) {
@@ -166,6 +175,8 @@ export const uploadBackup = async (
     payloadHash,
     headers: {
       'content-type': 'application/zip',
+      // Create-only: never silently replace an existing archive with the same name.
+      'if-none-match': '*',
     },
   });
 
@@ -190,6 +201,11 @@ export const uploadBackup = async (
     const result = await task.uploadAsync();
     if (progressError !== undefined) {
       throw progressError;
+    }
+    if (isObjectExistsResponse(result.status, result.body)) {
+      throw new Error(
+        getString('backupScreen.backupAlreadyExists', { name: filename }),
+      );
     }
     if (result.status < 200 || result.status >= 300) {
       throw formatS3Error('upload', result.status, result.body);

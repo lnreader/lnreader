@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { TextInput } from 'react-native-paper';
-import dayjs from 'dayjs';
 import {
   Button,
   ConfirmationDialog,
@@ -109,7 +108,7 @@ export function RemoteCreateBackupStep({
   onConfirm: (backupName: string, options: BackupOptions) => void;
 }) {
   const [backupName, setBackupName] = useState(
-    () => `lnreader_backup_${dayjs().format('YYYY-MM-DD_HH_mm')}`,
+    () => `lnreader_backup_${Date.now()}`,
   );
   const [options, setOptions] = useState<BackupOptions>({
     ...DEFAULT_BACKUP_OPTIONS,

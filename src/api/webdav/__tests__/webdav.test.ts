@@ -166,9 +166,26 @@ describe('WebDAV API client', () => {
       expect.objectContaining({
         httpMethod: 'PUT',
         uploadType: UploadType.BINARY_CONTENT,
+        headers: expect.objectContaining({ 'If-None-Match': '*' }),
       }),
     );
     expect(release).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects uploads that would overwrite an existing file', async () => {
+    jest.mocked(UploadTask).mockImplementation(function (this: any) {
+      this.uploadAsync = jest
+        .fn()
+        .mockResolvedValue({ status: 412, body: '', headers: {} });
+      this.release = jest.fn();
+      return this;
+    } as any);
+
+    await expect(
+      uploadBackup(mockConfig, 'backup_1', '/cache/BackupData-webdav.zip'),
+    ).rejects.toThrow('A backup named backup_1.zip already exists');
+    expect(UploadTask).toHaveBeenCalledTimes(1);
+    expect(mockClient.createDirectory).not.toHaveBeenCalled();
   });
 
   it('downloads via DownloadTask and deletes via webdav client', async () => {

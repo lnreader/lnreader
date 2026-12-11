@@ -226,6 +226,7 @@
     "deleteBackupTitle": "Delete backup",
     "deleteBackupMessage": "Are you sure you want to delete %{name}?",
     "backupDeleted": "Backup deleted",
+    "backupAlreadyExists": "A backup named %{name} already exists. Nothing was overwritten. Choose another name or delete the existing backup first.",
     "webdav": {
       "title": "WebDAV",
       "description": "Backup to a WebDAV server",

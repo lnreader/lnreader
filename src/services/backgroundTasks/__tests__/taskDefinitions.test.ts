@@ -79,7 +79,7 @@ describe('background task definitions', () => {
     );
   });
 
-  it('serializes all backup and restore providers on one shared queue', () => {
+  it('separates local and remote backup queues while reporting cross-queue waits accurately', () => {
     const s3Backup: BackgroundTask = {
       name: 'S3_BACKUP',
       data: { backupName: 'a', configVersion: 1 },
@@ -92,25 +92,44 @@ describe('background task definitions', () => {
       name: 'LOCAL_BACKUP',
       data: { destinationUri: 'file://out.zip' },
     };
+    const localRestore: BackgroundTask = {
+      name: 'LOCAL_RESTORE',
+      data: { sourceUri: 'file://in.zip' },
+    };
     const s3Restore: BackgroundTask = {
       name: 'S3_RESTORE',
       data: { objectKey: 'LNReader/a.zip', configVersion: 1 },
     };
 
-    const sharedQueue = getBackgroundTaskQueueName(s3Backup);
-    expect(getBackgroundTaskQueueName(webDavBackup)).toBe(sharedQueue);
-    expect(getBackgroundTaskQueueName(localBackup)).toBe(sharedQueue);
-    expect(getBackgroundTaskQueueName(s3Restore)).toBe(sharedQueue);
-    expect(
-      willTaskWaitInQueue(webDavBackup, [
-        {
-          id: 's3-1',
-          task: s3Backup,
-          state: 'running',
-          meta: createBackgroundTaskMetadata(s3Backup, true),
-        },
-      ]),
-    ).toBe(true);
+    const remoteQueue = getBackgroundTaskQueueName(s3Backup);
+    const localQueue = getBackgroundTaskQueueName(localBackup);
+    expect(remoteQueue).not.toBe(localQueue);
+    expect(getBackgroundTaskQueueName(webDavBackup)).toBe(remoteQueue);
+    expect(getBackgroundTaskQueueName(s3Restore)).toBe(remoteQueue);
+    expect(getBackgroundTaskQueueName(localRestore)).toBe(localQueue);
+
+    const queuedS3: QueuedBackgroundTask = {
+      id: 's3-1',
+      task: s3Backup,
+      state: 'queued',
+      meta: createBackgroundTaskMetadata(s3Backup, false),
+    };
+    const runningS3: QueuedBackgroundTask = {
+      id: 's3-1',
+      task: s3Backup,
+      state: 'running',
+      meta: createBackgroundTaskMetadata(s3Backup, true),
+    };
+
+    // Another remote job waits on the same queue.
+    expect(willTaskWaitInQueue(webDavBackup, [queuedS3])).toBe(true);
+    // A local backup can overtake a queued (e.g. offline) remote job,
+    // but waits if a remote job is actively running.
+    expect(willTaskWaitInQueue(localBackup, [queuedS3])).toBe(false);
+    expect(willTaskWaitInQueue(localBackup, [runningS3])).toBe(true);
+    // A local restore waits for any earlier backup/restore, even if queued.
+    expect(willTaskWaitInQueue(localRestore, [queuedS3])).toBe(true);
+    expect(willTaskWaitInQueue(localRestore, [runningS3])).toBe(true);
   });
 
   it('only reports queueing when a lane or the global limit blocks a task', () => {

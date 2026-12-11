@@ -221,18 +221,19 @@ export const clearRestoreWorkingFilesAfterRestore = async (
   }
 };
 
+const EXCLUDED_BACKUP_MMKV_KEYS = new Set([
+  BACKGROUND_TASKS_STORE_KEY,
+  OLD_TRACKED_NOVEL_PREFIX,
+  SELF_HOST_BACKUP,
+  WEBDAV_BACKUP_CONFIG,
+  S3_BACKUP_CONFIG,
+  LAST_UPDATE_TIME,
+  INSTALLED_PLUGINS_KEY,
+]);
+
 const backupMMKVData = () => {
-  const excludeKeys = [
-    BACKGROUND_TASKS_STORE_KEY,
-    OLD_TRACKED_NOVEL_PREFIX,
-    SELF_HOST_BACKUP,
-    WEBDAV_BACKUP_CONFIG,
-    S3_BACKUP_CONFIG,
-    LAST_UPDATE_TIME,
-    INSTALLED_PLUGINS_KEY,
-  ];
   const keys = MMKVStorage.getAllKeys().filter(
-    key => !excludeKeys.includes(key),
+    key => !EXCLUDED_BACKUP_MMKV_KEYS.has(key),
   );
   const data = {} as any;
   for (const key of keys) {
@@ -250,6 +251,12 @@ const backupMMKVData = () => {
 
 const restoreMMKVData = (data: any) => {
   for (const key in data) {
+    if (
+      !Object.prototype.hasOwnProperty.call(data, key) ||
+      EXCLUDED_BACKUP_MMKV_KEYS.has(key)
+    ) {
+      continue;
+    }
     MMKVStorage.set(key, data[key]);
   }
 };
