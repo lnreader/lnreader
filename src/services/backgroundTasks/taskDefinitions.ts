@@ -22,6 +22,34 @@ const MULTIPLICABLE_TASKS: BackgroundTask['name'][] = [
 const BACKGROUND_TASK_QUEUE_PREFIX = 'lnreader-background-task';
 const MAX_CONCURRENT_DOWNLOADS = 3;
 
+// Local and remote backup/restore jobs use separate WorkManager queues so a
+// remote job waiting for network does not block local backups. Mutual exclusion
+// on CACHE_DIR_PATH and database state is enforced at claim time in SQLite.
+const LOCAL_BACKUP_QUEUE = `${BACKGROUND_TASK_QUEUE_PREFIX}:backup:local`;
+const REMOTE_BACKUP_QUEUE = `${BACKGROUND_TASK_QUEUE_PREFIX}:backup:remote`;
+
+const LOCAL_BACKUP_TASKS = new Set<BackgroundTask['name']>([
+  'LOCAL_BACKUP',
+  'LOCAL_RESTORE',
+]);
+
+const REMOTE_BACKUP_TASKS = new Set<BackgroundTask['name']>([
+  'DRIVE_BACKUP',
+  'DRIVE_RESTORE',
+  'SELF_HOST_BACKUP',
+  'SELF_HOST_RESTORE',
+  'WEBDAV_BACKUP',
+  'WEBDAV_RESTORE',
+  'S3_BACKUP',
+  'S3_RESTORE',
+]);
+
+const isBackupOrRestoreTask = (name: BackgroundTask['name']) =>
+  LOCAL_BACKUP_TASKS.has(name) || REMOTE_BACKUP_TASKS.has(name);
+
+const isRestoreTask = (name: BackgroundTask['name']) =>
+  name.endsWith('_RESTORE');
+
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
 
@@ -93,12 +121,20 @@ export const getDownloadIndex = (
   return { chapterIds, novelIds };
 };
 
-export const getBackgroundTaskQueueName = (task: BackgroundTask) =>
-  task.name === 'DOWNLOAD_CHAPTER'
-    ? `${BACKGROUND_TASK_QUEUE_PREFIX}:download:${
-        task.data.pluginId || 'legacy'
-      }`
-    : `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
+export const getBackgroundTaskQueueName = (task: BackgroundTask) => {
+  if (task.name === 'DOWNLOAD_CHAPTER') {
+    return `${BACKGROUND_TASK_QUEUE_PREFIX}:download:${
+      task.data.pluginId || 'legacy'
+    }`;
+  }
+  if (LOCAL_BACKUP_TASKS.has(task.name)) {
+    return LOCAL_BACKUP_QUEUE;
+  }
+  if (REMOTE_BACKUP_TASKS.has(task.name)) {
+    return REMOTE_BACKUP_QUEUE;
+  }
+  return `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
+};
 
 export const willTaskWaitInQueue = (
   task: BackgroundTask,
@@ -111,6 +147,19 @@ export const willTaskWaitInQueue = (
     )
   ) {
     return true;
+  }
+
+  if (isBackupOrRestoreTask(task.name)) {
+    if (isRestoreTask(task.name)) {
+      return activeTasks.some(activeTask =>
+        isBackupOrRestoreTask(activeTask.task.name),
+      );
+    }
+    return activeTasks.some(
+      activeTask =>
+        isBackupOrRestoreTask(activeTask.task.name) &&
+        activeTask.state === 'running',
+    );
   }
 
   if (task.name !== 'DOWNLOAD_CHAPTER') {

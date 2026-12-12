@@ -36,6 +36,8 @@ const RESTORE_TASK_NAMES: (string | undefined)[] = [
   'LOCAL_RESTORE',
   'DRIVE_RESTORE',
   'SELF_HOST_RESTORE',
+  'WEBDAV_RESTORE',
+  'S3_RESTORE',
 ];
 
 const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>

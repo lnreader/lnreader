@@ -1,4 +1,6 @@
 import { SELF_HOST_BACKUP } from '@hooks/persisted/useSelfHost';
+import { WEBDAV_BACKUP_CONFIG } from '@hooks/persisted/useWebDavBackup';
+import { S3_BACKUP_CONFIG } from '@hooks/persisted/useS3Backup';
 import { OLD_TRACKED_NOVEL_PREFIX } from '@hooks/persisted/migrations/trackerMigration';
 import { LAST_UPDATE_TIME } from '@hooks/persisted/useUpdates';
 import { MMKVStorage } from '@utils/mmkv/mmkv';
@@ -335,16 +337,19 @@ export const clearRestoreWorkingFilesAfterRestore = async (
   }
 };
 
+const EXCLUDED_BACKUP_MMKV_KEYS = new Set([
+  BACKGROUND_TASKS_STORE_KEY,
+  OLD_TRACKED_NOVEL_PREFIX,
+  SELF_HOST_BACKUP,
+  WEBDAV_BACKUP_CONFIG,
+  S3_BACKUP_CONFIG,
+  LAST_UPDATE_TIME,
+  INSTALLED_PLUGINS_KEY,
+]);
+
 const backupMMKVData = () => {
-  const excludeKeys = [
-    BACKGROUND_TASKS_STORE_KEY,
-    OLD_TRACKED_NOVEL_PREFIX,
-    SELF_HOST_BACKUP,
-    LAST_UPDATE_TIME,
-    INSTALLED_PLUGINS_KEY,
-  ];
   const keys = MMKVStorage.getAllKeys().filter(
-    key => !excludeKeys.includes(key),
+    key => !EXCLUDED_BACKUP_MMKV_KEYS.has(key),
   );
   const data = {} as any;
   for (const key of keys) {
@@ -362,6 +367,12 @@ const backupMMKVData = () => {
 
 const restoreMMKVData = (data: any) => {
   for (const key in data) {
+    if (
+      !Object.prototype.hasOwnProperty.call(data, key) ||
+      EXCLUDED_BACKUP_MMKV_KEYS.has(key)
+    ) {
+      continue;
+    }
     MMKVStorage.set(key, data[key]);
   }
 };

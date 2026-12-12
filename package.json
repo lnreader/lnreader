@@ -40,6 +40,7 @@
     "@legendapp/list": "^3.7.3",
     "@lodev09/react-native-true-sheet": "4.1.2",
     "@noble/ciphers": "^2.2.0",
+    "@noble/hashes": "^2.4.0",
     "@op-engineering/op-sqlite": "^15.2.14",
     "@pchmn/expo-material3-theme": "^1.4.0",
     "@preeternal/react-native-cookie-manager": "^6.3.3",
@@ -50,6 +51,8 @@
     "@react-navigation/native": "^7.5.2",
     "@react-navigation/native-stack": "^7.21.1",
     "@rozenite/react-navigation-plugin": "^2.0.0",
+    "@smithy/protocol-http": "^5.6.2",
+    "@smithy/signature-v4": "^5.7.6",
     "cheerio": "1.0.0-rc.12",
     "color": "^5.0.3",
     "dayjs": "^1.11.21",
@@ -69,6 +72,7 @@
     "expo-localization": "~58.0.5",
     "expo-navigation-bar": "~58.0.4",
     "expo-screen-capture": "~58.0.6",
+    "expo-secure-store": "~58.0.3",
     "expo-speech": "~58.0.4",
     "expo-splash-screen": "^58.0.14",
     "expo-web-browser": "~58.1.0",
@@ -101,6 +105,7 @@
     "refractor": "^5.0.0",
     "sanitize-html": "^2.18.0",
     "urlencode": "^2.0.0",
+    "webdav": "^5.12.0",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
