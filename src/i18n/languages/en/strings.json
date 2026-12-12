@@ -285,6 +285,8 @@
     "migration": {
       "cover": "Cover",
       "dialogMessage": "Migrate %{url}?",
+      "failed": "Migration did not complete. Your novel was left unchanged.",
+      "inProgress": "A migration is already in progress",
       "keepCurrent": "Keep current",
       "metadata": "Novel details",
       "novelAlreadyInLibrary": "Novel already in library",
@@ -294,6 +296,7 @@
       "reviewTitle": "Review migration",
       "selectSource": "Select Source",
       "selectSourceDesc": "Select a Source To Migrate From",
+      "success": "Migration complete",
       "unmatchedReadChapters": {
         "one": "Migrated. %{count} read chapter had no match in the new source, so its read state was not transferred.",
         "other": "Migrated. %{count} read chapters had no match in the new source, so their read state was not transferred."
