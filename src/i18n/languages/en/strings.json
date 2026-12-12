@@ -283,22 +283,48 @@
     "latest": "Latest",
     "listEmpty": "Enable languages from settings",
     "migration": {
+      "ambiguousMatch": "Several titles match. Tap to choose one.",
+      "chapterCount": {
+        "one": "%{count} chapter",
+        "other": "%{count} chapters"
+      },
+      "chapterCountMore": "%{count}+ chapters",
+      "chooseDestination": "Choose the novel to migrate to",
       "cover": "Cover",
+      "destinationTaken": "Another novel in this batch already migrates to this one",
       "dialogMessage": "Migrate %{url}?",
       "keepCurrent": "Keep current",
+      "longPressToSelect": "Long-press to select several novels",
+      "massTitle": {
+        "one": "Migrate %{count} novel",
+        "other": "Migrate %{count} novels"
+      },
       "metadata": "Novel details",
+      "migrateTo": "To: %{name}",
+      "migrationsQueued": {
+        "one": "Queued %{count} migration",
+        "other": "Queued %{count} migrations"
+      },
+      "noMatch": "No matching title. Tap to choose a result.",
+      "notSelected": "Not selected. Tap to choose a result.",
       "novelAlreadyInLibrary": "Novel already in library",
       "preservedState": "Categories, matched chapter progress and bookmarks, and reader settings will be preserved.",
       "redownloadChapters": "Re-download matching downloaded chapters",
       "reviewDescription": "Choose what to keep when migrating to %{name}.",
       "reviewTitle": "Review migration",
+      "searchFailed": "Search failed: %{error}",
+      "searching": "Searching…",
       "selectSource": "Select Source",
       "selectSourceDesc": "Select a Source To Migrate From",
+      "selectTarget": "Select a source to migrate to",
+      "selectedCount": "%{count} selected",
+      "skip": "Skip",
       "unmatchedReadChapters": {
         "one": "Migrated. %{count} read chapter had no match in the new source, so its read state was not transferred.",
         "other": "Migrated. %{count} read chapters had no match in the new source, so their read state was not transferred."
       },
-      "useDestination": "Use destination source"
+      "useDestination": "Use destination source",
+      "waiting": "Waiting to search"
     },
     "noSource": "Your library does not have any novels from this source",
     "noPlugins": "No plugins found. Add a repository or enable more languages in Browse Settings.",

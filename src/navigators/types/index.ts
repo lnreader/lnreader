@@ -1,4 +1,5 @@
 import { ChapterInfo, NovelInfo } from '@database/types';
+import type { MigrationSourceNovel } from '@screens/browse/migration/massMigration';
 import {
   CompositeScreenProps,
   NavigatorScreenParams,
@@ -24,6 +25,7 @@ export type RootStackParamList = {
   Migration: undefined;
   SourceNovels: { pluginId: string };
   MigrateNovel: { novel: NovelInfo };
+  MassMigration: { pluginId: string; novels: MigrationSourceNovel[] };
   WebviewScreen: {
     name: string;
     url: string;
@@ -156,6 +158,10 @@ export type MigrationScreenProps = NativeStackScreenProps<
 export type MigrateNovelScreenProps = NativeStackScreenProps<
   RootStackParamList,
   'MigrateNovel'
+>;
+export type MassMigrationScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  'MassMigration'
 >;
 export type SourceNovelsScreenProps = NativeStackScreenProps<
   RootStackParamList,
