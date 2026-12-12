@@ -26,6 +26,53 @@ describe('background TTS queue', () => {
     expect(normalizeTtsText('  “Hello   world.” ')).toBe('Hello world.');
   });
 
+  it('strips decorative symbols the same way as the WebView queue (issue 2063)', () => {
+    expect(
+      buildTtsQueueFromHtml(
+        [
+          '<p>[Ding! Host has connected.]</p>',
+          '<p>Status: [?]</p>',
+          '<p>["Status"]</p>',
+          '<p>• *Important* ❖ HP 100/100, ATK +5, 99%, $50</p>',
+          '<p>Tom &amp; Jerry, @reader</p>',
+          '<p>He hesitated... then spoke.</p>',
+          '<p>✦✦✦</p>',
+          '<p>【】「」</p>',
+          '<p>「你好，世界。」</p>',
+        ].join(''),
+      ),
+    ).toEqual([
+      'Ding! Host has connected.',
+      'Status: ?',
+      'Status',
+      'Important HP 100/100, ATK +5, 99%, $50',
+      'Tom & Jerry, @reader',
+      'He hesitated… then spoke.',
+      '你好，世界。',
+    ]);
+  });
+
+  it.each([
+    ['<User: Quinn Talen>', 'User: Quinn Talen'],
+    ['<Race: Human>', 'Race: Human'],
+    ['< Level 1>', 'Level 1'],
+    ['<0/100 exp>', '0/100 exp'],
+    ['<HP 10/10>', 'HP 10/10'],
+    ['<Strength: 10>', 'Strength: 10'],
+    ['<"Status">', 'Status'],
+    ['HP<30%', 'HP<30%'],
+    ['a>b', 'a>b'],
+    ['a<b and c>d', 'a<b and c>d'],
+    ['HP≤30%', 'HP≤30%'],
+    ['1 < 2', '1 < 2'],
+    ['1 < 2 and 3 > 2', '1 < 2 and 3 > 2'],
+    ['【Status Window】', 'Status Window'],
+    ['（注）【第12章】', '注 第12章'],
+    ['『再见！』他说。', '再见！ 他说。'],
+  ])('matches the WebView symbol rules for %s', (input, expected) => {
+    expect(normalizeTtsText(input)).toBe(expected);
+  });
+
   it('preserves word boundaries across line breaks', () => {
     expect(
       buildTtsQueueFromHtml('<p>Hello<br>world</p><p>One<br><br>more line</p>'),
