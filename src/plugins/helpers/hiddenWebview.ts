@@ -1,3 +1,9 @@
+import {
+  noteSiteCheckDidNotHelp,
+  requestChallengeVerification,
+} from './challengeVerification';
+import { isChallengeHtml } from './pluginError';
+
 export interface HiddenWebviewFetchOptions {
   waitForSelector?: string;
   timeoutMs?: number;
@@ -164,7 +170,26 @@ export const validateSameOriginUrl = (url: string, site?: string): string => {
   return targetUrl.toString();
 };
 
-export const fetchViaWebviewForSite = (
+/**
+ * Cloudflare sends its check pages with these statuses, so a page that
+ * answers with one is read before the request fails: only the page tells a
+ * check from an ordinary error.
+ */
+export const isPossibleSiteCheckStatus = (statusCode: number): boolean =>
+  statusCode === 403 || statusCode === 429 || statusCode === 503;
+
+/**
+ * The outcome of a page whose top frame answered with an HTTP error that may
+ * be a site check: the page itself when it is a check (so the check can be
+ * shown), otherwise the HTTP error, as for any other status.
+ */
+export const resultAfterHttpError = (
+  res: HiddenWebviewResponse,
+  httpError: Error,
+): HiddenWebviewResponse | Error =>
+  isChallengeHtml(res.html) ? res : httpError;
+
+const enqueueHiddenWebviewRequest = (
   url: string,
   site?: string,
   options?: HiddenWebviewFetchOptions,
@@ -190,3 +215,31 @@ export const fetchViaWebviewForSite = (
     pump();
   });
 };
+
+/**
+ * Loads `url` in the hidden WebView. If the page it ends on is a site check,
+ * the check is shown to the person and, once they pass it, the page is
+ * loaded once more. Throws at once for a URL outside the plugin's site.
+ */
+export const fetchViaWebviewForSite = (
+  url: string,
+  site?: string,
+  options?: HiddenWebviewFetchOptions,
+): Promise<HiddenWebviewResponse> =>
+  enqueueHiddenWebviewRequest(url, site, options).then(async res => {
+    if (!isChallengeHtml(res.html)) {
+      return res;
+    }
+    const passed = await requestChallengeVerification(
+      res.url || url,
+      options?.userAgent,
+    );
+    if (!passed) {
+      return res;
+    }
+    const retried = await enqueueHiddenWebviewRequest(url, site, options);
+    if (isChallengeHtml(retried.html)) {
+      noteSiteCheckDidNotHelp(retried.url || url);
+    }
+    return retried;
+  });

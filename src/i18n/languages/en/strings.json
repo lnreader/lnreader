@@ -41,7 +41,9 @@
     "restartRequired": "Restart LNReader to apply this change.",
     "shareCrashLogs": "Share crash logs",
     "shareCrashLogsDescription": "Create a diagnostic report with app, device, plugin, exception, and app-accessible logcat information.",
-    "shareCrashLogsFailed": "Failed to create crash logs."
+    "shareCrashLogsFailed": "Failed to create crash logs.",
+    "siteCheckPrompt": "Show site checks",
+    "siteCheckPromptDescription": "When a site asks to confirm you are human, open its check page so you can pass it, then continue"
   },
   "appearance": "Appearance",
   "appearanceScreen": {
@@ -431,7 +433,9 @@
     "clearCookies": "Clear cookies",
     "cookiesCleared": "Cookies cleared",
     "clearData": "Clear WebView data",
-    "dataDeleted": "WebView data cleared"
+    "dataDeleted": "WebView data cleared",
+    "siteCheckTitle": "Site check",
+    "siteCheckHint": "%{site} wants to confirm you are human. Complete the check below; this page closes once the site opens."
   },
   "date": {
     "calendar": {
