@@ -1354,6 +1354,21 @@ window.addEventListener('load', () => {
   };
   let lastLinkTap = -Infinity;
   document.onclick = e => {
+    // Tapping a glossary replacement opens its entry instead of toggling the
+    // reader controls; links and text selections keep their usual behaviour.
+    const term = e.target.closest('[data-ln-term]');
+    if (
+      term &&
+      !e.target.closest('a[href]') &&
+      !window.getSelection()?.toString()
+    ) {
+      e.preventDefault();
+      reader.post({
+        type: 'text-action',
+        data: { glossary: term.dataset.lnTerm },
+      });
+      return;
+    }
     // A link opens its target (in the app for novel links), so the tap must not
     // also toggle the reader controls or turn the page.
     const link = e.target.closest('a[href]');
@@ -1503,10 +1518,58 @@ window.addEventListener('load', () => {
 
 // text options
 var textOptions = (function () {
+  const compileGlossary = config =>
+    config?.pattern
+      ? {
+          pattern: new RegExp(config.pattern, 'g'),
+          terms: new Map(config.entries),
+        }
+      : null;
+  const glossary = van.state(compileGlossary(initialReaderConfig.glossary));
+  /** Called by the app whenever the novel's glossary changes. */
+  reader.setGlossary = config => {
+    glossary.val = compileGlossary(config);
+  };
+
+  /**
+   * Swaps glossary terms in the chapter's text nodes for spans that show the
+   * replacement and remember the original term, so tapping one can open its
+   * entry. Always applied to the untouched source text, so editing a term
+   * never chains through an earlier replacement.
+   */
+  const renderGlossary = (html, rules) => {
+    if (!rules || !html) return html;
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const walker = document.createTreeWalker(
+      template.content,
+      NodeFilter.SHOW_TEXT,
+    );
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      if (node.parentElement?.closest('script,style,textarea,select,button,a'))
+        continue;
+      const text = node.data;
+      let offset = 0;
+      const parts = [];
+      for (const match of text.matchAll(rules.pattern)) {
+        const term = match[0];
+        const mark = document.createElement('span');
+        mark.dataset.lnTerm = term;
+        mark.textContent = rules.terms.get(term);
+        parts.push(text.slice(offset, match.index), mark);
+        offset = match.index + term.length;
+      }
+      if (offset) node.replaceWith(...parts, text.slice(offset));
+    }
+    return template.innerHTML;
+  };
+
   const transformHTML = (rawHTML, settings) => {
-    let html = rawHTML;
+    let html = renderGlossary(rawHTML, glossary.val);
     if (settings.bionicReading) {
-      html = textVide.textVide(rawHTML);
+      html = textVide.textVide(html);
     }
 
     if (

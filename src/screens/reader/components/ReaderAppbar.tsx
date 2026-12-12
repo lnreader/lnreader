@@ -13,6 +13,7 @@ import { ThemeColors } from '@theme/types';
 import { bookmarkChapter } from '@database/queries/ChapterQueries';
 import { useChapterContext } from '../ChapterContext';
 import { useNovelLayout } from '@screens/novel/NovelContext';
+import GlossaryModal from '@screens/novel/components/GlossaryModal';
 import ReaderSearchbar from './ReaderSearchbar';
 import { ReaderSearchResult } from '../types';
 import { getString } from '@i18n/translations';
@@ -55,6 +56,7 @@ const ReaderAppbar = ({
   const { chapter, novel, refetch } = useChapterContext();
   const { statusBarHeight } = useNovelLayout();
   const [menuVisible, setMenuVisible] = useState(false);
+  const [glossaryVisible, setGlossaryVisible] = useState(false);
 
   const runMenuAction = useCallback((action: () => void) => {
     setMenuVisible(false);
@@ -152,40 +154,52 @@ const ReaderAppbar = ({
           color={bookmarked ? theme.primary : theme.onSurface}
           theme={theme}
         />
-        {!novel.isLocal ? (
-          <Menu
-            visible={menuVisible}
-            onDismiss={() => setMenuVisible(false)}
-            anchor={
-              <IconButtonV2
-                accessibilityLabel={getString('common.moreOptions')}
-                name="dots-vertical"
-                size={24}
-                padding={12}
-                onPress={() => setMenuVisible(true)}
-                color={theme.onSurface}
-                theme={theme}
+        <Menu
+          visible={menuVisible}
+          onDismiss={() => setMenuVisible(false)}
+          anchor={
+            <IconButtonV2
+              accessibilityLabel={getString('common.moreOptions')}
+              name="dots-vertical"
+              size={24}
+              padding={12}
+              onPress={() => setMenuVisible(true)}
+              color={theme.onSurface}
+              theme={theme}
+            />
+          }
+        >
+          <Menu.Item
+            title={getString('glossary.title')}
+            onPress={() => runMenuAction(() => setGlossaryVisible(true))}
+          />
+          {!novel.isLocal && (
+            <>
+              <Menu.Item
+                title={getString('webview.refresh')}
+                onPress={() => runMenuAction(refetch)}
               />
-            }
-          >
-            <Menu.Item
-              title={getString('webview.refresh')}
-              onPress={() => runMenuAction(refetch)}
-            />
-            <Menu.Item
-              title={getString('webview.openInWebView')}
-              onPress={() => runMenuAction(openInWebView)}
-            />
-            <Menu.Item
-              title={getString('webview.openInBrowser')}
-              onPress={() => runMenuAction(openInBrowser)}
-            />
-            <Menu.Item
-              title={getString('webview.share')}
-              onPress={() => runMenuAction(shareChapter)}
-            />
-          </Menu>
-        ) : null}
+              <Menu.Item
+                title={getString('webview.openInWebView')}
+                onPress={() => runMenuAction(openInWebView)}
+              />
+              <Menu.Item
+                title={getString('webview.openInBrowser')}
+                onPress={() => runMenuAction(openInBrowser)}
+              />
+              <Menu.Item
+                title={getString('webview.share')}
+                onPress={() => runMenuAction(shareChapter)}
+              />
+            </>
+          )}
+        </Menu>
+        <GlossaryModal
+          modalVisible={glossaryVisible}
+          novel={novel}
+          theme={theme}
+          hideModal={() => setGlossaryVisible(false)}
+        />
       </View>
       {searchVisible ? (
         <ReaderSearchbar
