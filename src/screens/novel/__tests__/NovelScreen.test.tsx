@@ -383,7 +383,7 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
   it('downloads the next unread chapters in reading order, whatever the list sort or filter', async () => {
     const store = createStore({
       novelSettings: {
-        filter: [],
+        filter: ['read', 'downloaded', 'bookmarked'],
         excludedScanlators: ['Group A'],
         sort: 'positionDesc',
       },
@@ -405,7 +405,7 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     expect(mockGetPageChapters).toHaveBeenCalledWith(
       7,
       'positionAsc',
-      ['not-downloaded', 'not-read'],
+      ['bookmarked', 'not-downloaded', 'not-read'],
       '1',
       undefined,
       5,

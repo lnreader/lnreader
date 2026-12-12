@@ -68,11 +68,17 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
       if (!novel) {
         return [];
       }
+      const unreadOnly =
+        options?.unreadOnly || novelSettings.filter.includes('not-read');
       const filter: ChapterFilterKey[] = novelSettings.filter.filter(
-        key => key !== 'not-downloaded' && key !== 'not-read',
+        key =>
+          key !== 'downloaded' &&
+          key !== 'not-downloaded' &&
+          key !== 'not-read' &&
+          !(unreadOnly && key === 'read'),
       );
       filter.push('not-downloaded');
-      if (options?.unreadOnly || novelSettings.filter.includes('not-read')) {
+      if (unreadOnly) {
         filter.push('not-read');
       }
       // "Next" means the next chapters to read, so the list's own sort order
