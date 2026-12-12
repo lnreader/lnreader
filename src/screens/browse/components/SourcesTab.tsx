@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   LegendList,
@@ -130,22 +130,6 @@ export const SourcesTab = memo(
     const openSource = useCallback(
       (plugin: PluginItem) => navigateToSource(plugin),
       [navigateToSource],
-    );
-
-    useEffect(
-      () =>
-        navigation.addListener('tabPress', event => {
-          if (!navigation.isFocused() || !lastUsedPluginId) return;
-
-          const source = installedPlugins.find(
-            plugin => plugin.id === lastUsedPluginId,
-          );
-          if (!source) return;
-
-          event.preventDefault();
-          openSource(source);
-        }),
-      [installedPlugins, lastUsedPluginId, navigation, openSource],
     );
 
     const openLatest = useCallback(
