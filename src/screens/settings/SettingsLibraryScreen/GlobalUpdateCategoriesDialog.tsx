@@ -52,8 +52,8 @@ const GlobalUpdateCategoriesDialog = ({
       const icon = isExcluded
         ? 'close-box'
         : isIncluded
-        ? 'checkbox-marked'
-        : 'checkbox-blank-outline';
+          ? 'checkbox-marked'
+          : 'checkbox-blank-outline';
 
       const toggleCategory = () => {
         if (isExcluded) {

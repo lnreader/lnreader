@@ -1,6 +1,11 @@
 import { getUserAgent } from '@hooks/persisted/useUserAgent';
 import NativeFile from '@modules/native-file';
 import { parse as parseProto } from 'protobufjs';
+import {
+  isChallengeResponse,
+  noteSiteCheckDidNotHelp,
+  requestChallengeVerification,
+} from './challengeVerification';
 
 type FetchInit = {
   headers?: Record<string, string> | Headers;
@@ -11,8 +16,8 @@ type FetchInit = {
 
 const makeInit = (init?: FetchInit) => {
   const defaultHeaders = {
-    'Connection': 'keep-alive',
-    'Accept': '*/*',
+    Connection: 'keep-alive',
+    Accept: '*/*',
     'Accept-Language': '*',
     'Sec-Fetch-Mode': 'cors',
     'Accept-Encoding': 'gzip, deflate',
@@ -39,12 +44,59 @@ const makeInit = (init?: FetchInit) => {
   return init;
 };
 
+const headerValue = (
+  headers: FetchInit['headers'],
+  name: string,
+): string | undefined => {
+  if (!headers) {
+    return undefined;
+  }
+  if (headers instanceof Headers) {
+    return headers.get(name) ?? undefined;
+  }
+  // A plugin's own header can differ in case from the default it overrides,
+  // so both are present; the plugin's comes later and is the one that counts.
+  const key = Object.keys(headers)
+    .filter(k => k.toLowerCase() === name.toLowerCase())
+    .pop();
+  return key ? headers[key] : undefined;
+};
+
+/**
+ * Fetches, and when the site answers with a check only the person can pass,
+ * shows it to them and asks once more. The second answer is returned as it is.
+ */
+const fetchPassingSiteCheck = async (
+  url: string,
+  init: FetchInit,
+): Promise<Response> => {
+  const res = await fetch(url, init);
+  if (!(await isChallengeResponse(res))) {
+    return res;
+  }
+  // The check is on the page the request ended on: after a redirect (to
+  // https, or to www) that is another origin than the one asked for.
+  const checked = res.url || url;
+  const passed = await requestChallengeVerification(
+    checked,
+    headerValue(init.headers, 'User-Agent'),
+  );
+  if (!passed) {
+    return res;
+  }
+  const retried = await fetch(url, init);
+  if (await isChallengeResponse(retried)) {
+    noteSiteCheckDidNotHelp(retried.url || checked);
+  }
+  return retried;
+};
+
 export const fetchApi = async (
   url: string,
   init?: FetchInit,
 ): Promise<Response> => {
   init = makeInit(init);
-  return await fetch(url, init);
+  return await fetchPassingSiteCheck(url, init);
 };
 
 const FILE_READER_PREFIX_LENGTH = 'data:application/octet-stream;base64,'
@@ -79,7 +131,7 @@ export const fetchText = async (
 ): Promise<string> => {
   init = makeInit(init);
   try {
-    const res = await fetch(url, init);
+    const res = await fetchPassingSiteCheck(url, init);
     if (!res.ok) {
       throw new Error();
     }

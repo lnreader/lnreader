@@ -9,7 +9,6 @@ export { default as Button } from './Button/Button';
 export { default as Appbar } from './Appbar/Appbar';
 export { default as SwitchItem } from './Switch/SwitchItem';
 export { default as List } from './List/List';
-export { default as ColorPreferenceItem } from './ColorPreferenceItem/ColorPreferenceItem';
 export { default as LoadingMoreIndicator } from './LoadingMoreIndicator/LoadingMoreIndicator';
 export { default as NovelCoverImage } from './NovelCoverImage';
 export { Checkbox } from './Checkbox/Checkbox';

@@ -226,7 +226,7 @@ const SettingsReaderWebView = ({
             break;
           }
           case 'console':
-            /* eslint-disable no-console */
+            /* oxlint-disable no-console */
             console.info(`[Console] ${JSON.stringify(event.msg, null, 2)}`);
         }
       }}

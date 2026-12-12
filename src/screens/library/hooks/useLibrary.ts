@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 
-import { getCategoriesFromDb } from '@database/queries/CategoryQueries';
+import {
+  getCategoriesFromDb,
+  getCategoriesQuery,
+  hasUserCategories,
+} from '@database/queries/CategoryQueries';
 import {
   getLibraryNovelKeysFromDb,
   getLibraryNovelKeysQuery,
@@ -34,6 +38,8 @@ const RESTORE_TASK_NAMES: (string | undefined)[] = [
   'LOCAL_RESTORE',
   'DRIVE_RESTORE',
   'SELF_HOST_RESTORE',
+  'WEBDAV_RESTORE',
+  'S3_RESTORE',
 ];
 
 const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>
@@ -46,6 +52,31 @@ const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>
 
 // type Library = Category & { novels: LibraryNovelInfo[] };
 export type ExtendedCategory = Category & { novelIds: number[] };
+type CategoryRowWithNovelIds = Awaited<
+  ReturnType<typeof getCategoriesFromDb>
+>[number];
+
+const toExtendedCategories = (
+  rows: CategoryRowWithNovelIds[],
+): ExtendedCategory[] => {
+  const categories = rows.map((c, i) => ({
+    ...c,
+    sort: c.sort ?? i,
+    novelIds: (c.novelIds ?? '').split(',').map(Number),
+  }));
+
+  return categories.filter(cat => {
+    if (cat.id !== 1) {
+      return true;
+    }
+
+    const hasCustomCategories = categories.length > 2;
+    const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
+
+    return !hasCustomCategories || hasNovels;
+  });
+};
+
 export type PendingLibraryAddition = {
   initialCategoryIds: number[];
 };
@@ -115,6 +146,17 @@ export const useLibrary = (): UseLibraryReturnType => {
   );
   useLiveQuery(libraryQuery, [{ table: 'Novel' }], setLibrary);
 
+  const categoriesQuery = useMemo(() => getCategoriesQuery(), []);
+  const categoriesVersion = useRef(0);
+  useLiveQuery(
+    categoriesQuery,
+    [{ table: 'Category' }, { table: 'NovelCategory' }],
+    rows => {
+      categoriesVersion.current += 1;
+      setCategories(toExtendedCategories(rows));
+    },
+  );
+
   const [libraryKeys, setLibraryKeys] = useState<
     Pick<NovelInfo, 'pluginId' | 'path'>[]
   >([]);
@@ -122,26 +164,12 @@ export const useLibrary = (): UseLibraryReturnType => {
   useLiveQuery(libraryKeysQuery, [{ table: 'Novel' }], setLibraryKeys);
 
   const refreshCategories = useCallback(async () => {
-    const dbCategories = await getCategoriesFromDb();
-
-    const res = dbCategories.map((c, i) => ({
-      ...c,
-      sort: c.sort ?? i,
-      novelIds: (c.novelIds ?? '').split(',').map(Number),
-    }));
-
-    const filteredCategories = res.filter(cat => {
-      if (cat.id !== 1) {
-        return true;
-      }
-
-      const hasUserCategories = res.length > 2;
-      const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
-
-      return !hasUserCategories || hasNovels;
-    });
-
-    setCategories(filteredCategories);
+    const version = categoriesVersion.current;
+    const rows = await getCategoriesFromDb();
+    // A live update that landed meanwhile is newer than this read.
+    if (version === categoriesVersion.current) {
+      setCategories(toExtendedCategories(rows));
+    }
   }, []);
 
   useEffect(() => {
@@ -239,6 +267,12 @@ export const useLibrary = (): UseLibraryReturnType => {
       if (promptForCategoryOnAdd) {
         const novel = await getNovelByPath(novelPath, pluginId);
         if (!novel?.inLibrary) {
+          // With only the built-in categories, every choice ends up in
+          // Default (local novels also always get Local), so don't ask.
+          if (!(await hasUserCategories())) {
+            return performLibrarySwitch(novelPath, pluginId, []);
+          }
+
           return new Promise<boolean>(resolve => {
             pendingLibraryAdditionRef.current?.resolve(false);
             pendingLibraryAdditionRef.current = {

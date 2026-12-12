@@ -81,8 +81,8 @@ const ChaptersSettingsSheet = ({
     readStatus === 'indeterminate'
       ? true
       : readStatus
-      ? 'indeterminate'
-      : false;
+        ? 'indeterminate'
+        : false;
 
   const filtersScrollRef = useRef<ScrollViewInstance>(null);
 
@@ -171,8 +171,8 @@ const ChaptersSettingsSheet = ({
             sort === 'positionAsc'
               ? 'asc'
               : sort === 'positionDesc'
-              ? 'desc'
-              : undefined
+                ? 'desc'
+                : undefined
           }
           onPress={() =>
             sort === 'positionAsc'
@@ -187,8 +187,8 @@ const ChaptersSettingsSheet = ({
             sort === 'nameAsc'
               ? 'asc'
               : sort === 'nameDesc'
-              ? 'desc'
-              : undefined
+                ? 'desc'
+                : undefined
           }
           onPress={() =>
             sort === 'nameAsc'

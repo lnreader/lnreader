@@ -316,7 +316,16 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
 
       return (
         <Row>
-          <Text style={[{ color }, styles.fontWeight500]}>{route.title}</Text>
+          {/* react-native-tab-view overlays the active label in a box sized to
+              the inactive one; on Android, rounding can make it a hair too
+              narrow and wrap the last glyph onto a hidden second line. */}
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            style={[{ color }, styles.fontWeight500]}
+          >
+            {route.title}
+          </Text>
           {showNumberOfNovels ? (
             <View
               style={[
@@ -345,10 +354,8 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   );
 
   const handleLeftIconPress = useCallback(() => {
-    if (selectedNovelIds.length > 0) {
-      setSelectedNovelIds([]);
-    }
-  }, [selectedNovelIds.length]);
+    setSelectedNovelIds([]);
+  }, []);
 
   const rightIcons = useMemo(
     () =>
@@ -491,7 +498,9 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         searchText={searchText}
         clearSearchbar={clearSearchbar}
         placeholder={searchbarPlaceholder}
-        onLeftIconPress={handleLeftIconPress}
+        onLeftIconPress={
+          selectedNovelIds.length ? handleLeftIconPress : undefined
+        }
         onChangeText={setSearchText}
         leftIcon={selectedNovelIds.length ? 'close' : 'magnify'}
         rightIcons={rightIcons}

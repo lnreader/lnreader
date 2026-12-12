@@ -6,7 +6,10 @@ import {
   getLibraryNovelsFromDb,
   getLibraryNovelsQuery,
 } from '@database/queries/LibraryQueries';
-import { getCategoriesFromDb } from '@database/queries/CategoryQueries';
+import {
+  getCategoriesFromDb,
+  hasUserCategories,
+} from '@database/queries/CategoryQueries';
 import { NovelInfo } from '@database/types';
 import { useLiveQuery } from '@database/manager/liveQuery';
 import { useLibrarySettings } from '@hooks/persisted';
@@ -33,6 +36,8 @@ jest.mock('@database/queries/LibraryQueries', () => ({
 
 jest.mock('@database/queries/CategoryQueries', () => ({
   getCategoriesFromDb: jest.fn().mockResolvedValue([]),
+  getCategoriesQuery: jest.fn(() => ({ query: 'categories' })),
+  hasUserCategories: jest.fn().mockResolvedValue(true),
 }));
 
 jest.mock('@database/queries/NovelQueries', () => ({
@@ -72,6 +77,9 @@ const mockGetLibraryNovelKeysFromDb =
   getLibraryNovelKeysFromDb as jest.MockedFunction<
     typeof getLibraryNovelKeysFromDb
   >;
+const mockHasUserCategories = hasUserCategories as jest.MockedFunction<
+  typeof hasUserCategories
+>;
 const mockGetCategoriesFromDb = getCategoriesFromDb as jest.MockedFunction<
   typeof getCategoriesFromDb
 >;
@@ -89,13 +97,18 @@ const mockSwitchNovelToLibraryQuery =
     typeof switchNovelToLibraryQuery
   >;
 
+const liveQueryTables: Record<string, string[]> = {
+  library: ['Novel'],
+  keys: ['Novel'],
+  categories: ['Category', 'NovelCategory'],
+};
+
 const captureLiveQueries = () => {
   const callbacks: Record<string, (rows: unknown[]) => void> = {};
   mockUseLiveQuery.mockImplementation((query, fireOn, callback) => {
-    expect(fireOn).toEqual([{ table: 'Novel' }]);
-    callbacks[(query as unknown as { query: string }).query] = callback as (
-      rows: unknown[],
-    ) => void;
+    const name = (query as unknown as { query: string }).query;
+    expect(fireOn).toEqual(liveQueryTables[name].map(table => ({ table })));
+    callbacks[name] = callback as (rows: unknown[]) => void;
     return [];
   });
   return callbacks;
@@ -113,11 +126,89 @@ describe('useLibrary', () => {
     mockGetLibraryNovelsFromDb.mockResolvedValue([]);
     mockGetLibraryNovelKeysFromDb.mockResolvedValue([]);
     mockGetCategoriesFromDb.mockResolvedValue([]);
+    mockHasUserCategories.mockResolvedValue(true);
     mockGetNovelByPath.mockReturnValue(undefined);
     mockSwitchNovelToLibraryQuery.mockResolvedValue({
       id: 1,
       inLibrary: true,
     } as NovelInfo);
+  });
+
+  it('updates the categories when the reactive category tables change', () => {
+    const liveQueries = captureLiveQueries();
+    const { result } = renderHook(useLibrary);
+
+    act(() =>
+      liveQueries.categories([
+        { id: 1, name: 'Default', sort: 1, novelIds: null },
+        { id: 2, name: 'Local', sort: 2, novelIds: null },
+        { id: 3, name: 'Reading', sort: 3, novelIds: '7,9' },
+      ]),
+    );
+
+    expect(result.current.categories.map(category => category.id)).toEqual([
+      2, 3,
+    ]);
+    expect(result.current.categories[1].novelIds).toEqual([7, 9]);
+  });
+
+  it('keeps the default category when it holds novels', () => {
+    const liveQueries = captureLiveQueries();
+    const { result } = renderHook(useLibrary);
+
+    act(() =>
+      liveQueries.categories([
+        { id: 1, name: 'Default', sort: 1, novelIds: '4' },
+        { id: 3, name: 'Reading', sort: 2, novelIds: '7' },
+      ]),
+    );
+
+    expect(result.current.categories.map(category => category.id)).toEqual([
+      1, 3,
+    ]);
+  });
+
+  it('ignores a manual category refresh that a live update overtook', async () => {
+    let resolveRefresh: (rows: never[]) => void = () => undefined;
+    mockGetCategoriesFromDb.mockReturnValueOnce(
+      new Promise(resolve => {
+        resolveRefresh = resolve;
+      }),
+    );
+    const liveQueries = captureLiveQueries();
+    const { result } = renderHook(useLibrary);
+
+    let refresh: Promise<void> = Promise.resolve();
+    act(() => {
+      refresh = result.current.refreshCategories();
+    });
+    act(() =>
+      liveQueries.categories([
+        { id: 3, name: 'Reading', sort: 1, novelIds: '7' },
+        { id: 4, name: 'Later', sort: 2, novelIds: null },
+      ]),
+    );
+    await act(async () => {
+      resolveRefresh([]);
+      await refresh;
+    });
+
+    expect(result.current.categories.map(category => category.id)).toEqual([
+      3, 4,
+    ]);
+  });
+
+  it('applies a manual category refresh when no live update overtook it', async () => {
+    mockGetCategoriesFromDb.mockResolvedValueOnce([
+      { id: 3, name: 'Reading', sort: 1, novelIds: '7' },
+    ] as Awaited<ReturnType<typeof getCategoriesFromDb>>);
+    const { result } = renderHook(useLibrary);
+
+    await act(async () => {
+      await result.current.refreshCategories();
+    });
+
+    expect(result.current.categories.map(category => category.id)).toEqual([3]);
   });
 
   it('updates the library when the reactive Novel query changes', () => {
@@ -156,7 +247,7 @@ describe('useLibrary', () => {
 
     const { result } = renderHook(useLibrary);
     const novel = (id: number, genres: string | null) =>
-      ({ id, name: `Novel ${id}`, genres } as NovelInfo);
+      ({ id, name: `Novel ${id}`, genres }) as NovelInfo;
 
     act(() =>
       liveQueries.library([
@@ -331,5 +422,32 @@ describe('useLibrary', () => {
 
     await expect(completion).resolves.toBe(false);
     expect(mockSwitchNovelToLibraryQuery).not.toHaveBeenCalled();
+  });
+
+  it('adds to Default without asking when only built-in categories exist', async () => {
+    mockUseLibrarySettings.mockReturnValue({
+      filters: {},
+      sortOrder: 'name ASC',
+      downloadedOnlyMode: false,
+      promptForCategoryOnAdd: true,
+    } as ReturnType<typeof useLibrarySettings>);
+    mockHasUserCategories.mockResolvedValue(false);
+    const { result } = renderHook(useLibrary);
+
+    let completion: Promise<boolean> | undefined;
+    await act(async () => {
+      completion = result.current.switchNovelToLibrary(
+        '/test/novel',
+        'test-plugin',
+      );
+    });
+
+    await expect(completion).resolves.toBe(true);
+    expect(result.current.pendingLibraryAddition).toBeUndefined();
+    expect(mockSwitchNovelToLibraryQuery).toHaveBeenCalledWith(
+      '/test/novel',
+      'test-plugin',
+      [],
+    );
   });
 });

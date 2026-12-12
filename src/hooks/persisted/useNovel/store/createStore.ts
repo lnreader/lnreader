@@ -70,6 +70,7 @@ export function createStore({
     },
     persistLastRead: chapter =>
       novelPersistence.writeLastRead(persistenceInput, chapter),
+    clearLastRead: () => novelPersistence.clearLastRead(persistenceInput),
     switchNovelToLibrary,
     readNovelSchedule: novelId => {
       const saved = getNovelById(novelId);

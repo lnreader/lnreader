@@ -13,7 +13,7 @@ export default function useTimeTracking(
   increaseTimeSpent: (chapterId: number, elapsed: number) => void,
   focused = true,
 ) {
-  // eslint-disable-next-line react-hooks/purity
+  // oxlint-disable-next-line react/purity
   const lastUserInteractionRef = useRef(Date.now());
   const isTTSReadingRef = useRef(false);
   const focusedRef = useRef(focused);

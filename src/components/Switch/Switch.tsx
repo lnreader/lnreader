@@ -8,6 +8,16 @@ import {
 } from 'react-native';
 import { Host, Switch as NativeSwitch } from '@expo/ui/jetpack-compose';
 import { useTheme } from '@hooks/persisted';
+import { ThemeColors } from '@theme/types';
+
+export const getSwitchColors = (theme: ThemeColors) => ({
+  checkedThumbColor: theme.onPrimary,
+  checkedTrackColor: theme.primary,
+  checkedBorderColor: theme.primary,
+  uncheckedThumbColor: theme.outline,
+  uncheckedTrackColor: theme.surfaceVariant,
+  uncheckedBorderColor: theme.outline,
+});
 
 interface SwitchProps {
   accessible?: boolean;
@@ -45,17 +55,7 @@ const Switch = ({
         style={[styles.track, style]}
       >
         <Host matchContents>
-          <NativeSwitch
-            value={value}
-            colors={{
-              checkedThumbColor: theme.onPrimary,
-              checkedTrackColor: theme.primary,
-              checkedBorderColor: theme.primary,
-              uncheckedThumbColor: theme.outline,
-              uncheckedTrackColor: theme.surfaceVariant,
-              uncheckedBorderColor: theme.outline,
-            }}
-          />
+          <NativeSwitch value={value} colors={getSwitchColors(theme)} />
         </Host>
       </View>
     </Pressable>

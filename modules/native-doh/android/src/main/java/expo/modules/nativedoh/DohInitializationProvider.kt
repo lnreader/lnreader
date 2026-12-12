@@ -8,7 +8,7 @@ import android.net.Uri
 class DohInitializationProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         context?.let {
-            installDohClientFactory(it, DohPreferences.getProvider(it))
+            installOkHttpClientFactory(it, DohPreferences.getProvider(it))
         }
         return true
     }

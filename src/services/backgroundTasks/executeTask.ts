@@ -1,6 +1,8 @@
 import { createDriveBackup, driveRestore } from '../backup/drive';
 import { createBackup, restoreBackup } from '../backup/local';
+import { createS3Backup, s3Restore } from '../backup/s3';
 import { createSelfHostBackup, selfHostRestore } from '../backup/selfhost';
+import { createWebDavBackup, webDavRestore } from '../backup/webdav';
 import { downloadChapters } from '../download/downloadChapter';
 import { exportEpub } from '../epub/export';
 import { importEpubBatch } from '../epub/import';
@@ -36,6 +38,14 @@ export const executeBackgroundTask = async (
       return createSelfHostBackup(task.data, updateProgress);
     case 'SELF_HOST_RESTORE':
       return selfHostRestore(task.data, updateProgress);
+    case 'WEBDAV_BACKUP':
+      return createWebDavBackup(task.data, updateProgress);
+    case 'WEBDAV_RESTORE':
+      return webDavRestore(task.data, updateProgress);
+    case 'S3_BACKUP':
+      return createS3Backup(task.data, updateProgress);
+    case 'S3_RESTORE':
+      return s3Restore(task.data, updateProgress);
     case 'LOCAL_BACKUP': {
       if (!task.data.automatic) {
         return createBackup(task.data, updateProgress);

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 
 data class BackgroundTaskSummary(
     val id: String,
@@ -87,28 +88,70 @@ interface BackgroundTaskDao {
         updatedAt: Long,
     ): Int
 
+    @Query("SELECT COUNT(*) FROM background_tasks WHERE type = :type AND state = 'running'")
+    suspend fun countRunningByType(type: String): Int
+
+    @Query("SELECT COUNT(*) FROM background_tasks WHERE queueName IN (:queueNames) AND state = 'running'")
+    suspend fun countRunningByQueues(queueNames: List<String>): Int
+
     @Query(
-        """
-        UPDATE background_tasks
-        SET state = :state, attempt = attempt + 1, updatedAt = :updatedAt
-        WHERE id = :id
-          AND state = 'queued'
-          AND (
-            type != 'DOWNLOAD_CHAPTER'
-            OR (
-              SELECT COUNT(*)
-              FROM background_tasks
-              WHERE type = 'DOWNLOAD_CHAPTER' AND state = 'running'
-            ) < :maxConcurrentDownloads
-          )
-        """,
+        "SELECT EXISTS(" +
+            "SELECT 1 FROM background_tasks " +
+            "WHERE queueName IN (:queueNames) " +
+            "AND state IN ('queued', 'running', 'paused') " +
+            "AND (createdAt < :createdAt OR (createdAt = :createdAt AND id < :id))" +
+            ")",
     )
+    suspend fun hasEarlierActiveInQueues(
+        queueNames: List<String>,
+        createdAt: Long,
+        id: String,
+    ): Boolean
+
+    @Query(
+        "UPDATE background_tasks " +
+            "SET state = :state, attempt = attempt + 1, updatedAt = :updatedAt " +
+            "WHERE id = :id AND state = 'queued'",
+    )
+    suspend fun markRunning(id: String, state: String, updatedAt: Long): Int
+
+    @Transaction
     suspend fun tryMarkRunning(
         id: String,
         state: String,
         updatedAt: Long,
         maxConcurrentDownloads: Int,
-    ): Int
+    ): Int {
+        val task = get(id) ?: return 0
+        if (task.state != BackgroundTaskState.QUEUED) return 0
+
+        if (
+            task.type == "DOWNLOAD_CHAPTER" &&
+            countRunningByType("DOWNLOAD_CHAPTER") >= maxConcurrentDownloads
+        ) {
+            return 0
+        }
+
+        if (task.queueName in BackgroundTaskScheduler.BACKUP_QUEUES) {
+            if (countRunningByQueues(BackgroundTaskScheduler.BACKUP_QUEUES) > 0) {
+                return 0
+            }
+            // Restores never overtake an earlier backup/restore so an offline
+            // remote backup won't later upload the restored state.
+            if (
+                task.type.endsWith("_RESTORE") &&
+                hasEarlierActiveInQueues(
+                    BackgroundTaskScheduler.BACKUP_QUEUES,
+                    task.createdAt,
+                    task.id,
+                )
+            ) {
+                return 0
+            }
+        }
+
+        return markRunning(id, state, updatedAt)
+    }
 
     @Query("UPDATE background_tasks SET progress = :progress, progressText = :progressText, updatedAt = :updatedAt WHERE id = :id AND state = 'running'")
     suspend fun updateProgress(id: String, progress: Double?, progressText: String?, updatedAt: Long): Int

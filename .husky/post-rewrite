@@ -1,0 +1,8 @@
+#!/bin/sh
+if [ -z "$SEI_HOOK_CHAINED" ] && [ -f "$HOME/.sei/hooks/post-rewrite" ]; then
+  _sei_stdin=$(cat)
+  printf '%s\n' "$_sei_stdin" | SEI_HOOK_CHAINED=1 sh "$HOME/.sei/hooks/post-rewrite" "$@"
+  exec <<_SEI_EOF
+$_sei_stdin
+_SEI_EOF
+fi

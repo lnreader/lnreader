@@ -1,7 +1,12 @@
 package expo.modules.nativedoh
 
+import android.content.Context
+import com.facebook.react.modules.network.CookieJarContainer
 import com.facebook.react.modules.network.OkHttpClientProvider
+import java.io.File
 import java.net.InetAddress
+import okhttp3.Cache
+import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.dnsoverhttps.DnsOverHttps
 
@@ -107,23 +112,47 @@ private val providers = mapOf(
     ),
 )
 
-fun installDohClientFactory(context: android.content.Context, providerId: Int) {
-    val provider = providers[providerId] ?: return
-    val applicationContext = context.applicationContext
+private const val HTTP_CACHE_SIZE_BYTES = 10L * 1024L * 1024L
+
+@Volatile
+private var sharedHttpCache: Cache? = null
+
+@Synchronized
+private fun getSharedHttpCache(context: Context): Cache =
+    sharedHttpCache
+        ?: Cache(File(context.cacheDir, "http-cache"), HTTP_CACHE_SIZE_BYTES).also {
+            sharedHttpCache = it
+        }
+
+fun installOkHttpClientFactory(context: Context, providerId: Int) {
+    val provider = providers[providerId]
+    val applicationContext = context.applicationContext ?: context
 
     OkHttpClientProvider.setOkHttpClientFactory {
-        val builder = OkHttpClientProvider.createClientBuilder(applicationContext)
-        builder.dns(
-            DnsOverHttps.Builder()
-                .client(builder.build())
-                .url(provider.url.toHttpUrl())
-                .bootstrapDnsHosts(
-                    *provider.bootstrapHosts
-                        .map(InetAddress::getByName)
-                        .toTypedArray(),
-                )
-                .build(),
-        )
-        builder.build()
+        val builder = OkHttpClientProvider.createClientBuilder()
+            .cache(getSharedHttpCache(applicationContext))
+        if (provider != null) {
+            // Keep the DoH bootstrap client isolated (no shared Cache/CookieJarContainer)
+            // so resolving the DoH endpoint does not recurse or touch WebView cookies.
+            val bootstrapClient = OkHttpClientProvider.createClientBuilder()
+                .cookieJar(CookieJar.NO_COOKIES)
+                .build()
+            builder.dns(
+                DnsOverHttps.Builder()
+                    .client(bootstrapClient)
+                    .url(provider.url.toHttpUrl())
+                    .bootstrapDnsHosts(
+                        *provider.bootstrapHosts
+                            .map(InetAddress::getByName)
+                            .toTypedArray(),
+                    )
+                    .build(),
+            )
+        }
+        val client = builder.build()
+        // Pre-populate RN's CookieJarContainer (without replacing it) so Glide/expo-image
+        // requests share WebView cookies while callers casting to CookieJarContainer still work.
+        (client.cookieJar as? CookieJarContainer)?.setCookieJar(WebViewCookieJar())
+        client
     }
 }
