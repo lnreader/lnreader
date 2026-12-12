@@ -250,6 +250,10 @@
       "reviewTitle": "Проверить перенос",
       "selectSource": "Выберите источник",
       "selectSourceDesc": "Выберите источник для переноса из",
+      "unmatchedReadChapters": {
+        "one": "Migrated. %{count} read chapter had no match in the new source, so its read state was not transferred.",
+        "other": "Migrated. %{count} read chapters had no match in the new source, so their read state was not transferred."
+      },
       "useDestination": "Использовать целевой источник"
     },
     "noSource": "В вашей библиотеке нет новелл из этого источника",
@@ -486,7 +490,20 @@
     "enableTimeTrackingDesc": "Отслеживает время, проведённое за чтением, и отображает его в разделе статистики",
     "inactivityTimeout": "Таймаут бездействия",
     "inactivityTimeoutNever": "Никогда",
-    "inactivityTimeoutDesc": "Автоматически приостанавливать учёт времени чтения при длительном отсутствии активности"
+    "inactivityTimeoutDesc": "Автоматически приостанавливать учёт времени чтения при длительном отсутствии активности",
+    "security": "Security",
+    "appLock": "Require unlock",
+    "appLockDesc": "Use your fingerprint, face, or screen lock to open the app",
+    "appLockDelay": "Lock when idle",
+    "appLockDelayDesc": "How long the app can stay in the background before it asks you to unlock it again",
+    "appLockDelayImmediately": "Always",
+    "appLockDelayOnLaunch": "Only when the app is opened",
+    "appLockDelayAfter": "After %{duration}",
+    "appLockNoDeviceLock": "Set up a screen lock on your device to use this",
+    "appLockEnablePrompt": "Confirm to turn on app lock",
+    "appLockDisablePrompt": "Confirm to turn off app lock",
+    "secureScreen": "Secure screen",
+    "secureScreenDesc": "Hide app content in recent apps and block screenshots and screen recordings"
   },
   "globalSearch": {
     "allSources": "все источники",
@@ -710,7 +727,7 @@
       "infiniteScroll": "Infinite scrolling",
       "infiniteScrollDescription": "Load the next chapter automatically at the end of a chapter and keep scrolling into it",
       "invertVolumeButtons": "Инвертировать кнопки громкости",
-      "invertVolumeButtonsDescription": "Поменять кнопки громкости вверх и вниз на предыдущую и следующую страницу",
+      "invertVolumeButtonsDescription": "Swap volume up and down buttons for scrolling and page turning",
       "disableReaderAnimations": "Disable reader animations",
       "disableReaderAnimationsDescription": "Turn pages and scroll instantly without animation",
       "removeExtraSpacing": "Удалить лишние пробелы",
@@ -741,11 +758,14 @@
     },
     "emptyChapterMessage": "<h2>Глава не может быть загружена</h2><p>Не было найдено доступного контента для чтения. Проверьте главу в WebView; если она загружается там, <a href='%{reportUrl}'>сообщите об ошибке плагина</a>.</p><p><a href='%{refreshUrl}'>Refresh chapter</a></p><p>Plugin: %{pluginId}<br>Novel: %{novelName}<br>Chapter: %{chapterName}</p>",
     "finished": "Завершено",
+    "imageNotSaved": "Image not saved",
+    "imageSaved": "Image saved",
     "loadingNextChapter": "Loading the next chapter…",
     "nextChapter": "%{name}Следующий: %{name}",
     "nextChapterLoadFailed": "Couldn't load the next chapter",
     "noNextChapter": "Следующей главы нет",
     "noPreviousChapter": "Предыдущей главы нет",
+    "saveImage": "Save image",
     "searchMinLength": "Введите не менее %{count} символов для поиска",
     "searchPlaceholder": "Поиск глав",
     "ttsSleepTimer": {
@@ -1011,5 +1031,11 @@
     "noChaptersThisWeek": "No chapters read this week",
     "incognito": "Incognito mode is on",
     "incognitoDesc": "Reading history is hidden"
+  },
+  "appLock": {
+    "locked": "LNReader is locked",
+    "unlock": "Unlock",
+    "unlockPrompt": "Unlock LNReader",
+    "disabledNoDeviceLock": "App lock was turned off because your device no longer has a screen lock"
   }
 }
