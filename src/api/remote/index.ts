@@ -15,7 +15,7 @@ export const upload = (
   filename: string,
   sourceDirPath: string,
 ) => {
-  const url = `${host}/upload/${backupFolder}${PATH_SEPARATOR}${filename}`;
+  const url = `${host}/upload/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
   return NativeZipArchive.remoteZip(sourceDirPath, url, {});
 };
 
@@ -30,6 +30,6 @@ export const download = async (
   filename: string,
   distDirPath: string,
 ) => {
-  const url = `${host}/download/${backupFolder}${PATH_SEPARATOR}${filename}`;
+  const url = `${host}/download/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
   return NativeZipArchive.remoteUnzip(distDirPath, url, {});
 };

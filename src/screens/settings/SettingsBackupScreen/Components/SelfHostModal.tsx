@@ -73,7 +73,7 @@ function CreateBackup({
               name: 'SELF_HOST_BACKUP',
               data: {
                 host,
-                backupFolder: backupName + '.backup',
+                backupFolder: backupName.trim() + '.backup',
                 options,
               },
             });
