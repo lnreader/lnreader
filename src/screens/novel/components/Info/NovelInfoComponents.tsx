@@ -380,6 +380,7 @@ const styles = StyleSheet.create({
   },
   novelInfo: {
     fontSize: 14,
+    lineHeight: 20,
   },
   novelInfoContainer: {
     flexDirection: 'row',
