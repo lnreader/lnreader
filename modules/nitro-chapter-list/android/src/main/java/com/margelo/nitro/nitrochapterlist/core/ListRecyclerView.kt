@@ -2,6 +2,7 @@ package com.margelo.nitro.nitrochapterlist.core
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -25,7 +26,29 @@ class ListRecyclerView(
   private val header: HeaderContainer,
   rowHeight: Int,
 ) : RecyclerView(context) {
-  val linearLayoutManager = LinearLayoutManager(context)
+  val linearLayoutManager: LinearLayoutManager =
+    object : LinearLayoutManager(context) {
+      // While the React header loads, a view inside it can take focus or ask to
+      // be shown, and RecyclerView then scrolls the list so that view is
+      // visible: a tall header (expanded summary) opened scrolled past it.
+      // In touch mode nobody navigates by focus, so keep the list still.
+      override fun onRequestChildFocus(
+        parent: RecyclerView,
+        state: RecyclerView.State,
+        child: View,
+        focused: View?,
+      ): Boolean = isHeaderInTouchMode(child) || super.onRequestChildFocus(parent, state, child, focused)
+
+      override fun requestChildRectangleOnScreen(
+        parent: RecyclerView,
+        child: View,
+        rect: Rect,
+        immediate: Boolean,
+        focusedChildVisible: Boolean,
+      ): Boolean =
+        !isHeaderInTouchMode(child) &&
+          super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
+    }
   val metrics = ListMetrics(rowHeight) { header.contentHeight }
 
   var rowHeight: Int
@@ -156,6 +179,9 @@ class ListRecyclerView(
     }
     return handled
   }
+
+  private fun isHeaderInTouchMode(child: View): Boolean =
+    isInTouchMode && findContainingViewHolder(child) is HeaderViewHolder
 
   /** Cancels any JS touch in progress (e.g. a press on the header) once the list takes over. */
   private fun notifyGestureStarted(e: MotionEvent) {
