@@ -279,16 +279,22 @@ window.tts = new (function () {
       // single ellipsis so engines pause instead of saying "dot dot dot".
       .replace(/\.{2,}/g, '…')
       // Angle brackets wrapping a whole label (<Race: Human>) are decoration,
-      // but < and > are also comparisons (HP<30%, 1 < 2), so only a pair that
+      // but < and > are also comparisons (HP<30%, 1 < 2), so only a wrapper that
       // touches no letter or digit outside and ends on a non-space inside goes.
-      .replace(/(?<![\p{L}\p{N}])<([^<>]*[^\s<>])>(?![\p{L}\p{N}])/gu, ' $1 ')
+      .replace(
+        /(?<![\p{L}\p{N}<])<+([^<>]*[^\s<>])>+(?![\p{L}\p{N}>])/gu,
+        ' $1 ',
+      )
       // Drop only the decoration engines pronounce literally: brackets of
-      // every script (Unicode Ps/Pe), asterisks, bullets, and the box-drawing,
-      // block, geometric-shape, star and dingbat ranges (U+2500-U+27BF, less
-      // the circled digits U+2776-U+2793, which are numbers).
+      // every script (Unicode Ps/Pe), asterisks (except 3*4), bullets, box
+      // drawing, block elements, geometric shapes, stars, music notes and
+      // ornamental dingbats.
       // Everything else, including sentence punctuation in any script, stays,
       // so a [?] marker keeps its question mark while the brackets go.
-      .replace(/[\p{Ps}\p{Pe}*＊⁎⁑⁂•‣◦⁃∙\u2500-\u2775\u2794-\u27bf]/gu, ' ')
+      .replace(
+        /(?<!\p{Nd})\*|\*(?!\p{Nd})|[\p{Ps}\p{Pe}＊⁎⁑⁂•‣◦⁃∙\u2500-\u25ff\u2605\u2606\u2619-\u261f\u2669-\u266c\u269d\u26aa\u26ab\u2700-\u2704\u270e-\u2712\u2719-\u2720\u2722-\u274b\u274d\u274f-\u2752\u2756\u2758-\u2763\u2765-\u2767\u2794\u2798-\u27bf]/gu,
+        ' ',
+      )
       .replace(/\s*([.,!?;:])\s*/g, '$1 ')
       .replace(/\s+/g, ' ')
       .trim()

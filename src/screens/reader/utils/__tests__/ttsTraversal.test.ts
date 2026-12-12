@@ -247,12 +247,28 @@ describe('reader TTS traversal', () => {
       ['HP≤30%', 'HP≤30%'],
       ['1 < 2', '1 < 2'],
       ['1 < 2 and 3 > 2', '1 < 2 and 3 > 2'],
+      ['<<Fireball>>', 'Fireball'],
+      ['<<Skill: Appraisal>> acquired', 'Skill: Appraisal acquired'],
+      ['1 << 2', '1 << 2'],
+      ['x >> y', 'x >> y'],
     ])(
       'strips angle brackets only when they wrap a label in %s',
       (input, expected) => {
         expect(tts.normalizeText(input)).toBe(expected);
       },
     );
+
+    it.each([
+      ['Gender: ♀', 'Gender: ♀'],
+      ['Gender: ♂', 'Gender: ♂'],
+      ['Quest 1: ✓', 'Quest 1: ✓'],
+      ['Quest 2: ✗', 'Quest 2: ✗'],
+      ['3*4', '3*4'],
+      ['*sigh*', 'sigh'],
+      ['2 ➕ 2', '2 ➕ 2'],
+    ])('removes only decoration in %s', (input, expected) => {
+      expect(tts.normalizeText(input)).toBe(expected);
+    });
 
     it('strips asterisk emphasis but keeps the word', () => {
       expect(tts.normalizeText('*Important* announcement')).toBe(
