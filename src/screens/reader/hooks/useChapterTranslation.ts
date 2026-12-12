@@ -94,11 +94,14 @@ export default function useChapterTranslation(
    */
   const sessionToggles = useRef(new Map<number, boolean>());
   /**
-   * Automatic attempts already made, keyed by chapter, language and provider.
-   * A failed attempt leaves nothing translated, which would otherwise satisfy
-   * the auto-translate condition again as soon as `translating` clears and
-   * retry forever. A tap on the control, or a change of language or provider,
-   * is what earns another try.
+   * Attempts that did not produce a complete translation, keyed by chapter,
+   * language and provider. A failed attempt leaves nothing translated, which
+   * would otherwise satisfy the auto-translate condition again as soon as
+   * `translating` clears and retry forever. A tap on the control, or a change
+   * of language or provider, is what earns another try.
+   *
+   * A complete translation removes its key: it is cached, so restoring it
+   * when the reader comes back to the chapter costs nothing.
    */
   const attempted = useRef(new Set<string>());
   const abortRef = useRef<AbortController>(null);
@@ -193,6 +196,7 @@ export default function useChapterTranslation(
           return;
         }
         if (cached) {
+          attempted.current.delete(attemptKey(chapterId));
           setTranslatedHtml(cached);
           if (!readerLeftDocument()) {
             setShowTranslation(true);
@@ -222,6 +226,9 @@ export default function useChapterTranslation(
           return;
         }
 
+        if (result.complete) {
+          attempted.current.delete(attemptKey(chapterId));
+        }
         setTranslatedHtml(result.html);
         setTranslationFailures(result.failures);
         if (readerLeftDocument()) {

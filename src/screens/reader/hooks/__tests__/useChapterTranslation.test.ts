@@ -598,3 +598,92 @@ describe('retrying a partial translation', () => {
     expect(mockedTranslate).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('returning to a translated chapter', () => {
+  const other = { ...chapter, id: 9, name: 'Ch 3' } as ChapterInfo;
+  const settle = () =>
+    act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+
+  it('restores the translation the reader turned on', async () => {
+    const { result, rerender } = render();
+    await act(async () => result.current.translation.toggleTranslation());
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>traduit</p>'),
+    );
+
+    rerender({
+      documentChapter: other,
+      activeChapter: other,
+      html: '<p>b</p>',
+    });
+    // The translation is complete, so it was cached; coming back serves it.
+    mockedReadCached.mockResolvedValue('<p>traduit</p>');
+    rerender({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>traduit</p>'),
+    );
+    expect(mockedTranslate).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores an auto-translated chapter from the cache', async () => {
+    setNovelSettings({ autoTranslate: true });
+    const { result, rerender } = render();
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>traduit</p>'),
+    );
+
+    rerender({
+      documentChapter: other,
+      activeChapter: other,
+      html: '<p>b</p>',
+    });
+    await settle();
+    mockedReadCached.mockResolvedValue('<p>traduit</p>');
+    rerender({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+
+    await waitFor(() =>
+      expect(result.current.displayedHtml).toBe('<p>traduit</p>'),
+    );
+  });
+
+  it('still does not retry an automatic failure on return', async () => {
+    // Coming back is not the user asking again; a broken key would otherwise
+    // fire another failing request on every visit to the chapter.
+    setNovelSettings({ autoTranslate: true });
+    mockedTranslate.mockRejectedValue(new Error('no key'));
+    const { rerender } = render();
+    await waitFor(() => expect(mockedTranslate).toHaveBeenCalledTimes(1));
+    await settle();
+
+    rerender({
+      documentChapter: other,
+      activeChapter: other,
+      html: '<p>b</p>',
+    });
+    await settle();
+    const callsBeforeReturn = mockedTranslate.mock.calls.length;
+    rerender({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+    await settle();
+
+    expect(
+      mockedTranslate.mock.calls
+        .slice(callsBeforeReturn)
+        .filter(([location]) => location.chapterId === chapter.id),
+    ).toHaveLength(0);
+  });
+});
