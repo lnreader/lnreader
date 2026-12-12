@@ -274,6 +274,86 @@ describe('reader seekbar', () => {
   });
 });
 
+describe('reader glossary', () => {
+  it('opens the original term and reapplies edits from unchanged source text', async () => {
+    const page = await loadReader();
+    const { reader } = page.window;
+    await page.setChapter(2, 0, '<p title="Lin">Lin and Fan</p>');
+    reader.setGlossary({
+      pattern: 'Lin|Fan',
+      entries: [
+        ['Lin', 'Lee'],
+        ['Fan', 'Lee'],
+      ],
+    });
+    await settle(page.window);
+    const terms = page
+      .chapterElement()
+      .querySelectorAll<HTMLElement>('[data-ln-term]');
+    expect(Array.from(terms, term => term.textContent)).toEqual(['Lee', 'Lee']);
+    terms[1].click();
+    expect(page.posted.at(-1)).toMatchObject({
+      type: 'text-action',
+      data: { glossary: 'Fan' },
+    });
+    reader.setGlossary({
+      pattern: 'Lin|Fan',
+      entries: [
+        ['Lin', ''],
+        ['Fan', '<b>Lin</b>'],
+      ],
+    });
+    await settle(page.window);
+    expect(page.chapterElement().textContent).toBe(' and <b>Lin</b>');
+    expect(page.chapterElement().querySelector('b')).toBeNull();
+    expect(page.chapterElement().querySelector('p')?.title).toBe('Lin');
+    reader.setGlossary({ pattern: '', entries: [] });
+    await settle(page.window);
+    expect(page.chapterElement().textContent).toBe('Lin and Fan');
+    expect(page.chapterElement().querySelector('[data-ln-term]')).toBeNull();
+    page.close();
+  });
+
+  it('updates every loaded chapter and keeps edits on chapter swaps', async () => {
+    const page = await loadReader();
+    const { reader, continuousScroll } = page.window as ReaderWindow & {
+      continuousScroll: any;
+    };
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: makeChapter(2, 0),
+      html: '<p>Second chapter</p>',
+    });
+    reader.setGlossary({ pattern: 'chapter', entries: [['chapter', 'part']] });
+    await settle(page.window);
+    expect(
+      page.window.document.querySelectorAll('[data-ln-term]'),
+    ).toHaveLength(2);
+    await page.setChapter(3, 0, '<p>Third chapter</p>');
+    expect(page.chapterElement().textContent).toBe('Third part');
+    page.close();
+  });
+
+  it('keeps glossary markup out of the source when text is removed', async () => {
+    const page = await loadReader();
+    const { reader } = page.window;
+    await page.setChapter(2, 0, '<p>Lin met Fan. [ads]</p>');
+    reader.setGlossary({ pattern: 'Lin', entries: [['Lin', 'Rin']] });
+    await settle(page.window);
+
+    (page.window as any).textRemover.performRemove(' [ads]');
+    await settle(page.window);
+
+    expect(page.chapterElement().textContent).toBe('Rin met Fan.');
+    expect(reader.segments[0].rawHTML).toBe('<p>Lin met Fan.</p>');
+    reader.setGlossary({ pattern: '', entries: [] });
+    await settle(page.window);
+    expect(page.chapterElement().textContent).toBe('Lin met Fan.');
+    page.close();
+  });
+});
+
 describe('reader.setChapter', () => {
   it('bolds word prefixes without changing HTML tags, attributes, comments, or entities', async () => {
     const page = await loadReader({ bionicReading: true });

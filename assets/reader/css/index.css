@@ -311,3 +311,9 @@ html.image-modal-open body {
   display: block;
   width: 100%;
 }
+
+[data-ln-term] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}

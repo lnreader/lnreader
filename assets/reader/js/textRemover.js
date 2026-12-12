@@ -36,6 +36,18 @@ window.textRemover = new (function () {
         },
         reader.strings.replaceText,
       ),
+      button(
+        {
+          type: 'button',
+          onclick: e => {
+            if (reader.hidden.val) {
+              e.stopPropagation();
+            }
+            addSelectionToGlossary();
+          },
+        },
+        reader.strings.glossaryText,
+      ),
     );
 
     document.body.appendChild(selectionUI);
@@ -145,6 +157,18 @@ window.textRemover = new (function () {
     window.getSelection().removeAllRanges();
   }
 
+  function addSelectionToGlossary() {
+    const selectedText = getSelectedText();
+    if (selectedText) {
+      reader.post({
+        type: 'text-action',
+        data: { glossary: selectedText },
+      });
+    }
+    hideSelectionUI();
+    window.getSelection().removeAllRanges();
+  }
+
   function replaceSelectedText() {
     const selectedText = getSelectedText();
     if (selectedText) {
@@ -201,9 +225,9 @@ window.textRemover = new (function () {
 
 /**
  * Directly replace text in every chapter in the DOM without reloading the
- * WebView. Also updates each chapter's raw HTML so the text-options deriver
- * (bionic reading, paragraph spacing) doesn't re-introduce the old text on its
- * next run.
+ * WebView. Edits each chapter's raw HTML and re-renders it, so the text
+ * options (bionic reading, paragraph spacing, glossary) are applied on top of
+ * the change instead of being baked into the source.
  */
 window.textRemover.replaceInChapters = function (from, to) {
   const m = from.match(/^\/(.*)\/([gmiyuvsd]*)$/);
@@ -216,13 +240,12 @@ window.textRemover.replaceInChapters = function (from, to) {
     }
   }
   for (const segment of reader.segments) {
-    const html = segment.element.innerHTML;
+    const html = segment.rawHTML;
     const result = pattern
       ? html.replace(pattern, to)
       : html.split(from).join(to);
-    segment.element.innerHTML = result;
     segment.rawHTML = result;
-    segment.appliedHTML = result;
+    reader.renderChapterHTML(segment);
   }
 };
 

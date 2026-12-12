@@ -33,6 +33,7 @@ export interface Reader {
     noNextChapter: string;
     removeText: string;
     replaceText: string;
+    glossaryText: string;
     saveImage: string;
     close: string;
   };
@@ -41,6 +42,15 @@ export interface Reader {
     nextChapter?: ChapterInfo;
     prevChapter?: ChapterInfo;
     strings?: Partial<Reader['strings']>;
+  }) => void;
+
+  /**
+   * Replaces the novel's glossary: `pattern` matches every term (longest
+   * first), `entries` maps each term to what is shown instead.
+   */
+  setGlossary: (glossary: {
+    pattern: string;
+    entries: [term: string, replacement: string][];
   }) => void;
 
   //layout props
