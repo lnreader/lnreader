@@ -41,7 +41,9 @@
     "restartRequired": "Restart LNReader to apply this change.",
     "shareCrashLogs": "Share crash logs",
     "shareCrashLogsDescription": "Create a diagnostic report with app, device, plugin, exception, and app-accessible logcat information.",
-    "shareCrashLogsFailed": "Failed to create crash logs."
+    "shareCrashLogsFailed": "Failed to create crash logs.",
+    "siteCheckPrompt": "Show site checks",
+    "siteCheckPromptDescription": "When a site asks to confirm you are human, open its check page so you can pass it, then continue"
   },
   "appearance": "外观",
   "appearanceScreen": {
@@ -217,6 +219,48 @@
     "restoringSelectedFiles": "Restoring selected files",
     "selfHost": "自托管",
     "selfHostDesc": "备份到您的服务器",
+    "connect": "Connect",
+    "connectAnyway": "Connect anyway",
+    "insecureConnectionTitle": "Unencrypted HTTP connection",
+    "insecureConnectionMessage": "This server uses HTTP instead of HTTPS. Your credentials and backup data will be sent unencrypted and could be read on the network. Only continue on a trusted local network.",
+    "editConfiguration": "Edit configuration",
+    "disconnect": "Disconnect",
+    "deleteBackupTitle": "Delete backup",
+    "deleteBackupMessage": "Are you sure you want to delete %{name}?",
+    "backupDeleted": "Backup deleted",
+    "backupAlreadyExists": "A backup named %{name} already exists. Nothing was overwritten. Choose another name or delete the existing backup first.",
+    "webdav": {
+      "title": "WebDAV",
+      "description": "Backup to a WebDAV server",
+      "backupTitle": "WebDAV Backup",
+      "serverUrl": "Server URL",
+      "remotePath": "Remote folder",
+      "username": "Username (optional)",
+      "password": "Password (optional)",
+      "notConfigured": "WebDAV is not configured",
+      "configurationChanged": "WebDAV configuration changed before this task ran",
+      "connectionFailed": "Connection failed: %{error}",
+      "loadBackupsFailed": "Couldn't load backups: %{error}",
+      "deleteFailed": "Couldn't delete backup: %{error}"
+    },
+    "s3": {
+      "title": "S3 Storage",
+      "description": "Backup to an S3-compatible bucket",
+      "backupTitle": "S3 Backup",
+      "endpoint": "Endpoint URL",
+      "region": "Region",
+      "bucket": "Bucket",
+      "prefix": "Prefix (optional)",
+      "accessKeyId": "Access Key ID",
+      "secretAccessKey": "Secret Access Key",
+      "forcePathStyle": "Force path-style URLs",
+      "forcePathStyleDescription": "Needed for MinIO, R2, and self-hosted S3 servers",
+      "notConfigured": "S3 storage is not configured",
+      "configurationChanged": "S3 configuration changed before this task ran",
+      "connectionFailed": "Connection failed: %{error}",
+      "loadBackupsFailed": "Couldn't load backups: %{error}",
+      "deleteFailed": "Couldn't delete backup: %{error}"
+    },
     "uploadingData": "上传数据",
     "uploadingSelectedFiles": "Uploading selected files",
     "uploadingDownloadedFiles": "正在上传已下载的文件"
@@ -389,7 +433,9 @@
     "clearCookies": "清除Cookie",
     "cookiesCleared": "Cookie已清除",
     "clearData": "清除Webview数据",
-    "dataDeleted": "Webview数据已清除"
+    "dataDeleted": "Webview数据已清除",
+    "siteCheckTitle": "Site check",
+    "siteCheckHint": "%{site} wants to confirm you are human. Complete the check below; this page closes once the site opens."
   },
   "date": {
     "calendar": {
@@ -892,6 +938,10 @@
     "DRIVE_RESTORE": "Google云端硬盘恢复",
     "SELF_HOST_BACKUP": "自托管备份",
     "SELF_HOST_RESTORE": "自托管恢复",
+    "WEBDAV_BACKUP": "WebDAV Backup",
+    "WEBDAV_RESTORE": "WebDAV Restore",
+    "S3_BACKUP": "S3 Backup",
+    "S3_RESTORE": "S3 Restore",
     "LOCAL_BACKUP": "本地备份",
     "LOCAL_RESTORE": "本地恢复",
     "MIGRATE_NOVEL": "正在迁移小说",
