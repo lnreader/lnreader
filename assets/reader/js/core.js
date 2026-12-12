@@ -500,7 +500,9 @@ window.tts = new (function () {
       this.initializeQueueFromChapter();
     }
     this.reading = state === 'playing';
-    if (state === 'error') {
+    // Idle means the native player has no queue for this page: the app
+    // stopped speech, or another reader took it. Play must send a new queue.
+    if (state === 'error' || state === 'idle') {
       this.reset();
       return;
     }
@@ -629,8 +631,7 @@ van.derive(() => {
   }
 });
 
-var pageReader;
-window.pageReader = pageReader = new (function () {
+window.pageReader = new (function () {
   const config =
     typeof initialPageReaderConfig === 'undefined'
       ? {}
@@ -656,13 +657,15 @@ window.pageReader = pageReader = new (function () {
     );
     this.chapterEnding.style.transition = 'unset';
     if (bool) {
-      this.chapterEnding.style.transform = `translateX(${left ? -200 : 0}vw)`;
-      requestAnimationFrame(() => {
-        if (!instant && !noAnim) {
-          this.chapterEnding.style.transition = 'transform 200ms';
-        }
+      if (instant || noAnim) {
         this.chapterEnding.style.transform = 'translateX(-100vw)';
-      });
+      } else {
+        this.chapterEnding.style.transform = `translateX(${left ? -200 : 0}vw)`;
+        requestAnimationFrame(() => {
+          this.chapterEnding.style.transition = 'transform 200ms';
+          this.chapterEnding.style.transform = 'translateX(-100vw)';
+        });
+      }
       this.chapterEndingVisible.val = true;
     } else {
       if (!instant && !noAnim) {
@@ -1349,7 +1352,34 @@ window.addEventListener('load', () => {
     }
     return 'center';
   };
+  let lastLinkTap = -Infinity;
   document.onclick = e => {
+    // A link opens its target (in the app for novel links), so the tap must not
+    // also toggle the reader controls or turn the page.
+    const link = e.target.closest('a[href]');
+    if (link) {
+      if (e.defaultPrevented) return;
+      // A footnote or another link inside this document only scrolls the page.
+      const inPage = link.href.split('#')[0] === location.href.split('#')[0];
+      if (inPage) return;
+      // While the app opens the first tap, a second tap would open it again.
+      if (Date.now() - lastLinkTap < 1000) {
+        e.preventDefault();
+        return;
+      }
+      lastLinkTap = Date.now();
+      // The WebView waits only 250 ms for the app to answer a load request and
+      // then loads the page. A busy app misses that, so a web link goes to the
+      // app as a message.
+      if (/^https?:/i.test(link.href)) {
+        e.preventDefault();
+        reader.post({
+          type: 'link',
+          data: { url: link.href, target: link.target },
+        });
+      }
+      return;
+    }
     if (Date.now() < pageReader.ignoreClickUntil) {
       return;
     }
@@ -1403,7 +1433,10 @@ window.addEventListener('load', () => {
   };
 
   const onTouchMove = e => {
-    if (reader.generalSettings.val.pageReader) {
+    if (
+      reader.generalSettings.val.pageReader &&
+      !reader.generalSettings.val.pageReaderDisableAnimation
+    ) {
       const diffX =
         (e.changedTouches[0].screenX - this.initialX) / reader.layoutWidth;
       reader.chapterElement.style.transition = 'unset';
@@ -1419,10 +1452,6 @@ window.addEventListener('load', () => {
       if (Math.abs(diffX) > 8 || Math.abs(diffY) > 8) {
         pageReader.ignoreClickUntil = Date.now() + 400;
       }
-      reader.chapterElement.style.transition = reader.generalSettings.val
-        .pageReaderDisableAnimation
-        ? 'none'
-        : 'transform 200ms';
       reader.chapterElement.style.removeProperty('transition');
       const diffXPercentage = diffX / reader.layoutWidth;
       if (diffXPercentage < -0.3) {
@@ -1452,7 +1481,7 @@ window.addEventListener('load', () => {
     if (
       reader.generalSettings.val.swipeGestures &&
       Math.abs(diffX) > Math.abs(diffY) * 2 &&
-      Math.abs(diffX) > 180
+      Math.abs(diffX) > Math.min(120, reader.layoutWidth * 0.25)
     ) {
       if (diffX < 0 && this.initialX >= window.innerWidth / 2) {
         e.preventDefault();

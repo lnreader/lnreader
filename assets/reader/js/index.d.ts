@@ -33,6 +33,8 @@ export interface Reader {
     noNextChapter: string;
     removeText: string;
     replaceText: string;
+    saveImage: string;
+    close: string;
   };
 
   setAdjacentChapters: (adjacent: {

@@ -1,6 +1,6 @@
 {
   "name": "lnreader",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "private": true,
   "scripts": {
     "dev:android:release": "pnpm run generate:env:release && npx expo run:android --variant release",
@@ -23,10 +23,10 @@
     "test:queries": "jest --testPathPatterns=queries",
     "test:db": "jest --selectProjects db",
     "test:rn": "jest --selectProjects rn",
-    "lint": "eslint ./src --ext .js,.jsx,.ts,.tsx",
-    "lint:fix": "pnpm run lint --fix",
-    "format": "prettier --write \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
-    "format:check": "prettier --check \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
+    "lint": "oxlint ./src",
+    "lint:fix": "oxlint --fix ./src",
+    "format": "oxfmt --write \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
+    "format:check": "oxfmt --check \"./src/**/*.{js,jsx,ts,tsx}\" ./scripts",
     "type-check": "tsc --noEmit",
     "clean:generated": "rm -rf .expo .rock android/build android/app/build android/app/.cxx modules/*/android/build modules/*/android/.cxx modules/*/lib src/generated tsconfig.tsbuildinfo modules/*/tsconfig.tsbuildinfo",
     "clean:full": "pnpm run clean:generated && rm -rf node_modules && pnpm install && cd android && ./gradlew clean && cd .. && npx expo start --clear",
@@ -37,19 +37,22 @@
   },
   "dependencies": {
     "@expo/ui": "~58.0.29",
-    "@gorhom/bottom-sheet": "^5.2.14",
     "@legendapp/list": "^3.7.3",
+    "@lodev09/react-native-true-sheet": "4.1.2",
     "@noble/ciphers": "^2.2.0",
+    "@noble/hashes": "^2.4.0",
     "@op-engineering/op-sqlite": "^15.2.14",
     "@pchmn/expo-material3-theme": "^1.4.0",
     "@preeternal/react-native-cookie-manager": "^6.3.3",
     "@react-native-google-signin/google-signin": "^16.1.2",
     "@react-native-vector-icons/common": "^13.0.1",
     "@react-native-vector-icons/material-design-icons": "^13.1.2",
-    "@react-navigation/bottom-tabs": "^7.18.11",
-    "@react-navigation/native": "^7.3.11",
-    "@react-navigation/native-stack": "^7.18.3",
+    "@react-navigation/bottom-tabs": "^7.22.0",
+    "@react-navigation/native": "^7.5.2",
+    "@react-navigation/native-stack": "^7.21.1",
     "@rozenite/react-navigation-plugin": "^2.0.0",
+    "@smithy/protocol-http": "^5.6.2",
+    "@smithy/signature-v4": "^5.7.6",
     "cheerio": "1.0.0-rc.12",
     "color": "^5.0.3",
     "dayjs": "^1.11.21",
@@ -65,8 +68,11 @@
     "expo-keep-awake": "~58.0.4",
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
+    "expo-local-authentication": "~58.0.3",
     "expo-localization": "~58.0.5",
     "expo-navigation-bar": "~58.0.4",
+    "expo-screen-capture": "~58.0.6",
+    "expo-secure-store": "~58.0.3",
     "expo-speech": "~58.0.4",
     "expo-splash-screen": "^58.0.14",
     "expo-web-browser": "~58.1.0",
@@ -97,8 +103,9 @@
     "react-native-worklets": "^0.13.0",
     "react-syntax-highlighter": "^16.1.1",
     "refractor": "^5.0.0",
-    "sanitize-html": "^2.17.6",
+    "sanitize-html": "^2.18.0",
     "urlencode": "^2.0.0",
+    "webdav": "^5.12.0",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
@@ -106,7 +113,6 @@
     "@babel/plugin-transform-export-namespace-from": "^7.29.7",
     "@babel/preset-env": "^7.29.7",
     "@babel/runtime": "^7.29.7",
-    "@eslint/eslintrc": "^3.3.6",
     "@react-native/jest-preset": "^0.88.1",
     "@rozenite/expo-atlas-plugin": "^1.13.0",
     "@rozenite/metro": "^1.13.0",
@@ -120,17 +126,12 @@
     "@types/react": "~19.3.0",
     "@types/react-syntax-highlighter": "^15.5.13",
     "@types/sanitize-html": "^2.16.1",
-    "@typescript-eslint/eslint-plugin": "^8.64.0",
-    "@typescript-eslint/parser": "^8.64.0",
     "babel-plugin-inline-import": "^3.0.0",
     "babel-plugin-module-resolver": "^5.0.3",
     "babel-plugin-react-compiler": "^1.0.0",
     "better-sqlite3": "^12.11.1",
     "drizzle-kit": "1.0.0-beta.20",
-    "eslint": "^9.0.0",
-    "eslint-config-expo": "~58.0.4",
-    "eslint-plugin-ft-flow": "^3.0.11",
-    "eslint-plugin-jest": "^29.15.4",
+    "eslint-plugin-expo": "1.2.1",
     "eslint-plugin-testing-library": "^7.16.2",
     "husky": "^7.0.4",
     "jest": "^30.5.2",
@@ -138,6 +139,8 @@
     "jsdom": "20.0.3",
     "lint-staged": "^12.5.0",
     "nitrogen": "^0.37.2",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
     "react-native-nitro-modules": "^0.37.2",
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
@@ -146,6 +149,9 @@
     "autolinking": {
       "exclude": [
         "@expo/dom-webview"
+      ],
+      "buildFromSource": [
+        "expo-screen-capture"
       ]
     },
     "doctor": {
@@ -167,11 +173,11 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
-      "prettier --write",
-      "eslint --fix"
+      "oxfmt --write",
+      "oxlint --fix"
     ],
     "*.{json,md,css,scss,yml,yaml}": [
-      "prettier --write"
+      "oxfmt --write"
     ]
   },
   "engines": {

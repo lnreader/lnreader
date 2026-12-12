@@ -3,9 +3,10 @@ import { useNovelScreenActions } from '../useNovelScreenActions';
 
 const mockDeleteChapters = jest.fn();
 const mockGetDownloaded = jest.fn();
-const mockGetUndownloadedAndUnread = jest.fn();
-const mockDownloadChapters = jest.fn();
 const mockShowToast = jest.fn();
+const mockDownloadChapters = jest.fn();
+const mockGetCustomDownloadChapters = jest.fn();
+const mockGetUndownloadedAndUnread = jest.fn();
 
 jest.mock('@utils/showToast', () => ({
   showToast: (...args: unknown[]) => mockShowToast(...args),
@@ -38,13 +39,15 @@ jest.mock('../../NovelContext', () => ({
 }));
 
 const novel = { id: 1, name: 'Novel', pluginId: 'p', isLocal: false } as any;
-const ch = (id: number) => ({ id, isDownloaded: true } as any);
+const ch = (id: number) => ({ id, isDownloaded: true }) as any;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 const setup = (withNovel = true) =>
   renderHook(() =>
     useNovelScreenActions({
       clearSelection: jest.fn(),
+      excludedScanlators: ['Hidden Group'],
+      getCustomDownloadChapters: mockGetCustomDownloadChapters,
       novel: withNovel ? novel : undefined,
       selectedIds: [],
       selectedChapters: [],
@@ -95,13 +98,43 @@ describe('deleteDownloadedChapters', () => {
 describe('downloadAvailableChapters', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('queues the first N unread and undownloaded chapters from the database', async () => {
-    const chapters = [{ id: 900 }, { id: 1500 }];
-    mockGetUndownloadedAndUnread.mockResolvedValue(chapters);
+  it('downloads the next unread chapters across pages using the group exclusions', async () => {
+    const next = [1001, 1002, 1003, 1004, 1005].map(id => ({
+      id,
+      isDownloaded: false,
+    }));
+    mockGetUndownloadedAndUnread.mockResolvedValue(next);
 
-    await setup().downloadAvailableChapters(2);
+    await setup().downloadAvailableChapters(5);
 
-    expect(mockGetUndownloadedAndUnread).toHaveBeenCalledWith(1, 2);
-    expect(mockDownloadChapters).toHaveBeenCalledWith(novel, chapters);
+    expect(mockGetUndownloadedAndUnread).toHaveBeenCalledWith(1, 5, [
+      'Hidden Group',
+    ]);
+    expect(mockDownloadChapters).toHaveBeenCalledWith(novel, next);
+  });
+
+  it('uses the current page lookup for custom amounts', async () => {
+    mockGetCustomDownloadChapters.mockResolvedValue([]);
+
+    await setup().downloadAvailableChapters(1100, { currentPageOnly: true });
+
+    expect(mockGetCustomDownloadChapters).toHaveBeenCalledWith(1100);
+  });
+
+  it('tells the user when the lookup fails instead of failing silently', async () => {
+    mockGetUndownloadedAndUnread.mockRejectedValue(new Error('db failed'));
+
+    await expect(setup().downloadAvailableChapters(5)).resolves.toBeUndefined();
+
+    expect(mockShowToast).toHaveBeenCalledWith('db failed');
+    expect(mockDownloadChapters).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when every chapter is downloaded', async () => {
+    mockGetUndownloadedAndUnread.mockResolvedValue([]);
+
+    await setup().downloadAvailableChapters(10);
+
+    expect(mockDownloadChapters).not.toHaveBeenCalled();
   });
 });

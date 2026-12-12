@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: ESLint
+    name: Oxlint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,8 +44,11 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check Formatting
+        run: pnpm run format:check
+
       - name: Generate Environment Variables
         run: pnpm generate:env:debug
 
-      - name: Run ESLint
+      - name: Run Oxlint
         run: pnpm run lint

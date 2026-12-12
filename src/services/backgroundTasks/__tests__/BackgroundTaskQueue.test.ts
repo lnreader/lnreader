@@ -40,14 +40,14 @@ jest.mock('@i18n/translations', () => ({
     key === 'notifications.taskFailed'
       ? `Failed: ${options?.error}`
       : key === 'notifications.taskQueued'
-      ? `${options?.task} queued`
-      : key === 'notifications.LOCAL_RESTORE'
-      ? 'Local restore'
-      : key === 'notifications.DOWNLOAD_CHAPTER'
-      ? 'Download'
-      : key === 'common.preparing'
-      ? 'Preparing'
-      : 'Completed',
+        ? `${options?.task} queued`
+        : key === 'notifications.LOCAL_RESTORE'
+          ? 'Local restore'
+          : key === 'notifications.DOWNLOAD_CHAPTER'
+            ? 'Download'
+            : key === 'common.preparing'
+              ? 'Preparing'
+              : 'Completed',
 }));
 
 jest.mock('@utils/showToast', () => ({
@@ -327,7 +327,11 @@ describe('BackgroundTaskQueue subscriptions', () => {
         jest.mocked(setMMKVObject).mockClear();
         listener.mockClear();
 
-        updateProgress(meta => ({ ...meta, progress: 0.5 }));
+        updateProgress(meta => ({
+          ...meta,
+          progress: 0,
+          progressText: '1/2 · Chapter 7',
+        }));
 
         expect(listener).toHaveBeenCalledTimes(1);
         expect(setMMKVObject).not.toHaveBeenCalled();
@@ -346,7 +350,7 @@ describe('BackgroundTaskQueue subscriptions', () => {
     expect(snapshots[1]).toEqual([
       expect.objectContaining({
         id: 'download-1',
-        meta: expect.objectContaining({ progress: 0.5 }),
+        meta: expect.objectContaining({ progressText: '1/2 · Chapter 7' }),
       }),
     ]);
     expect(downloadIndexes[1]).toBe(downloadIndexes[0]);
@@ -363,6 +367,35 @@ describe('BackgroundTaskQueue subscriptions', () => {
       novelIds: new Set(),
     });
     expect(mockStoredTasks).toEqual([]);
+  });
+
+  it('drops chapters from the download index as soon as the task processes them', async () => {
+    const queue = new BackgroundTaskQueue();
+    const downloadIndexes: unknown[] = [];
+    let finishTask!: () => void;
+
+    jest
+      .mocked(executeBackgroundTask)
+      .mockImplementation(async (_task, updateProgress) => {
+        updateProgress(meta => ({ ...meta, progress: 0 }));
+        downloadIndexes.push(queue.getDownloadIndex());
+        updateProgress(meta => ({ ...meta, progress: 0.5 }));
+        downloadIndexes.push(queue.getDownloadIndex());
+        await new Promise<void>(resolve => {
+          finishTask = resolve;
+        });
+      });
+
+    const run = queue.run('download-1', downloadTask);
+    await Promise.resolve();
+
+    expect(downloadIndexes).toEqual([
+      { chapterIds: new Set([7, 8]), novelIds: new Set([42]) },
+      { chapterIds: new Set([8]), novelIds: new Set([42]) },
+    ]);
+
+    finishTask();
+    await run;
   });
 
   it('stops notifying a listener once it unsubscribes', async () => {

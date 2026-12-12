@@ -26,6 +26,7 @@ export type CrashReportData = {
   problematicPlugins: PluginDiagnostic[];
   exception?: string;
   pendingCrash?: string;
+  recentErrors?: readonly string[];
 };
 
 const formatPlugins = (plugins: readonly PluginDiagnostic[]) => {
@@ -75,6 +76,13 @@ export const buildCrashReport = (data: CrashReportData): string => {
   }
   if (data.pendingCrash && data.pendingCrash !== data.exception) {
     sections.push('', '[Previous fatal crash]', data.pendingCrash);
+  }
+  if (data.recentErrors && data.recentErrors.length > 0) {
+    sections.push(
+      '',
+      '[Recent non-fatal errors]',
+      data.recentErrors.join('\n\n'),
+    );
   }
 
   sections.push(

@@ -11,7 +11,6 @@ import { ThemeColors } from '../../theme/types';
 import Menu from '../Menu';
 import { MaterialDesignIconName } from '@type/icon';
 import { getString } from '@i18n/translations';
-import { Pressable } from 'react-native-gesture-handler';
 
 export interface RightIcon {
   accessibilityLabel?: string;
@@ -56,107 +55,91 @@ const Searchbar: React.FC<SearcbarProps> = ({
   const focusSearchbar = () => searchbarRef.current?.focus();
   const [extraMenu, showExtraMenu] = useState(false);
 
-  const marginTop = 8;
-
   return (
     <View
       style={[
         styles.searchbarContainer,
         {
-          marginTop,
           backgroundColor: theme.surface2,
         },
       ]}
     >
-      <Pressable
-        accessible={false}
-        onPress={focusSearchbar}
-        android_ripple={{ color: theme.rippleColor }}
-        style={styles.searchbar}
-      >
+      <IconButtonV2
+        accessibilityLabel={
+          handleBackAction
+            ? getString('common.back')
+            : getString('common.search')
+        }
+        name={handleBackAction ? 'arrow-left' : leftIcon}
+        color={theme.onSurface}
+        onPress={handleBackAction ?? onLeftIconPress ?? focusSearchbar}
+        theme={theme}
+      />
+
+      <TextInput
+        accessibilityLabel={placeholder}
+        ref={searchbarRef}
+        style={[styles.textInput, { color: theme.onSurface }]}
+        placeholder={placeholder}
+        placeholderTextColor={theme.onSurfaceVariant}
+        onChangeText={onChangeText}
+        onSubmitEditing={onSubmitEditing}
+        value={searchText}
+      />
+      {searchText !== '' ? (
         <IconButtonV2
-          accessibilityLabel={
-            handleBackAction
-              ? getString('common.back')
-              : getString('common.search')
-          }
-          name={handleBackAction ? 'arrow-left' : leftIcon}
+          accessibilityLabel={getString('common.clear')}
+          name="close"
           color={theme.onSurface}
-          onPress={() => {
-            if (handleBackAction) {
-              handleBackAction();
-            } else if (onLeftIconPress) {
-              onLeftIconPress();
-            }
-          }}
+          onPress={clearSearchbar}
           theme={theme}
         />
-
-        <TextInput
-          accessibilityLabel={placeholder}
-          ref={searchbarRef}
-          style={[styles.textInput, { color: theme.onSurface }]}
-          placeholder={placeholder}
-          placeholderTextColor={theme.onSurfaceVariant}
-          onChangeText={onChangeText}
-          onSubmitEditing={onSubmitEditing}
-          value={searchText}
+      ) : null}
+      {rightIcons?.map((icon, index) => (
+        <IconButtonV2
+          accessibilityLabel={icon.accessibilityLabel}
+          key={index}
+          name={icon.iconName}
+          color={icon.color || theme.onSurface}
+          onPress={icon.onPress}
+          theme={theme}
         />
-        {searchText !== '' ? (
-          <IconButtonV2
-            accessibilityLabel={getString('common.clear')}
-            name="close"
-            color={theme.onSurface}
-            onPress={clearSearchbar}
-            theme={theme}
-          />
-        ) : null}
-        {rightIcons?.map((icon, index) => (
-          <IconButtonV2
-            accessibilityLabel={icon.accessibilityLabel}
-            key={index}
-            name={icon.iconName}
-            color={icon.color || theme.onSurface}
-            onPress={icon.onPress}
-            theme={theme}
-          />
-        ))}
-        {menuButtons?.length ? (
-          <Menu
-            visible={extraMenu}
-            onDismiss={() => showExtraMenu(false)}
-            anchor={
-              <IconButtonV2
-                accessibilityLabel={getString('common.moreOptions')}
-                name="dots-vertical"
-                color={theme.onSurface}
-                onPress={() => showExtraMenu(true)}
-                theme={theme}
-              />
-            }
-            contentStyle={{
-              backgroundColor: theme.surface2,
-            }}
-          >
-            {menuButtons?.map((button, index) => (
-              <Menu.Item
-                key={index}
-                title={button.title}
-                style={{ backgroundColor: theme.surface2 }}
-                titleStyle={{
-                  color: theme.onSurface,
-                }}
-                onPress={() => {
-                  showExtraMenu(false);
-                  setTimeout(() => {
-                    button.onPress();
-                  }, 0);
-                }}
-              />
-            ))}
-          </Menu>
-        ) : null}
-      </Pressable>
+      ))}
+      {menuButtons?.length ? (
+        <Menu
+          visible={extraMenu}
+          onDismiss={() => showExtraMenu(false)}
+          anchor={
+            <IconButtonV2
+              accessibilityLabel={getString('common.moreOptions')}
+              name="dots-vertical"
+              color={theme.onSurface}
+              onPress={() => showExtraMenu(true)}
+              theme={theme}
+            />
+          }
+          contentStyle={{
+            backgroundColor: theme.surface2,
+          }}
+        >
+          {menuButtons?.map((button, index) => (
+            <Menu.Item
+              key={index}
+              title={button.title}
+              style={{ backgroundColor: theme.surface2 }}
+              titleStyle={{
+                color: theme.onSurface,
+              }}
+              onPress={() => {
+                showExtraMenu(false);
+                setTimeout(() => {
+                  button.onPress();
+                }, 0);
+              }}
+            />
+          ))}
+        </Menu>
+      ) : null}
     </View>
   );
 };
@@ -164,30 +147,21 @@ const Searchbar: React.FC<SearcbarProps> = ({
 export default memo(Searchbar);
 
 const styles = StyleSheet.create({
-  icon: {
-    marginHorizontal: 8,
-  },
-  searchIconContainer: {
-    borderRadius: 50,
-    overflow: 'hidden',
-  },
-  searchbar: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    paddingHorizontal: 8,
-  },
   searchbarContainer: {
+    alignItems: 'center',
     borderRadius: 28,
+    flexDirection: 'row',
     marginBottom: 12,
     marginHorizontal: 16,
+    marginTop: 8,
     minHeight: 56,
-    overflow: 'hidden',
+    paddingHorizontal: 8,
     zIndex: 1,
   },
   textInput: {
+    alignSelf: 'stretch',
     flex: 1,
     fontSize: 16,
-    marginHorizontal: 8,
+    paddingHorizontal: 8,
   },
 });

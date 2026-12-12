@@ -15,11 +15,13 @@ import AppErrorBoundary, {
 } from '@components/AppErrorBoundary/AppErrorBoundary';
 import CrashRecoveryGate from '@components/AppErrorBoundary/CrashRecoveryGate';
 import HiddenWebViewHost from '@components/HiddenWebViewHost';
+import ChallengeVerificationHost from '@components/ChallengeVerificationHost';
+import AppLockGate from '@components/AppLock/AppLockGate';
 
 import Main from './src/navigators/Main';
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useInitDatabase } from '@database/db';
 import { useInitializeAppServices } from '@hooks/common/useInitializeAppServices';
+import { useSecureScreen } from '@hooks/common/useSecureScreen';
 import { opSqliteAdapter } from './src/rozenite/opSqliteAdapter';
 import { useRozeniteSqlitePlugin } from '@rozenite/sqlite-plugin';
 import { ThemeProvider, useTheme } from '@hooks/persisted/useTheme';
@@ -76,6 +78,7 @@ const ThemedPaperProvider = ({ children }: PropsWithChildren) => {
 const Application = () => {
   const { reduceAppAnimations = false } = useAppSettings();
   useRozeniteSqlitePlugin({ adapters: sqliteAdapters });
+  useSecureScreen();
   const { success: databaseReady, error: databaseError } = useInitDatabase();
   const { ready: servicesReady, error: servicesError } =
     useInitializeAppServices(Boolean(databaseReady));
@@ -111,10 +114,11 @@ const Application = () => {
         <AppErrorBoundary>
           <SafeAreaProvider>
             <ThemedPaperProvider>
-              <BottomSheetModalProvider>
+              <AppLockGate>
                 <Main />
-                <HiddenWebViewHost />
-              </BottomSheetModalProvider>
+                <ChallengeVerificationHost />
+              </AppLockGate>
+              <HiddenWebViewHost />
             </ThemedPaperProvider>
           </SafeAreaProvider>
         </AppErrorBoundary>

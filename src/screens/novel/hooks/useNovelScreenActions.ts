@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { Share } from 'react-native';
+import isNumber from 'lodash-es/isNumber';
 
 import {
   getAllUndownloadedAndUnreadChapters,
@@ -23,6 +24,8 @@ type SelectionAction = {
 
 interface UseNovelScreenActionsOptions {
   clearSelection: () => void;
+  excludedScanlators?: string[];
+  getCustomDownloadChapters: (limit: number) => Promise<ChapterInfo[]>;
   novel?: NovelInfo;
   selectedIds: number[];
   selectedChapters: ChapterInfo[];
@@ -30,6 +33,8 @@ interface UseNovelScreenActionsOptions {
 
 export const useNovelScreenActions = ({
   clearSelection,
+  excludedScanlators,
+  getCustomDownloadChapters,
   novel,
   selectedIds,
   selectedChapters,
@@ -45,19 +50,31 @@ export const useNovelScreenActions = ({
   const { downloadChapters } = useDownload();
 
   const downloadAvailableChapters = useCallback(
-    async (amount: number | 'all' | 'unread') => {
+    async (
+      amount: number | 'all' | 'unread',
+      options?: { currentPageOnly?: boolean },
+    ) => {
       if (!novel) {
         return;
       }
 
       try {
-        const availableChapters =
-          amount === 'all'
-            ? await getAllUndownloadedChapters(novel.id)
+        let availableChapters: ChapterInfo[] = [];
+        if (amount === 'all') {
+          availableChapters = await getAllUndownloadedChapters(novel.id);
+        } else if (amount === 'unread') {
+          availableChapters = await getAllUndownloadedAndUnreadChapters(
+            novel.id,
+          );
+        } else if (isNumber(amount) && amount > 0) {
+          availableChapters = options?.currentPageOnly
+            ? await getCustomDownloadChapters(amount)
             : await getAllUndownloadedAndUnreadChapters(
                 novel.id,
-                amount === 'unread' ? undefined : amount,
+                amount,
+                excludedScanlators,
               );
+        }
 
         if (availableChapters.length > 0) {
           downloadChapters(novel, availableChapters);
@@ -66,7 +83,7 @@ export const useNovelScreenActions = ({
         showToast(getErrorMessage(error));
       }
     },
-    [downloadChapters, novel],
+    [downloadChapters, excludedScanlators, getCustomDownloadChapters, novel],
   );
 
   const deleteDownloadedChapters = useCallback(() => {

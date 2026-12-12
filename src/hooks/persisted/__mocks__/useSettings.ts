@@ -48,6 +48,9 @@ export const defaultLibrarySettings = {
   showContinueReadingButton: false,
   novelsPerRow: 3,
   sortOrder: 'DateAdded_DESC',
+  filters: {},
+  includedGenres: [],
+  excludedGenres: [],
 };
 
 export const initialChapterGeneralSettings = {
@@ -67,7 +70,7 @@ export const initialChapterGeneralSettings = {
   bionicReading: false,
   tapToScroll: false,
   TTSEnable: true,
-  pageReaderInvertVolumeButtons: false,
+  invertVolumeButtons: false,
   pageReaderDisableAnimation: false,
   infiniteScroll: false,
 };

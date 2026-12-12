@@ -22,6 +22,34 @@ const MULTIPLICABLE_TASKS: BackgroundTask['name'][] = [
 const BACKGROUND_TASK_QUEUE_PREFIX = 'lnreader-background-task';
 const MAX_CONCURRENT_DOWNLOADS = 3;
 
+// Local and remote backup/restore jobs use separate WorkManager queues so a
+// remote job waiting for network does not block local backups. Mutual exclusion
+// on CACHE_DIR_PATH and database state is enforced at claim time in SQLite.
+const LOCAL_BACKUP_QUEUE = `${BACKGROUND_TASK_QUEUE_PREFIX}:backup:local`;
+const REMOTE_BACKUP_QUEUE = `${BACKGROUND_TASK_QUEUE_PREFIX}:backup:remote`;
+
+const LOCAL_BACKUP_TASKS = new Set<BackgroundTask['name']>([
+  'LOCAL_BACKUP',
+  'LOCAL_RESTORE',
+]);
+
+const REMOTE_BACKUP_TASKS = new Set<BackgroundTask['name']>([
+  'DRIVE_BACKUP',
+  'DRIVE_RESTORE',
+  'SELF_HOST_BACKUP',
+  'SELF_HOST_RESTORE',
+  'WEBDAV_BACKUP',
+  'WEBDAV_RESTORE',
+  'S3_BACKUP',
+  'S3_RESTORE',
+]);
+
+const isBackupOrRestoreTask = (name: BackgroundTask['name']) =>
+  LOCAL_BACKUP_TASKS.has(name) || REMOTE_BACKUP_TASKS.has(name);
+
+const isRestoreTask = (name: BackgroundTask['name']) =>
+  name.endsWith('_RESTORE');
+
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
 
@@ -51,34 +79,62 @@ export type DownloadIndex = {
   novelIds: Set<number>;
 };
 
+/**
+ * `downloadChapters` reports `index / chapters.length` as its progress just
+ * before each chapter, so the progress also says how many chapters the task
+ * has already processed. Native task records report -1 for no progress.
+ */
+export const getProcessedChapterCount = ({
+  task,
+  meta,
+}: QueuedBackgroundTask) => {
+  if (task?.name !== 'DOWNLOAD_CHAPTER' || !meta?.progress) return 0;
+  const total = task.data.chapters.length;
+  return Math.min(Math.max(Math.round(meta.progress * total), 0), total);
+};
+
 export const getDownloadIndex = (
   tasks: QueuedBackgroundTask[],
 ): DownloadIndex => {
   const chapterIds = new Set<number>();
   const novelIds = new Set<number>();
 
-  for (const { task } of tasks) {
+  for (const queued of tasks) {
+    const { task } = queued;
     if (task?.name !== 'DOWNLOAD_CHAPTER') continue;
     if (task.data.novelId !== undefined) {
       novelIds.add(task.data.novelId);
     }
-    for (const chapter of task.data.chapters) {
-      chapterIds.add(chapter.chapterId);
+    // Novels stay indexed until the task ends so the novel screen keeps
+    // reconciling downloaded flags; only finished chapters drop out.
+    const processed = getProcessedChapterCount(queued);
+    task.data.chapters.forEach((chapter, index) => {
+      if (index >= processed) {
+        chapterIds.add(chapter.chapterId);
+      }
       if (chapter.novelId !== undefined) {
         novelIds.add(chapter.novelId);
       }
-    }
+    });
   }
 
   return { chapterIds, novelIds };
 };
 
-export const getBackgroundTaskQueueName = (task: BackgroundTask) =>
-  task.name === 'DOWNLOAD_CHAPTER'
-    ? `${BACKGROUND_TASK_QUEUE_PREFIX}:download:${
-        task.data.pluginId || 'legacy'
-      }`
-    : `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
+export const getBackgroundTaskQueueName = (task: BackgroundTask) => {
+  if (task.name === 'DOWNLOAD_CHAPTER') {
+    return `${BACKGROUND_TASK_QUEUE_PREFIX}:download:${
+      task.data.pluginId || 'legacy'
+    }`;
+  }
+  if (LOCAL_BACKUP_TASKS.has(task.name)) {
+    return LOCAL_BACKUP_QUEUE;
+  }
+  if (REMOTE_BACKUP_TASKS.has(task.name)) {
+    return REMOTE_BACKUP_QUEUE;
+  }
+  return `${BACKGROUND_TASK_QUEUE_PREFIX}:task:${task.name}`;
+};
 
 export const willTaskWaitInQueue = (
   task: BackgroundTask,
@@ -91,6 +147,19 @@ export const willTaskWaitInQueue = (
     )
   ) {
     return true;
+  }
+
+  if (isBackupOrRestoreTask(task.name)) {
+    if (isRestoreTask(task.name)) {
+      return activeTasks.some(activeTask =>
+        isBackupOrRestoreTask(activeTask.task.name),
+      );
+    }
+    return activeTasks.some(
+      activeTask =>
+        isBackupOrRestoreTask(activeTask.task.name) &&
+        activeTask.state === 'running',
+    );
   }
 
   if (task.name !== 'DOWNLOAD_CHAPTER') {
@@ -153,10 +222,10 @@ export const createBackgroundTaskMetadata = (
     task.name === 'DOWNLOAD_CHAPTER'
       ? task.data.chapters[0]?.chapterName
       : task.name === 'IMPORT_EPUB'
-      ? task.data.files[0]?.filename
-      : task.name === 'EXPORT_EPUB'
-      ? getString('novelScreen.epub.preparingExport')
-      : undefined,
+        ? task.data.files[0]?.filename
+        : task.name === 'EXPORT_EPUB'
+          ? getString('novelScreen.epub.preparingExport')
+          : undefined,
 });
 
 export const fromNativeTaskRecord = (

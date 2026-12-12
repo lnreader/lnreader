@@ -16,20 +16,19 @@ import type { ImageRequestInit } from '@plugins/types';
 import type { ThemeColors } from '@theme/types';
 import { useAppSettings } from '@hooks/persisted/useSettings';
 
-interface NovelCoverImageProps
-  extends Pick<
-    ImageProps,
-    | 'accessibilityLabel'
-    | 'accessible'
-    | 'cachePolicy'
-    | 'contentFit'
-    | 'onError'
-    | 'onLayout'
-    | 'priority'
-    | 'recyclingKey'
-    | 'testID'
-    | 'transition'
-  > {
+interface NovelCoverImageProps extends Pick<
+  ImageProps,
+  | 'accessibilityLabel'
+  | 'accessible'
+  | 'cachePolicy'
+  | 'contentFit'
+  | 'onError'
+  | 'onLayout'
+  | 'priority'
+  | 'recyclingKey'
+  | 'testID'
+  | 'transition'
+> {
   iconSize?: number;
   requestInit?: ImageRequestInit;
   style?: StyleProp<ImageStyle>;
@@ -78,8 +77,8 @@ const getPlaceholderColors = (theme: ThemeColors): PlaceholderColors => {
     fill.contrast(themeIcon) >= minIconContrast
       ? themeIcon
       : fill.contrast(black) > fill.contrast(white)
-      ? black
-      : white;
+        ? black
+        : white;
   const colors = { backgroundColor: fill.hex(), iconColor: icon.hex() };
   placeholderColorsByTheme.set(theme, colors);
   return colors;
@@ -100,7 +99,7 @@ const NovelCoverImage = ({
   priority,
   recyclingKey,
   testID,
-  transition = 150,
+  transition = { duration: 150, skipOnCacheHit: 'all' },
 }: NovelCoverImageProps) => {
   const { reduceAppAnimations = false } = useAppSettings();
   const normalizedUri = uri?.trim();
@@ -188,10 +187,10 @@ const toReactNativeResizeMode = (
   contentFit === 'fill'
     ? 'stretch'
     : contentFit === 'none'
-    ? 'center'
-    : contentFit === 'scale-down'
-    ? 'contain'
-    : contentFit;
+      ? 'center'
+      : contentFit === 'scale-down'
+        ? 'contain'
+        : contentFit;
 
 const styles = StyleSheet.create({
   placeholder: {

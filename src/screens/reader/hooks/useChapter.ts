@@ -1,5 +1,6 @@
 import {
   getChapter as getDbChapter,
+  getChapterByPath,
   getChapterCount,
   getNextChapter,
   getPrevChapter,
@@ -37,8 +38,10 @@ import { getString } from '@i18n/translations';
 import NativeVolumeButtonListener from '@modules/native-volume-button-listener';
 import NativeFile from '@modules/native-file';
 import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
+import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
+import { useIsFocused } from '@react-navigation/native';
 
 type AdjacentChapters = [
   nextChapter: ChapterInfo | undefined,
@@ -47,6 +50,13 @@ type AdjacentChapters = [
 
 /** Stable identity so resetting the adjacent chapters never renders twice. */
 const NO_ADJACENT_CHAPTERS: AdjacentChapters = [undefined, undefined];
+
+/**
+ * The reader that turned the volume buttons on. A novel link leaves the reader
+ * mounted under a second one, so a reader that goes away must not turn them
+ * off for the reader that is in front again.
+ */
+let volumeButtonsOwner: object | null = null;
 
 export default function useChapter(
   webViewRef: RefObject<WebView | null>,
@@ -83,14 +93,15 @@ export default function useChapter(
     useVolumeButtons,
     volumeButtonsOffset,
     pageReader,
-    pageReaderInvertVolumeButtons,
+    invertVolumeButtons,
   } = useChapterGeneralSettings();
   const { incognitoMode } = useLibrarySettings();
   const { timeTrackingEnabled, inactivityTimeoutMs } = useAppSettings();
   const [error, setError] = useState<string>();
   const { tracker } = useTracker();
   const { trackedNovel, updateAllTrackedNovels } = useTrackedNovel(novel.id);
-  const { setImmersiveMode, showStatusAndNavBar } = useFullscreenMode();
+  // False while a linked novel covers the reader.
+  const isFocused = useIsFocused();
 
   const { onUserInteraction, isTTSReadingRef } = useTimeTracking(
     chapter.id,
@@ -98,6 +109,7 @@ export default function useChapter(
     inactivityTimeoutMs,
     timeTrackingEnabled,
     increaseTimeSpent,
+    isFocused,
   );
 
   /**
@@ -110,6 +122,8 @@ export default function useChapter(
   const adjacentChapterRef = useRef<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
   const excludedScanlatorsRef = useRef(novelSettings?.excludedScanlators);
   const hiddenRef = useRef(hidden);
+  const { setImmersiveMode, showStatusAndNavBar } =
+    useFullscreenMode(hiddenRef);
   /** Increments on every load so a superseded load can never publish state. */
   const loadIdRef = useRef(0);
   /** Increments on every adjacent lookup so only the latest one publishes. */
@@ -142,41 +156,55 @@ export default function useChapter(
     Math.round(Dimensions.get('window').height * 0.75),
   );
 
-  const volumeUpDelta = pageReaderInvertVolumeButtons ? 1 : -1;
-  const volumeDownDelta = pageReaderInvertVolumeButtons ? -1 : 1;
-
-  const turnPage = (pageDelta: number, scrollDirection: number) => {
-    webViewRef.current?.injectJavaScript(`(()=>{
-      const isPaged = ${Boolean(pageReader)};
-      if (isPaged && window.pageReader) {
-        window.pageReader.movePage((window.pageReader.page?.val ?? 0) ${
-          pageDelta >= 0 ? '+' : '-'
-        } 1);
-      } else {
-        window.scrollBy({top: ${
-          volumeButtonOffset * scrollDirection
-        }, behavior: window.reader?.scrollBehavior?.() ?? 'smooth'});
-      }
-    })()`);
+  const turnPage = (direction: -1 | 1) => {
+    // Every mounted reader gets the key events.
+    if (!isFocused) {
+      return;
+    }
+    webViewRef.current?.injectJavaScript(
+      pageReader
+        ? `(()=>{
+            if (window.pageReader) {
+              window.pageReader.movePage((window.pageReader.page?.val ?? 0) ${
+                direction > 0 ? '+' : '-'
+              } 1);
+            }
+          })()`
+        : `(()=>{
+            window.scrollBy({top: ${
+              volumeButtonOffset * direction
+            }, behavior: window.reader?.scrollBehavior?.() ?? 'smooth'});
+          })()`,
+    );
   };
 
   useEventListener(NativeVolumeButtonListener, 'VolumeUp', () => {
-    turnPage(volumeUpDelta, -1);
+    turnPage(invertVolumeButtons ? 1 : -1);
   });
   useEventListener(NativeVolumeButtonListener, 'VolumeDown', () => {
-    turnPage(volumeDownDelta, 1);
+    turnPage(invertVolumeButtons ? -1 : 1);
   });
   useEventListener(NativeVolumeButtonListener, 'PageUp', () => {
-    turnPage(-1, -1);
+    turnPage(-1);
   });
   useEventListener(NativeVolumeButtonListener, 'PageDown', () => {
-    turnPage(1, 1);
+    turnPage(1);
   });
 
   useEffect(() => {
+    if (!isFocused) {
+      return;
+    }
+    const owner = {};
+    volumeButtonsOwner = owner;
     NativeVolumeButtonListener.setActive(useVolumeButtons);
-    return () => NativeVolumeButtonListener.setActive(false);
-  }, [useVolumeButtons]);
+    return () => {
+      if (volumeButtonsOwner === owner) {
+        volumeButtonsOwner = null;
+        NativeVolumeButtonListener.setActive(false);
+      }
+    };
+  }, [isFocused, useVolumeButtons]);
 
   /**
    * Reads the chapter from local storage, falling back to the plugin when it
@@ -216,15 +244,20 @@ export default function useChapter(
           chap.name,
           text,
         );
-        if (!text.trim()) {
+        if (!text.trim() && chapterTextCache.read(chap.id) === pending) {
           chapterTextCache.remove(chap.id);
         }
         return sanitized;
       });
       chapterTextCache.write(chap.id, pending);
       // Never keep a failed load in the cache, otherwise a retry would
-      // resolve instantly with the same failure.
-      pending.catch(() => chapterTextCache.remove(chap.id));
+      // resolve instantly with the same failure. Guard by promise identity so
+      // a late-failing speculative load never evicts a newer load for the same ID.
+      pending.catch(() => {
+        if (chapterTextCache.read(chap.id) === pending) {
+          chapterTextCache.remove(chap.id);
+        }
+      });
 
       return pending;
     },
@@ -375,6 +408,12 @@ export default function useChapter(
     [loadNextPageChapter, loadPageBoundaryChapter, prefetchChapter],
   );
 
+  const isChapterForNovel = useCallback(
+    (row: ChapterInfo | undefined, expectedPath: string): row is ChapterInfo =>
+      Boolean(row && row.novelId === novel.id && row.path === expectedPath),
+    [novel.id],
+  );
+
   const getChapter = useCallback(
     async (navChapter?: ChapterInfo, canCommit?: () => boolean) => {
       const loadId = ++loadIdRef.current;
@@ -383,17 +422,50 @@ export default function useChapter(
       markChapterRequest();
 
       try {
-        // Start the text load first: it is the only thing needed to paint.
+        // Start the text load first: it is the only thing needed to paint,
+        // but resolve DB identity before awaiting it so a stale route ID
+        // failing offline never masks a downloaded chapter under its new ID.
+        const hadCachedRequested =
+          chapterTextCache.read(requested.id) !== undefined;
         const htmlPromise = loadChapterHtml(requested);
-        const [dbChapter, html] = await Promise.all([
-          navChapter ? undefined : getDbChapter(requested.id),
-          htmlPromise,
-        ]);
+        if (typeof htmlPromise !== 'string') {
+          htmlPromise.catch(() => {});
+        }
+        const dbChapterById = navChapter
+          ? undefined
+          : await getDbChapter(requested.id);
         if (isStale() || canCommit?.() === false) {
           return;
         }
 
+        // Guard against stale MMKV chapter IDs colliding with another novel's
+        // autoincrement ID after a backup restore.
+        const dbChapter = isChapterForNovel(dbChapterById, requested.path)
+          ? dbChapterById
+          : !navChapter && requested.path
+            ? await getChapterByPath(novel.id, requested.path)
+            : undefined;
+        if (isStale() || canCommit?.() === false) {
+          return;
+        }
+
+        const identityChanged = Boolean(
+          dbChapter &&
+          (dbChapter.id !== requested.id ||
+            dbChapter.novelId !== requested.novelId),
+        );
+        if (identityChanged && !hadCachedRequested) {
+          chapterTextCache.remove(requested.id);
+        }
+
         const chap = dbChapter ?? requested;
+        const html = identityChanged
+          ? await loadChapterHtml(dbChapter!)
+          : await htmlPromise;
+        if (isStale() || canCommit?.() === false) {
+          return;
+        }
+
         documentChaptersRef.current = new Map([[chap.id, chap]]);
         documentHtmlRef.current = new Map([[chap.id, html]]);
         chapterRef.current = chap;
@@ -409,12 +481,19 @@ export default function useChapter(
         if (isStale() || canCommit?.() === false) {
           return;
         }
+        recordNonFatalError('reader.loadChapter', e);
         setError(e.message);
         setLoading(false);
         return undefined;
       }
     },
-    [loadChapterHtml, resolveAdjacentChapters],
+    [
+      chapterTextCache,
+      isChapterForNovel,
+      loadChapterHtml,
+      novel.id,
+      resolveAdjacentChapters,
+    ],
   );
 
   const searchChapterText = useCallback(
@@ -442,7 +521,7 @@ export default function useChapter(
 
   const scrollInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
-    if (!autoScroll) {
+    if (!autoScroll || !isFocused) {
       return undefined;
     }
 
@@ -461,7 +540,7 @@ export default function useChapter(
         scrollInterval.current = null;
       }
     };
-  }, [autoScroll, autoScrollInterval, autoScrollOffset, webViewRef]);
+  }, [autoScroll, autoScrollInterval, autoScrollOffset, isFocused, webViewRef]);
 
   const updateTracker = useCallback(
     (chapterName: string) => {
@@ -629,21 +708,33 @@ export default function useChapter(
     }
 
     const chapterId = chapter.id;
+    const chapterPath = chapter.path;
     let started = false;
+    const recordHistory = async (markReadTime: boolean) => {
+      const existing = await getDbChapter(chapterId);
+      if (!isChapterForNovel(existing, chapterPath)) {
+        return;
+      }
+      if (markReadTime) {
+        await insertHistory(chapterId);
+        const updated = await getDbChapter(chapterId);
+        if (isChapterForNovel(updated, chapterPath)) {
+          setLastRead(updated);
+        }
+      } else {
+        setLastRead(existing);
+      }
+    };
     const cancel = runWhenIdle(() => {
       started = true;
-      insertHistory(chapterId);
-      getDbChapter(chapterId).then(result => result && setLastRead(result));
+      void recordHistory(true);
     });
 
     return () => {
       cancel();
-      if (!started) {
-        insertHistory(chapterId);
-      }
-      getDbChapter(chapterId).then(result => result && setLastRead(result));
+      void recordHistory(!started);
     };
-  }, [incognitoMode, setLastRead, chapter.id]);
+  }, [chapter.id, chapter.path, incognitoMode, isChapterForNovel, setLastRead]);
 
   const initialLoadRef = useRef(false);
   useEffect(() => {
@@ -675,6 +766,7 @@ export default function useChapter(
       loading,
       chapterText,
       documentChapter,
+      hiddenRef,
       setHidden,
       saveProgress,
       activateChapter,

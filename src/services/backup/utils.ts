@@ -1,4 +1,6 @@
 import { SELF_HOST_BACKUP } from '@hooks/persisted/useSelfHost';
+import { WEBDAV_BACKUP_CONFIG } from '@hooks/persisted/useWebDavBackup';
+import { S3_BACKUP_CONFIG } from '@hooks/persisted/useS3Backup';
 import { OLD_TRACKED_NOVEL_PREFIX } from '@hooks/persisted/migrations/trackerMigration';
 import { LAST_UPDATE_TIME } from '@hooks/persisted/useUpdates';
 import { MMKVStorage } from '@utils/mmkv/mmkv';
@@ -8,7 +10,13 @@ import {
   getAllNovels,
   type RestoreNovelResult,
 } from '@database/queries/NovelQueries';
-import { getAllNovelChaptersForBackup } from '@database/queries/ChapterQueries';
+import {
+  getAllNovelChapters,
+  getChapterByPath,
+  getLastReadChapter,
+} from '@database/queries/ChapterQueries';
+import { keyContract } from '@hooks/persisted/useNovel/store-helper/keyContract';
+import { LAST_READ_PREFIX } from '@hooks/persisted/useNovel/types';
 import {
   _restoreCategory,
   getAllNovelCategories,
@@ -155,6 +163,116 @@ const parsePluginList = (value: unknown): PluginItem[] => {
   return parsed as PluginItem[];
 };
 
+const parseLastReadPath = (raw: string): string | undefined => {
+  try {
+    const parsed = JSON.parse(raw) as { path?: unknown } | null;
+    return typeof parsed?.path === 'string' ? parsed.path : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveRestoredLastRead = async (
+  novelId: number,
+  raw: string | undefined,
+  allowHistoryFallback: boolean,
+) => {
+  const path = raw !== undefined ? parseLastReadPath(raw) : undefined;
+  const matched = path ? await getChapterByPath(novelId, path) : undefined;
+  if (matched) {
+    return matched;
+  }
+  return allowHistoryFallback ? getLastReadChapter(novelId) : undefined;
+};
+
+const syncLastReadKey = (
+  key: string,
+  resolved: Awaited<ReturnType<typeof resolveRestoredLastRead>>,
+  forceRemove = false,
+) => {
+  if (resolved) {
+    MMKVStorage.set(key, JSON.stringify(resolved));
+  } else if (forceRemove || MMKVStorage.getString(key) !== undefined) {
+    MMKVStorage.remove(key);
+  }
+};
+
+/**
+ * Reconciles MMKV `LAST_READ_PREFIX_*` entries with SQLite chapter IDs after a
+ * backup restore so stale backup IDs (or pre-existing MMKV entries on
+ * library-only restores) never collide with reassigned autoincrement IDs.
+ */
+const reconcileRestoredLastRead = async ({
+  restoredNovelsByLastReadKey,
+  lastReadFromSettings,
+}: {
+  restoredNovelsByLastReadKey: Map<
+    string,
+    { restoredNovelId: number; hasReadTime: boolean }
+  >;
+  lastReadFromSettings: Map<string, string>;
+}): Promise<{ hasFailures: boolean }> => {
+  let hasFailures = false;
+
+  for (const [lastReadKey, entry] of restoredNovelsByLastReadKey) {
+    const raw = lastReadFromSettings.get(lastReadKey);
+    lastReadFromSettings.delete(lastReadKey);
+    try {
+      if (raw === undefined && !entry.hasReadTime) {
+        syncLastReadKey(lastReadKey, undefined);
+        continue;
+      }
+      const resolved = await resolveRestoredLastRead(
+        entry.restoredNovelId,
+        raw,
+        entry.hasReadTime,
+      );
+      syncLastReadKey(lastReadKey, resolved, raw !== undefined);
+    } catch {
+      hasFailures = true;
+    }
+  }
+
+  if (lastReadFromSettings.size === 0) {
+    return { hasFailures };
+  }
+
+  let existingNovelsByLastReadKey: Map<string, number>;
+  try {
+    existingNovelsByLastReadKey = new Map(
+      (await getAllNovels()).map(novel => [
+        keyContract.lastRead({
+          pluginId: novel.pluginId,
+          novelPath: novel.path,
+        }),
+        novel.id,
+      ]),
+    );
+  } catch {
+    return { hasFailures: true };
+  }
+
+  for (const [lastReadKey, raw] of lastReadFromSettings) {
+    try {
+      const existingNovelId = existingNovelsByLastReadKey.get(lastReadKey);
+      if (existingNovelId === undefined) {
+        MMKVStorage.set(lastReadKey, raw);
+        continue;
+      }
+      const resolved = await resolveRestoredLastRead(
+        existingNovelId,
+        raw,
+        true,
+      );
+      syncLastReadKey(lastReadKey, resolved, true);
+    } catch {
+      hasFailures = true;
+    }
+  }
+
+  return { hasFailures };
+};
+
 export const CACHE_DIR_PATH =
   NativeFile.ExternalCachesDirectoryPath + '/BackupData';
 
@@ -219,16 +337,19 @@ export const clearRestoreWorkingFilesAfterRestore = async (
   }
 };
 
+const EXCLUDED_BACKUP_MMKV_KEYS = new Set([
+  BACKGROUND_TASKS_STORE_KEY,
+  OLD_TRACKED_NOVEL_PREFIX,
+  SELF_HOST_BACKUP,
+  WEBDAV_BACKUP_CONFIG,
+  S3_BACKUP_CONFIG,
+  LAST_UPDATE_TIME,
+  INSTALLED_PLUGINS_KEY,
+]);
+
 const backupMMKVData = () => {
-  const excludeKeys = [
-    BACKGROUND_TASKS_STORE_KEY,
-    OLD_TRACKED_NOVEL_PREFIX,
-    SELF_HOST_BACKUP,
-    LAST_UPDATE_TIME,
-    INSTALLED_PLUGINS_KEY,
-  ];
   const keys = MMKVStorage.getAllKeys().filter(
-    key => !excludeKeys.includes(key),
+    key => !EXCLUDED_BACKUP_MMKV_KEYS.has(key),
   );
   const data = {} as any;
   for (const key of keys) {
@@ -246,6 +367,12 @@ const backupMMKVData = () => {
 
 const restoreMMKVData = (data: any) => {
   for (const key in data) {
+    if (
+      !Object.prototype.hasOwnProperty.call(data, key) ||
+      EXCLUDED_BACKUP_MMKV_KEYS.has(key)
+    ) {
+      continue;
+    }
     MMKVStorage.set(key, data[key]);
   }
 };
@@ -281,7 +408,7 @@ export const prepareBackupData = async (
     await getAllNovels().then(async novels => {
       for (const novel of novels) {
         try {
-          const chapters = await getAllNovelChaptersForBackup(novel.id);
+          const chapters = await getAllNovelChapters(novel.id);
           const backedUpChapters = options.downloadedFiles
             ? chapters
             : chapters.map(chapter => ({
@@ -480,6 +607,12 @@ export const restoreData = async (
   const pluginIds = new Set<string>();
   const novelIdMap = new Map<number, number>();
   const novelMappings: RestoredNovelMapping[] = [];
+  const lastReadKeyPrefix = `${LAST_READ_PREFIX}_`;
+  const restoredNovelsByLastReadKey = new Map<
+    string,
+    { restoredNovelId: number; hasReadTime: boolean }
+  >();
+  const lastReadFromSettings = new Map<string, string>();
   const installedPluginsBeforeRestore = (() => {
     try {
       return parsePluginList(
@@ -550,6 +683,18 @@ export const restoreData = async (
           }
           novelMappings.push(novelMapping);
           novelIdMap.set(pending.backupNovel.id, novelMapping.restoredNovelId);
+          const lastReadKey = keyContract.lastRead({
+            pluginId: pending.backupNovel.pluginId,
+            novelPath: pending.backupNovel.path,
+          });
+          const hasReadTime = pending.backupNovel.chapters.some(
+            ch => ch.readTime !== null && ch.readTime !== undefined,
+          );
+          const existingEntry = restoredNovelsByLastReadKey.get(lastReadKey);
+          restoredNovelsByLastReadKey.set(lastReadKey, {
+            restoredNovelId: novelMapping.restoredNovelId,
+            hasReadTime: (existingEntry?.hasReadTime ?? false) || hasReadTime,
+          });
           restoredNovels.push({ ...pending, novelMapping });
         }
 
@@ -768,11 +913,28 @@ export const restoreData = async (
         );
         delete settingsData[INSTALLED_PLUGINS_KEY];
       }
+      for (const key of Object.keys(settingsData)) {
+        if (key.startsWith(lastReadKeyPrefix)) {
+          if (typeof settingsData[key] === 'string') {
+            lastReadFromSettings.set(key, settingsData[key]);
+          }
+          delete settingsData[key];
+        }
+      }
       restoreMMKVData(settingsData);
       settingsRestored = true;
     } catch {
       // Included in the completion warning below.
     }
+  }
+
+  const { hasFailures: lastReadReconcileFailed } =
+    await reconcileRestoredLastRead({
+      restoredNovelsByLastReadKey,
+      lastReadFromSettings,
+    });
+  if (lastReadReconcileFailed) {
+    failedSectionCount++;
   }
 
   // installed plugin registry

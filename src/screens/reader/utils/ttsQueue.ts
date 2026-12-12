@@ -17,8 +17,8 @@ const nodeName = (node: AnyNode) =>
   node.type === 'text'
     ? '#text'
     : 'name' in node
-    ? node.name.toUpperCase()
-    : '';
+      ? node.name.toUpperCase()
+      : '';
 
 const isElement = (node: AnyNode): node is Element => node.type === 'tag';
 
@@ -75,4 +75,23 @@ export const buildTtsQueueFromHtml = (html: string): string[] => {
   const queue: string[] = [];
   collectReadableText($, root, queue);
   return queue;
+};
+
+/**
+ * The share of the chapter's text, as a percentage, up to the end of the
+ * paragraph at `index`. The reader saves progress as the share of the chapter
+ * scrolled past the bottom of the screen, so this keeps that paragraph in view
+ * when the chapter reopens; a share of paragraphs would not, as their lengths
+ * differ.
+ */
+export const ttsQueueProgress = (queue: string[], index: number) => {
+  let total = 0;
+  let spoken = 0;
+  queue.forEach((text, i) => {
+    total += text.length;
+    if (i <= index) {
+      spoken = total;
+    }
+  });
+  return total > 0 ? Math.floor((spoken / total) * 100) : 0;
 };

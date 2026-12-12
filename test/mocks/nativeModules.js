@@ -106,3 +106,81 @@ jest.mock('@modules/native-zip-archive', () => ({
     remoteZip: jest.fn().mockResolvedValue(''),
   },
 }));
+
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn().mockResolvedValue(null),
+  setItemAsync: jest.fn().mockResolvedValue(undefined),
+  deleteItemAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('expo-file-system', () => {
+  const UploadType = {
+    BINARY_CONTENT: 0,
+    MULTIPART: 1,
+  };
+  const File = jest.fn(function (uri) {
+    this.uri = uri;
+    this.digest = jest.fn().mockResolvedValue('0'.repeat(64));
+  });
+  const UploadTask = jest.fn(function (file, url, options) {
+    this.file = file;
+    this.url = url;
+    this.options = options;
+    this.uploadAsync = jest
+      .fn()
+      .mockResolvedValue({ status: 200, body: '', headers: {} });
+    this.cancel = jest.fn();
+    this.release = jest.fn();
+  });
+  const DownloadTask = jest.fn(function (url, destination, options) {
+    this.url = url;
+    this.destination = destination;
+    this.options = options;
+    this.downloadAsync = jest.fn().mockResolvedValue(destination);
+    this.cancel = jest.fn();
+    this.release = jest.fn();
+  });
+  return {
+    __esModule: true,
+    File,
+    Paths: {
+      cache: { uri: 'file:///internal-cache/' },
+    },
+    UploadTask,
+    DownloadTask,
+    UploadType,
+  };
+});
+
+jest.mock('@lodev09/react-native-true-sheet', () =>
+  jest.requireActual('@lodev09/react-native-true-sheet/mock'),
+);
+
+jest.mock('@expo/ui/jetpack-compose', () => {
+  const React = require('react');
+  const { Text, View } = require('react-native');
+  const passthrough = ({ children }) =>
+    React.createElement(React.Fragment, null, children);
+  const ListItem = ({ children }) => React.createElement(View, null, children);
+  ListItem.HeadlineContent = passthrough;
+  ListItem.OverlineContent = passthrough;
+  ListItem.SupportingContent = passthrough;
+  ListItem.LeadingContent = passthrough;
+  ListItem.TrailingContent = passthrough;
+  return {
+    Host: ({ children }) => React.createElement(View, null, children),
+    ListItem,
+    RNHostView: passthrough,
+    Text: ({ children }) => React.createElement(Text, null, children),
+    TriStateCheckbox: ({ state }) =>
+      React.createElement(View, { testID: `checkbox-${state}` }),
+    Slider: props =>
+      React.createElement(View, { testID: 'native-slider', ...props }),
+    Switch: ({ value }) =>
+      React.createElement(View, { testID: `switch-${value ? 'on' : 'off'}` }),
+    RadioButton: ({ selected }) =>
+      React.createElement(View, {
+        testID: `radio-${selected ? 'selected' : 'unselected'}`,
+      }),
+  };
+});

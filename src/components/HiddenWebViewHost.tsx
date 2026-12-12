@@ -15,6 +15,8 @@ import {
   completeHiddenWebviewRequest,
   failHiddenWebviewRequest,
   HiddenWebviewRequest,
+  isPossibleSiteCheckStatus,
+  resultAfterHttpError,
   subscribeHiddenWebview,
   validateSameOriginUrl,
 } from '@plugins/helpers/hiddenWebview';
@@ -89,6 +91,8 @@ const HiddenWebViewHost = () => {
     useState<HiddenWebviewRequest | null>(null);
   const webViewRef = useRef<WebView<object> | null>(null);
   const topFrameUrlRef = useRef<string | null>(null);
+  /** An HTTP error held back until the page shows whether it is a site check. */
+  const heldHttpErrorRef = useRef<{ id: number; error: Error } | null>(null);
   const defaultUserAgent = useMemo(() => getUserAgent(), []);
 
   useEffect(() => {
@@ -141,12 +145,23 @@ const HiddenWebViewHost = () => {
             String(payload.url || activeRequest.url),
             activeRequest.allowedOrigin,
           );
-          completeHiddenWebviewRequest(activeRequest.id, {
+          const res = {
             ok: Boolean(payload.ok),
             url: finalUrl,
             html: String(payload.html || ''),
             title: String(payload.title || ''),
-          });
+          };
+          const held = heldHttpErrorRef.current;
+          heldHttpErrorRef.current = null;
+          const outcome =
+            held?.id === activeRequest.id
+              ? resultAfterHttpError(res, held.error)
+              : res;
+          if (outcome instanceof Error) {
+            failHiddenWebviewRequest(activeRequest.id, outcome);
+          } else {
+            completeHiddenWebviewRequest(activeRequest.id, outcome);
+          }
         } else if (payload.type === 'error') {
           failHiddenWebviewRequest(
             activeRequest.id,
@@ -196,14 +211,16 @@ const HiddenWebViewHost = () => {
       ) {
         return;
       }
-      failHiddenWebviewRequest(
-        activeRequest.id,
-        new Error(
-          description
-            ? `fetchViaWebview: HTTP ${statusCode} (${description})`
-            : `fetchViaWebview: HTTP ${statusCode}`,
-        ),
+      const error = new Error(
+        description
+          ? `fetchViaWebview: HTTP ${statusCode} (${description})`
+          : `fetchViaWebview: HTTP ${statusCode}`,
       );
+      if (isPossibleSiteCheckStatus(statusCode)) {
+        heldHttpErrorRef.current = { id: activeRequest.id, error };
+        return;
+      }
+      failHiddenWebviewRequest(activeRequest.id, error);
     },
     [activeRequest],
   );

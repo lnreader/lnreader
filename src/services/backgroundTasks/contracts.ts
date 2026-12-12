@@ -13,6 +13,28 @@ export type SelfHostData = {
   options?: BackupOptions;
 };
 
+export type WebDavBackupData = {
+  backupName: string;
+  options?: BackupOptions;
+  configVersion: number;
+};
+
+export type WebDavRestoreData = {
+  remotePath: string;
+  configVersion: number;
+};
+
+export type S3BackupData = {
+  backupName: string;
+  options?: BackupOptions;
+  configVersion: number;
+};
+
+export type S3RestoreData = {
+  objectKey: string;
+  configVersion: number;
+};
+
 export type DriveBackupData =
   | DriveFile
   | {
@@ -69,6 +91,10 @@ export type BackgroundTask =
   | { name: 'DRIVE_RESTORE'; data: DriveFile }
   | { name: 'SELF_HOST_BACKUP'; data: SelfHostData }
   | { name: 'SELF_HOST_RESTORE'; data: SelfHostData }
+  | { name: 'WEBDAV_BACKUP'; data: WebDavBackupData }
+  | { name: 'WEBDAV_RESTORE'; data: WebDavRestoreData }
+  | { name: 'S3_BACKUP'; data: S3BackupData }
+  | { name: 'S3_RESTORE'; data: S3RestoreData }
   | {
       name: 'LOCAL_BACKUP';
       data: {

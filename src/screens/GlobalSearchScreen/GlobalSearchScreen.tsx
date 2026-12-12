@@ -123,12 +123,12 @@ const GlobalSearchScreen = (props: Props) => {
           onPress: handleSubmit,
         }
       : searchText === '' && clipboardNovel
-      ? {
-          icon: 'content-paste',
-          label: getString('globalSearch.openCopiedNovel'),
-          onPress: () => openNovel(clipboardNovel),
-        }
-      : null;
+        ? {
+            icon: 'content-paste',
+            label: getString('globalSearch.openCopiedNovel'),
+            onPress: () => openNovel(clipboardNovel),
+          }
+        : null;
 
   return (
     <SafeAreaView>

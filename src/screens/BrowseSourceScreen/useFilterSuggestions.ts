@@ -142,7 +142,7 @@ export const useFilterSuggestions = (
   const suggestions = isActive
     ? isCurrent
       ? resolved.suggestions
-      : cached ?? []
+      : (cached ?? [])
     : [];
 
   return {
