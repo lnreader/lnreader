@@ -10,6 +10,7 @@ import { buildCrashReport } from './buildCrashReport';
 import { formatException } from './formatException';
 import { getProblematicPlugins } from './pluginDiagnostics';
 import { getPendingCrash } from './nativeCrashState';
+import { getRecentNonFatalErrors } from './recentErrors';
 
 export {
   clearPendingCrash,
@@ -72,6 +73,7 @@ export const shareCrashLogs = async (error?: unknown): Promise<void> => {
     problematicPlugins,
     exception: formatException(error),
     pendingCrash: pendingCrash ?? undefined,
+    recentErrors: getRecentNonFatalErrors(),
   });
 
   await NativeCrashLogs.shareCrashLogs(report, 'E');

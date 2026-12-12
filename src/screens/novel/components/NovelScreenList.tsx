@@ -18,7 +18,7 @@ import NovelBottomSheet from './NovelBottomSheet';
 import PageNavigationBottomSheet from './PageNavigationBottomSheet';
 import * as Haptics from 'expo-haptics';
 import { ChapterListSkeleton } from '@components/Skeleton/Skeleton';
-import { BottomSheetModalMethods } from '@gorhom/bottom-sheet/lib/typescript/types';
+import { BottomSheetRef } from '@components/BottomSheet/BottomSheet';
 import PagePaginationControl from './PagePaginationControl';
 import { useNovelActions, useNovelValue } from '../NovelContext';
 import { UseBooleanReturnType } from '@hooks/index';
@@ -154,17 +154,13 @@ const NovelScreenList = ({
     [screenHeight],
   );
 
-  const novelBottomSheetRef = useRef<BottomSheetModalMethods>(null);
-  const trackerSheetRef = useRef<BottomSheetModalMethods>(null);
-  const pageNavigationSheetRef = useRef<BottomSheetModalMethods>(null);
+  const novelBottomSheetRef = useRef<BottomSheetRef>(null);
+  const trackerSheetRef = useRef<BottomSheetRef>(null);
+  const pageNavigationSheetRef = useRef<BottomSheetRef>(null);
 
   // Derive selectedIds Set for O(1) lookups
   const selectedIds = useMemo(() => new Set(selected), [selected]);
   const isSelectionMode = selected.length > 0;
-  const hasDownloadedChapters = useMemo(
-    () => chapters.some(chapter => chapter.isDownloaded),
-    [chapters],
-  );
 
   useAnimatedReaction(
     () => scrollOffset.value,
@@ -251,10 +247,7 @@ const NovelScreenList = ({
       if (!fetchedNovel) {
         return;
       }
-      navigation.navigate('ReaderStack', {
-        screen: 'Chapter',
-        params: { novel: fetchedNovel, chapter },
-      });
+      navigation.navigate('Chapter', { novel: fetchedNovel, chapter });
     },
     [navigation, fetchedNovel],
   );
@@ -364,10 +357,7 @@ const NovelScreenList = ({
   const onFabPress = useCallback(() => {
     const chapter = lastRead ?? firstUnreadChapter;
     if (chapter && fetchedNovel) {
-      navigation.navigate('ReaderStack', {
-        screen: 'Chapter',
-        params: { novel: fetchedNovel, chapter },
-      });
+      navigation.navigate('Chapter', { novel: fetchedNovel, chapter });
     }
   }, [lastRead, firstUnreadChapter, fetchedNovel, navigation]);
 
@@ -407,7 +397,6 @@ const NovelScreenList = ({
     () => (
       <>
         <NovelInfoHeader
-          hasDownloadedChapters={hasDownloadedChapters}
           deleteDownloadSnackbar={deleteDownloadSnackbar}
           fetching={fetching}
           filter={filter}
@@ -428,7 +417,6 @@ const NovelScreenList = ({
       </>
     ),
     [
-      hasDownloadedChapters,
       deleteDownloadSnackbar,
       fetching,
       filter,

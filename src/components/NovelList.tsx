@@ -21,8 +21,10 @@ export type NovelListDataItem = (NovelInfo | NovelItem) & {
   completeRow?: number;
 };
 
-interface NovelListProps
-  extends Omit<LegendListProps<NovelInfo | NovelItem>, 'data'> {
+interface NovelListProps extends Omit<
+  LegendListProps<NovelInfo | NovelItem>,
+  'data'
+> {
   inSource?: boolean;
   data: NovelListDataItem[];
 }

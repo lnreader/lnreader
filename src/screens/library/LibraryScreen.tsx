@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { BottomSheetModalMethods } from '@gorhom/bottom-sheet/lib/typescript/types';
+import { BottomSheetRef } from '@components/BottomSheet/BottomSheet';
 import {
   NavigationState,
   SceneRendererProps,
@@ -23,6 +23,7 @@ import {
 import {
   SearchbarV2,
   Button,
+  ConfirmationDialog,
   EmptyView,
   ErrorScreenV2,
   SafeAreaView,
@@ -36,6 +37,8 @@ import { Actionbar } from '@components/Actionbar/Actionbar';
 import { useAppSettings, useHistory, useTheme } from '@hooks/persisted';
 import { useSearch, useBackHandler, useBoolean } from '@hooks';
 import { getString } from '@i18n/translations';
+import { getErrorMessage } from '@utils/error';
+import { showToast } from '@utils/showToast';
 import { FAB, Portal } from 'react-native-paper';
 import {
   markAllChaptersRead,
@@ -112,7 +115,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
 
   const layout = useWindowDimensions();
 
-  const bottomSheetRef = useRef<BottomSheetModalMethods | null>(null);
+  const bottomSheetRef = useRef<BottomSheetRef | null>(null);
 
   const [selectedCategoryId, setSelectedCategoryId] =
     useState(lastUsedCategoryId);
@@ -313,7 +316,16 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
 
       return (
         <Row>
-          <Text style={[{ color }, styles.fontWeight500]}>{route.title}</Text>
+          {/* react-native-tab-view overlays the active label in a box sized to
+              the inactive one; on Android, rounding can make it a hair too
+              narrow and wrap the last glyph onto a hidden second line. */}
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            style={[{ color }, styles.fontWeight500]}
+          >
+            {route.title}
+          </Text>
           {showNumberOfNovels ? (
             <View
               style={[
@@ -342,10 +354,8 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   );
 
   const handleLeftIconPress = useCallback(() => {
-    if (selectedNovelIds.length > 0) {
-      setSelectedNovelIds([]);
-    }
-  }, [selectedNovelIds.length]);
+    setSelectedNovelIds([]);
+  }, []);
 
   const rightIcons = useMemo(
     () =>
@@ -441,10 +451,20 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     refetchLibrary();
   }, [selectedNovelIds, refetchLibrary]);
 
+  const {
+    value: confirmRemoval,
+    setTrue: showRemovalConfirmation,
+    setFalse: closeRemovalConfirmation,
+  } = useBoolean();
+
   const deleteSelected = useCallback(async () => {
-    await removeNovelsFromLibrary(selectedNovelIds);
-    setSelectedNovelIds([]);
-    refetchLibrary();
+    try {
+      await removeNovelsFromLibrary(selectedNovelIds);
+      setSelectedNovelIds([]);
+      refetchLibrary();
+    } catch (error) {
+      showToast(getErrorMessage(error));
+    }
   }, [selectedNovelIds, refetchLibrary]);
 
   const actionbarActions = useMemo(
@@ -452,9 +472,9 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       { icon: 'label-outline' as const, onPress: showSetCategoryModal },
       { icon: 'check' as const, onPress: markAllRead },
       { icon: 'check-outline' as const, onPress: markAllUnread },
-      { icon: 'delete-outline' as const, onPress: deleteSelected },
+      { icon: 'delete-outline' as const, onPress: showRemovalConfirmation },
     ],
-    [showSetCategoryModal, markAllRead, markAllUnread, deleteSelected],
+    [showSetCategoryModal, markAllRead, markAllUnread, showRemovalConfirmation],
   );
 
   const navigationState = useMemo(
@@ -478,7 +498,9 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         searchText={searchText}
         clearSearchbar={clearSearchbar}
         placeholder={searchbarPlaceholder}
-        onLeftIconPress={handleLeftIconPress}
+        onLeftIconPress={
+          selectedNovelIds.length ? handleLeftIconPress : undefined
+        }
         onChangeText={setSearchText}
         leftIcon={selectedNovelIds.length ? 'close' : 'magnify'}
         rightIcons={rightIcons}
@@ -562,6 +584,16 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
           onPress={handleFABPress}
         />
       ) : null}
+      <ConfirmationDialog
+        visible={confirmRemoval && hasSelection}
+        title={getString('libraryScreen.removeSelectedTitle')}
+        message={getString('libraryScreen.removeSelectedMessage', {
+          count: selectedNovelIds.length,
+        })}
+        confirmLabel={getString('common.remove')}
+        onConfirm={deleteSelected}
+        onDismiss={closeRemovalConfirmation}
+      />
       <SetCategoryModal
         novelIds={selectedNovelIds}
         closeModal={closeSetCategoryModal}

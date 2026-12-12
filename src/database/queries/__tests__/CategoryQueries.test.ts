@@ -24,6 +24,7 @@ import {
   deleteCategoryById,
   updateCategoryOrderInDb,
   getAllNovelCategories,
+  hasUserCategories,
   _restoreCategory,
 } from '../CategoryQueries';
 import { showToast } from '@utils/showToast';
@@ -54,6 +55,16 @@ describe('CategoryQueries', () => {
       const testCat = result.find(c => c.id === categoryId);
       expect(testCat).toBeDefined();
       expect(testCat?.novelIds).toBe(String(novelId));
+    });
+  });
+
+  describe('hasUserCategories', () => {
+    it('ignores the built-in Default and Local categories', async () => {
+      expect(await hasUserCategories()).toBe(false);
+
+      await insertTestCategory(getTestDb(), { name: 'Reading' });
+
+      expect(await hasUserCategories()).toBe(true);
     });
   });
 
@@ -310,7 +321,7 @@ describe('CategoryQueries', () => {
         });
 
         // Should show toast and not delete
-        // eslint-disable-next-line jest/no-conditional-expect
+        // oxlint-disable-next-line jest/no-conditional-expect
         expect(showToast).toHaveBeenCalled();
       }
     });
@@ -355,7 +366,7 @@ describe('CategoryQueries', () => {
           .from(novelCategorySchema)
           .where(eq(novelCategorySchema.novelId, novelId))
           .all();
-        // eslint-disable-next-line jest/no-conditional-expect
+        // oxlint-disable-next-line jest/no-conditional-expect
         expect(
           associations.some(a => a.categoryId === defaultCategory.id),
         ).toBe(true);

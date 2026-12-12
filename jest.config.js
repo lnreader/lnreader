@@ -1,4 +1,8 @@
 // jest.config.js
+
+// Pin a zone west of UTC so date logic that confuses UTC and local days fails
+// in CI (which runs in UTC) instead of only on users' devices.
+process.env.TZ = 'America/Los_Angeles';
 const baseModuleNameMapper = {
   '^@components$': '<rootDir>/src/components/index',
   '^@components/(.*)$': '<rootDir>/src/components/$1',
@@ -33,7 +37,7 @@ const baseTransform = {
 
 const baseTransformIgnorePatterns = [
   // 'node_modules/(?!(.pnpm/|@op-engineering|drizzle-orm|lodash-es|@babel/runtime))',
-  'node_modules/(?!(?:.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|@material/material-color-utilities|@pchmn/expo-material3-theme|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|color|@op-engineering|drizzle-orm|lodash-es))',
+  'node_modules/(?!(?:.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|@material/material-color-utilities|@pchmn/expo-material3-theme|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|color|@op-engineering|drizzle-orm|lodash-es|@lodev09/react-native-true-sheet|@noble/hashes|webdav|htmlparser2|entities|domhandler|domutils|domelementtype|dom-serializer))',
 ];
 
 module.exports = {

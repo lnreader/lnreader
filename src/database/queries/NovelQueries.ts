@@ -1,5 +1,17 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { eq, and, sql, inArray, ne, getColumns, is, SQL } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  or,
+  like,
+  desc,
+  sql,
+  inArray,
+  ne,
+  getColumns,
+  is,
+  SQL,
+} from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { Scalar, Transaction } from '@op-engineering/op-sqlite';
 
@@ -170,6 +182,31 @@ export const getNovelByPath = (
   );
   return res;
 };
+
+/**
+ * Finds a stored novel by its path or a longer path below it, library entries
+ * first. Shared URLs store a site's long form ("fiction/1/title") while browse
+ * results use the short one ("fiction/1"), so both can name one novel.
+ */
+export const getNovelByPathPrefix = (
+  novelPath: string,
+  pluginId: string,
+): DBNovelInfo | undefined =>
+  dbManager.getSync(
+    dbManager
+      .select()
+      .from(novelSchema)
+      .where(
+        and(
+          eq(novelSchema.pluginId, pluginId),
+          or(
+            eq(novelSchema.path, novelPath),
+            like(novelSchema.path, `${novelPath}/%`),
+          ),
+        ),
+      )
+      .orderBy(desc(novelSchema.inLibrary), novelSchema.id),
+  );
 
 /**
  * Toggles a novel's presence in the library.
@@ -512,6 +549,7 @@ const chapterNovelIdIndex = chapterRestoreColumns.keys.indexOf('novelId');
 const chapterIsDownloadedIndex =
   chapterRestoreColumns.keys.indexOf('isDownloaded');
 const chapterUnreadIndex = chapterRestoreColumns.keys.indexOf('unread');
+const chapterReadTimeIndex = chapterRestoreColumns.keys.indexOf('readTime');
 const chapterUpdatedTimeIndex =
   chapterRestoreColumns.keys.indexOf('updatedTime');
 
@@ -524,7 +562,7 @@ const rowPlaceholders = (columnCount: number) =>
 // Encodes a backup value the way Drizzle's insert builder does: a missing
 // value falls back to the column default (else NULL) and booleans become 0/1.
 const toDriverValue = (column: SQLiteColumn, value: unknown): Scalar => {
-  const resolved = value === undefined ? column.default ?? null : value;
+  const resolved = value === undefined ? (column.default ?? null) : value;
   return resolved === null
     ? null
     : (column.mapToDriverValue(resolved) as Scalar);
@@ -636,6 +674,7 @@ const restoreNovelAndChapters = async (
   const { keys, columns } = chapterRestoreColumns;
   let downloadedCount = 0;
   let unreadCount = 0;
+  let hasReadTime = false;
   let hasUpdatedTime = false;
   // SQLite runs each insert on its own thread, so the next statement's
   // parameters are built while the previous one executes. Statements run in
@@ -659,6 +698,8 @@ const restoreNovelAndChapters = async (
           if (value === 1) downloadedCount++;
         } else if (c === chapterUnreadIndex) {
           if (value === 1) unreadCount++;
+        } else if (c === chapterReadTimeIndex) {
+          if (value !== null) hasReadTime = true;
         } else if (c === chapterUpdatedTimeIndex) {
           if (value !== null) hasUpdatedTime = true;
         }
@@ -693,12 +734,18 @@ const restoreNovelAndChapters = async (
   }
 
   if (chapters.length > 0) {
-    await tx.execute(
-      (hasUpdatedTime
-        ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
-        : NOVEL_STATS_AFTER_INSERT) + ' WHERE id = ?',
-      [chapters.length, downloadedCount, unreadCount, restoredNovel.id],
-    );
+    const baseStats = hasUpdatedTime
+      ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
+      : NOVEL_STATS_AFTER_INSERT;
+    const lastReadClause = hasReadTime
+      ? ', lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id)'
+      : '';
+    await tx.execute(`${baseStats}${lastReadClause} WHERE id = ?`, [
+      chapters.length,
+      downloadedCount,
+      unreadCount,
+      restoredNovel.id,
+    ]);
   }
 
   const chapterMappings: RestoredNovelMapping['chapters'] = [];

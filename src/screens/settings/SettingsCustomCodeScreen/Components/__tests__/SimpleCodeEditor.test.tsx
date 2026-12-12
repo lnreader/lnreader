@@ -42,14 +42,12 @@ describe('MemoizedHighlightedCode', () => {
     const proto = View.prototype as unknown as {
       measureInWindow: (callback: (...args: number[]) => void) => void;
     };
-    jest
-      .spyOn(proto, 'measureInWindow')
-      .mockImplementation(function (
-        this: unknown,
-        callback: (...args: number[]) => void,
-      ) {
-        callback(0, 0, 0, 0);
-      });
+    jest.spyOn(proto, 'measureInWindow').mockImplementation(function (
+      this: unknown,
+      callback: (...args: number[]) => void,
+    ) {
+      callback(0, 0, 0, 0);
+    });
   });
 
   afterEach(() => {

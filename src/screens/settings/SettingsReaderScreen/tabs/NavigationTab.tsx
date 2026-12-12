@@ -1,14 +1,23 @@
-import React from 'react';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Ref } from 'react';
+import {
+  ScrollView,
+  View,
+  StyleSheet,
+  useWindowDimensions,
+  type ScrollViewInstance,
+} from 'react-native';
 import { TextInput } from 'react-native-paper';
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import defaultTo from 'lodash-es/defaultTo';
 import { useTheme, useChapterGeneralSettings } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { List, Button } from '@components/index';
 import SettingSwitch from '../../components/SettingSwitch';
 
-const NavigationTab: React.FC = () => {
+interface NavigationTabProps {
+  scrollRef?: Ref<ScrollViewInstance>;
+}
+
+const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
   const theme = useTheme();
   const {
     useVolumeButtons = false,
@@ -16,7 +25,7 @@ const NavigationTab: React.FC = () => {
     verticalSeekbar = true,
     swipeGestures = false,
     pageReader = false,
-    pageReaderInvertVolumeButtons = false,
+    invertVolumeButtons = false,
     pageReaderDisableAnimation = false,
     infiniteScroll = false,
     autoScroll = false,
@@ -32,7 +41,8 @@ const NavigationTab: React.FC = () => {
     autoScrollInterval === 10 && autoScrollOffset === null;
 
   return (
-    <BottomSheetScrollView
+    <ScrollView
+      ref={scrollRef}
       style={styles.container}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.contentContainer}
@@ -51,30 +61,45 @@ const NavigationTab: React.FC = () => {
           theme={theme}
         />
         {useVolumeButtons && (
-          <View style={styles.inputContainer}>
-            <TextInput
-              label={getString('readerSettings.volumeButtonOffset')}
-              mode="outlined"
-              keyboardType="numeric"
-              defaultValue={defaultTo(
-                volumeButtonsOffset
-                  ? Math.round(volumeButtonsOffset / screenHeight)
-                  : null,
-                0.75,
-              ).toString()}
-              onChangeText={text => {
-                if (!isNaN(Number(text))) {
-                  setChapterGeneralSettings({
-                    volumeButtonsOffset: Math.round(
-                      Number(text) * screenHeight,
-                    ),
-                  });
-                }
-              }}
-              style={styles.textInput}
-              theme={{ colors: { ...theme } }}
+          <>
+            <SettingSwitch
+              label={getString('readerScreen.bottomSheet.invertVolumeButtons')}
+              description={getString(
+                'readerScreen.bottomSheet.invertVolumeButtonsDescription',
+              )}
+              value={invertVolumeButtons}
+              onPress={() =>
+                setChapterGeneralSettings({
+                  invertVolumeButtons: !invertVolumeButtons,
+                })
+              }
+              theme={theme}
             />
-          </View>
+            <View style={styles.inputContainer}>
+              <TextInput
+                label={getString('readerSettings.volumeButtonOffset')}
+                mode="outlined"
+                keyboardType="numeric"
+                defaultValue={defaultTo(
+                  volumeButtonsOffset
+                    ? Math.round(volumeButtonsOffset / screenHeight)
+                    : null,
+                  0.75,
+                ).toString()}
+                onChangeText={text => {
+                  if (!isNaN(Number(text))) {
+                    setChapterGeneralSettings({
+                      volumeButtonsOffset: Math.round(
+                        Number(text) * screenHeight,
+                      ),
+                    });
+                  }
+                }}
+                style={styles.textInput}
+                theme={{ colors: { ...theme } }}
+              />
+            </View>
+          </>
         )}
         <SettingSwitch
           label={getString('readerScreen.bottomSheet.verticalSeekbar')}
@@ -148,23 +173,6 @@ const NavigationTab: React.FC = () => {
             theme={theme}
           />
         )}
-        {pageReader && (
-          <>
-            <SettingSwitch
-              label={getString('readerScreen.bottomSheet.invertVolumeButtons')}
-              description={getString(
-                'readerScreen.bottomSheet.invertVolumeButtonsDescription',
-              )}
-              value={pageReaderInvertVolumeButtons}
-              onPress={() =>
-                setChapterGeneralSettings({
-                  pageReaderInvertVolumeButtons: !pageReaderInvertVolumeButtons,
-                })
-              }
-              theme={theme}
-            />
-          </>
-        )}
       </View>
 
       <View style={styles.section}>
@@ -236,7 +244,7 @@ const NavigationTab: React.FC = () => {
       </View>
 
       <View style={styles.bottomSpacing} />
-    </BottomSheetScrollView>
+    </ScrollView>
   );
 };
 

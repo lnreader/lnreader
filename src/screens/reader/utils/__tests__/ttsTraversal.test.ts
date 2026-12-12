@@ -9,7 +9,10 @@ class TestElement {
   readonly childNodes: TestNodeList;
   readonly children: TestElement[];
 
-  constructor(readonly nodeName: string, childNodes: TestNode[]) {
+  constructor(
+    readonly nodeName: string,
+    childNodes: TestNode[],
+  ) {
     this.childNodes = [...childNodes] as TestNodeList;
     this.childNodes.item = index => this.childNodes[index];
     this.children = childNodes.filter(
@@ -240,6 +243,19 @@ describe('reader TTS traversal', () => {
     expect(postedEvents).not.toContainEqual(
       expect.objectContaining({ type: 'tts-queue' }),
     );
+  });
+
+  it('starts a new queue after the app stops speech', () => {
+    const tts = loadTtsTraversal(
+      element('div', element('p', text('First paragraph'))),
+    );
+    tts.setPlaybackState('playing');
+
+    // The app stopped speech, for example when a link opened a novel.
+    tts.setPlaybackState('idle');
+
+    // Play resumes a started queue, which the native player no longer has.
+    expect(tts.started).toBe(false);
   });
 
   it('does not reattach from stale progress after the native session stops', () => {

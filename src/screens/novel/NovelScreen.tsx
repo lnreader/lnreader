@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, StatusBar, Text } from 'react-native';
+import { StyleSheet, View, StatusBar } from 'react-native';
 import Animated, {
   SlideInUp,
   SlideOutUp,
@@ -16,6 +16,7 @@ import { useBoolean } from '@hooks';
 import NovelScreenLoading from './components/LoadingAnimation/NovelScreenLoading';
 import { NovelScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
+import type { ChapterFilterKey } from '@database/constants';
 import NovelAppbar from './components/NovelAppbar';
 import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
@@ -28,7 +29,10 @@ import { useNovelScreenActions } from './hooks/useNovelScreenActions';
 import { useNovelRefresh } from './hooks/useNovelRefresh';
 import SetCategoryModal from './components/SetCategoriesModal';
 import { backgroundTasks } from '@services/backgroundTasks';
-import { getPageChapterIds } from '@database/queries/ChapterQueries';
+import {
+  getPageChapterIds,
+  getPageChapters,
+} from '@database/queries/ChapterQueries';
 
 const Novel = ({ route, navigation }: NovelScreenProps) => {
   const novel = useNovelValue('novel');
@@ -38,10 +42,11 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const novelSettings = useNovelValue('novelSettings');
   const pageIndex = useNovelValue('pageIndex');
   const pages = useNovelValue('pages');
-  const { setNovel, deleteChapters, refreshNovel } = useNovelActions();
+  const { setNovel, refreshNovel } = useNovelActions();
 
   const theme = useTheme();
-  const { downloadNewChapters, refreshNovelMetadata } = useAppSettings();
+  const { downloadNewChapters, refreshNovelMetadata, defaultChapterSort } =
+    useAppSettings();
 
   const showNovelError = !novel && !loading && error;
 
@@ -57,6 +62,28 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
       novelSettings.excludedScanlators,
     );
   }, [novel, novelSettings, pageIndex, pages]);
+
+  const getCustomDownloadChapters = useCallback(
+    async (limit: number) => {
+      if (!novel) {
+        return [];
+      }
+      const filter: ChapterFilterKey[] = novelSettings.filter.filter(
+        key => key !== 'not-downloaded' && key !== 'not-read',
+      );
+      filter.push('not-downloaded', 'not-read');
+      return getPageChapters(
+        novel.id,
+        novelSettings.sort ?? defaultChapterSort,
+        filter,
+        pages[pageIndex],
+        undefined,
+        limit,
+        novelSettings.excludedScanlators,
+      );
+    },
+    [defaultChapterSort, novel, novelSettings, pageIndex, pages],
+  );
 
   const {
     selectedIds: selected,
@@ -88,15 +115,21 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const {
     deleteDownloadedChapters,
     downloadAvailableChapters,
-    downloadChapters,
     selectionActions,
     shareNovel,
   } = useNovelScreenActions({
     clearSelection,
+    excludedScanlators: novelSettings.excludedScanlators,
+    getCustomDownloadChapters,
     novel,
     selectedIds: selected,
     selectedChapters,
   });
+  const downloadCustomChapters = useCallback(
+    (amount: number) =>
+      void downloadAvailableChapters(amount, { currentPageOnly: true }),
+    [downloadAvailableChapters],
+  );
 
   const setCustomNovelCover = useCustomNovelCover(novel, setNovel);
   const { updating, refresh: onRefresh } = useNovelRefresh({
@@ -113,10 +146,6 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   );
   const hideEditInfoModal = useCallback(() => showEditInfoModal(false), []);
   const snackbarTheme = useMemo(() => ({ colors: theme }), [theme]);
-  const snackbarTextStyle = useMemo(
-    () => ({ color: theme.onSurface }),
-    [theme.onSurface],
-  );
   const titleStyle = useMemo(
     () => ({ color: theme.onSurface }),
     [theme.onSurface],
@@ -124,13 +153,9 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const snackbarAction = useMemo(
     () => ({
       label: getString('common.delete'),
-      onPress: () => {
-        deleteChapters(
-          chapters.filter(c => c.isDownloaded).map(chapter => chapter.id),
-        );
-      },
+      onPress: deleteDownloadedChapters,
     }),
-    [chapters, deleteChapters],
+    [deleteDownloadedChapters],
   );
 
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -232,9 +257,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             theme={snackbarTheme}
             style={styles.snackbar}
           >
-            <Text style={snackbarTextStyle}>
-              {getString('novelScreen.deleteMessage')}
-            </Text>
+            {getString('novelScreen.deleteMessage')}
           </Snackbar>
         </Portal>
         <Portal>
@@ -257,10 +280,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
               <DownloadCustomChapterModal
                 modalVisible={dlChapterModalVisible}
                 hideModal={closeDlChapterModal}
-                novel={novel}
-                chapters={chapters}
                 theme={theme}
-                downloadChapters={downloadChapters}
+                downloadChapters={downloadCustomChapters}
               />
             </>
           ) : null}
@@ -291,6 +312,6 @@ function createStyles(theme: ThemeColors) {
       flexDirection: 'row',
       justifyContent: 'space-between',
     },
-    snackbar: { backgroundColor: theme.surface, marginBottom: 32 },
+    snackbar: { marginBottom: 32 },
   });
 }

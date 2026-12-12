@@ -5,8 +5,10 @@ import { ChapterRow } from '@database/schema';
 import {
   getChapterCount,
   getChapterCountSync,
+  getChapterByPathSync,
   getCustomPages,
   getFirstUnreadChapter,
+  getLastReadChapterSync,
   getNovelChaptersSync,
   getPageChapters,
   getPageChaptersBatched,
@@ -102,6 +104,11 @@ const mockGetPageChapters = getPageChapters as jest.MockedFunction<
 const mockGetFirstUnreadChapter = getFirstUnreadChapter as jest.MockedFunction<
   typeof getFirstUnreadChapter
 >;
+const mockGetChapterByPathSync = getChapterByPathSync as jest.MockedFunction<
+  typeof getChapterByPathSync
+>;
+const mockGetLastReadChapterSync =
+  getLastReadChapterSync as jest.MockedFunction<typeof getLastReadChapterSync>;
 
 const setupDbFirstSuccess = () => {
   mockGetCustomPages.mockReturnValue([]);
@@ -536,5 +543,236 @@ describe('bootstrapService', () => {
       1000,
       ['Scan A'],
     );
+  });
+
+  it('reconciles stale lastRead id by path and marks lastReadChanged', async () => {
+    setupDbFirstSuccess();
+    const staleLastRead = makeChapter(24788, {
+      novelId: 99,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+    });
+    const dbChapter = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      name: 'Chapter 231',
+    });
+    mockGetChapterByPathSync.mockReturnValue(dbChapter);
+    const novelWithChapters = {
+      ...mockNovel,
+      totalChapters: mockChapters.length,
+    };
+    mockGetNovelById.mockReturnValue(novelWithChapters);
+    const service = createBootstrapService();
+
+    const syncResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: staleLastRead,
+    });
+    expect(syncResult).toMatchObject({
+      ok: true,
+      lastRead: dbChapter,
+      lastReadChanged: true,
+    });
+
+    const asyncResult = await service.bootstrapNovelAsync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: staleLastRead,
+    });
+    expect(asyncResult).toMatchObject({
+      ok: true,
+      lastRead: dbChapter,
+      lastReadChanged: true,
+    });
+  });
+
+  it('falls back to getLastReadChapterSync when lastRead is missing or corrupted', async () => {
+    setupDbFirstSuccess();
+    const fallbackChapter = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      readTime: '2026-12-09 21:36:08',
+    });
+    const novelWithChapters = {
+      ...mockNovel,
+      totalChapters: mockChapters.length,
+    };
+    mockGetNovelById.mockReturnValue(novelWithChapters);
+    const service = createBootstrapService();
+
+    // Missing lastRead -> restores from readTime history
+    mockGetLastReadChapterSync.mockReturnValueOnce(fallbackChapter);
+    const missingResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: undefined,
+    });
+    expect(missingResult).toMatchObject({
+      ok: true,
+      lastRead: fallbackChapter,
+      lastReadChanged: true,
+    });
+
+    // Corrupted lastRead (path not in novel) -> falls back to undefined if no readTime
+    mockGetChapterByPathSync.mockReturnValueOnce(undefined);
+    mockGetLastReadChapterSync.mockReturnValueOnce(undefined);
+    const corruptedResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: makeChapter(999, { path: '/foreign/ch' }),
+    });
+    expect(corruptedResult).toMatchObject({
+      ok: true,
+      lastRead: undefined,
+      lastReadChanged: true,
+    });
+  });
+
+  it('guards against malformed lastRead missing path and detects field drift when id/novelId match', () => {
+    setupDbFirstSuccess();
+    const novelWithChapters = {
+      ...mockNovel,
+      totalChapters: mockChapters.length,
+    };
+    mockGetNovelById.mockReturnValue(novelWithChapters);
+    const service = createBootstrapService();
+
+    const fallbackChapter = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      readTime: '2026-12-09 21:36:08',
+    });
+    mockGetLastReadChapterSync.mockReturnValueOnce(fallbackChapter);
+    const malformedResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: { id: 231 } as ChapterInfo,
+    });
+    expect(mockGetChapterByPathSync).not.toHaveBeenCalled();
+    expect(malformedResult).toMatchObject({
+      ok: true,
+      lastRead: fallbackChapter,
+      lastReadChanged: true,
+    });
+
+    const staleFields = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      progress: 10,
+      readTime: '2026-12-01 00:00:00',
+    });
+    const refreshedDbRow = makeChapter(231, {
+      novelId: mockNovel.id,
+      path: '/chapter/231',
+      progress: 63,
+      readTime: '2026-12-09 21:39:50',
+    });
+    mockGetChapterByPathSync.mockReturnValueOnce(refreshedDbRow);
+    const driftResult = service.bootstrapNovelSync({
+      novel: novelWithChapters,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      lastRead: staleFields,
+    });
+    expect(driftResult).toMatchObject({
+      ok: true,
+      lastRead: refreshedDbRow,
+      lastReadChanged: true,
+    });
+  });
+});
+
+describe('bootstrapService.reloadLoadedChapters', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('re-reads every loaded batch in one query with a fresh count', async () => {
+    mockGetChapterCount.mockResolvedValue(2500);
+    mockGetPageChapters.mockResolvedValue(mockChapters);
+
+    const result = await createBootstrapService().reloadLoadedChapters({
+      novel: mockNovel,
+      pages: ['1'],
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: ['not-read'],
+      loadedBatch: 1,
+      excludedScanlators: ['Group A'],
+    });
+
+    expect(mockGetChapterCount).toHaveBeenCalledWith(
+      1,
+      '1',
+      ['not-read'],
+      ['Group A'],
+    );
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      1,
+      settingsSort,
+      ['not-read'],
+      '1',
+      undefined,
+      2000,
+      ['Group A'],
+    );
+    expect(result).toEqual({
+      chapters: mockChapters,
+      batchInformation: { batch: 1, total: 2, totalChapters: 2500 },
+    });
+  });
+
+  it('loads fewer batches when a write shrank the filtered list', async () => {
+    mockGetChapterCount.mockResolvedValue(400);
+    mockGetPageChapters.mockResolvedValue(mockChapters);
+
+    const result = await createBootstrapService().reloadLoadedChapters({
+      novel: mockNovel,
+      pages: ['1'],
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: ['not-read'],
+      loadedBatch: 1,
+    });
+
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      1,
+      settingsSort,
+      ['not-read'],
+      '1',
+      undefined,
+      1000,
+      undefined,
+    );
+    expect(result.batchInformation).toEqual({
+      batch: 0,
+      total: 0,
+      totalChapters: 400,
+    });
   });
 });

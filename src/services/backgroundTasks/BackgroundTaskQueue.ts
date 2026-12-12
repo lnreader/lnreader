@@ -18,6 +18,7 @@ import {
   type DownloadIndex,
   fromNativeTaskRecord,
   getDownloadIndex,
+  getProcessedChapterCount,
   getBackgroundTaskQueueName,
   willTaskWaitInQueue,
 } from './taskDefinitions';
@@ -65,8 +66,8 @@ export class BackgroundTaskQueue {
   };
 
   /**
-   * Which chapters and novels have a download queued. Keeps its identity
-   * across progress updates, which leave the task payloads untouched.
+   * Which chapters and novels have a download queued or in progress. Keeps
+   * its identity across progress updates that finish no chapter.
    */
   getDownloadIndex = () => {
     this.downloadIndex ??= getDownloadIndex(this.getSnapshot());
@@ -328,7 +329,12 @@ export class BackgroundTaskQueue {
     const previous = this.getSnapshot();
     if (
       tasks.length !== previous.length ||
-      tasks.some((item, index) => item.task !== previous[index].task)
+      tasks.some(
+        (item, index) =>
+          item.task !== previous[index].task ||
+          getProcessedChapterCount(item) !==
+            getProcessedChapterCount(previous[index]),
+      )
     ) {
       this.downloadIndex = undefined;
     }
