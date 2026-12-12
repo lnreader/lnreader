@@ -1,3 +1,4 @@
+import { DomUtils, Parser, parseDocument } from 'htmlparser2';
 import { useMMKVObject } from 'react-native-mmkv';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
 
@@ -45,23 +46,60 @@ export const termPattern = (term: string) =>
   escapeRegExp(term) +
   (WORD_CHAR.test(term[term.length - 1]) ? `(?![${WORD}])` : '');
 
+// Same elements the reader leaves alone, so speech and exported books match it.
+const SKIPPED_TAGS = new Set([
+  'script',
+  'style',
+  'textarea',
+  'select',
+  'button',
+  'a',
+]);
+
+const decodeText = (raw: string) =>
+  raw.includes('&') ? DomUtils.textContent(parseDocument(raw)) : raw;
+
 /**
- * Replace every glossary term in the text of `html`, leaving tags and
- * attributes alone. One pass, longest term first, so "Lin Fan" wins over
- * "Lin" and a replacement is never itself replaced again.
+ * Replace every glossary term in the text of `html`, leaving tags,
+ * attributes and untouched text exactly as they were. Terms are matched
+ * against the decoded text, as the reader sees it. One pass, longest term
+ * first, so "Lin Fan" wins over "Lin" and a replacement is never itself
+ * replaced again.
  */
 export const applyGlossary = (html: string, glossary: Glossary): string => {
-  const entries = Object.entries(glossary)
-    .filter(([term]) => term)
-    .map(([term, to]) => [escapeHtml(term), escapeHtml(to)] as const)
-    .sort((a, b) => b[0].length - a[0].length);
-  if (!entries.length) return html;
-  const map = new Map(entries);
-  const re = new RegExp(entries.map(([t]) => termPattern(t)).join('|'), 'g');
-  return html.replace(
-    /(<[^>]*>)|([^<]+)/g,
-    (_m, tag, text) => tag ?? text.replace(re, (t: string) => map.get(t)!),
+  const map = new Map(Object.entries(glossary).filter(([term]) => term));
+  if (!map.size) return html;
+  const re = new RegExp(
+    [...map.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(termPattern)
+      .join('|'),
+    'g',
   );
+  let out = '';
+  let copied = 0;
+  let skipped = 0;
+  const parser = new Parser(
+    {
+      onopentagname: name => {
+        if (SKIPPED_TAGS.has(name)) skipped++;
+      },
+      onclosetag: name => {
+        if (SKIPPED_TAGS.has(name) && skipped) skipped--;
+      },
+      ontext: raw => {
+        if (skipped) return;
+        const text = decodeText(raw);
+        const replaced = text.replace(re, term => map.get(term)!);
+        if (replaced === text) return;
+        out += html.slice(copied, parser.startIndex) + escapeHtml(replaced);
+        copied = parser.endIndex + 1;
+      },
+    },
+    { decodeEntities: false },
+  );
+  parser.end(html);
+  return out + html.slice(copied);
 };
 
 /**

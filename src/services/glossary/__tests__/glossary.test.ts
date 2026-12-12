@@ -71,6 +71,21 @@ describe('applyGlossary', () => {
     );
   });
 
+  it('matches encoded text the way the reader shows it', () => {
+    expect(applyGlossary('<p>&#76;in &amp; Lin</p>', { Lin: 'Rin' })).toBe(
+      '<p>Rin &amp; Rin</p>',
+    );
+  });
+
+  it('leaves links, scripts and untouched text alone', () => {
+    expect(
+      applyGlossary(
+        '<p>x&nbsp;y</p><a href="#">Lin</a><style>.Lin{}</style><p>Lin</p>',
+        { Lin: 'Rin' },
+      ),
+    ).toBe('<p>x&nbsp;y</p><a href="#">Lin</a><style>.Lin{}</style><p>Rin</p>');
+  });
+
   it('is a no-op with an empty glossary', () => {
     expect(applyGlossary('<p>x</p>', {})).toBe('<p>x</p>');
   });

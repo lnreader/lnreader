@@ -352,6 +352,75 @@ describe('reader glossary', () => {
     expect(page.chapterElement().textContent).toBe('Lin met Fan.');
     page.close();
   });
+
+  it('stops speech and re-runs custom JS when the chapter is re-rendered', async () => {
+    const page = await loadReader({
+      customJS: `window.lnApplyCustomJS = (el = document.querySelector('#LNReader-chapter')) => {
+        el.innerHTML = el.innerHTML.replace('Fan', 'FAN');
+      };`,
+    });
+    const { reader, tts } = page.window;
+    await page.setChapter(2, 0, '<p>Lin met Fan. [ads]</p>');
+    // jsdom has no innerText, so the queue cannot be built; mark it started.
+    tts.started = true;
+
+    reader.setGlossary({ pattern: 'Lin', entries: [['Lin', 'Rin']] });
+    await settle(page.window);
+
+    expect(page.chapterElement().textContent).toBe('Rin met FAN. [ads]');
+    expect(tts.started).toBe(false);
+    expect(page.posted).toContainEqual({
+      type: 'tts-command',
+      data: { command: 'stop' },
+    });
+
+    (page.window as any).textRemover.performRemove(' [ads]');
+    expect(page.chapterElement().textContent).toBe('Rin met FAN.');
+    page.close();
+  });
+
+  it('sends the original term when a replacement is selected', async () => {
+    const page = await loadReader();
+    const { reader, document } = page.window;
+    const win = page.window as unknown as typeof globalThis;
+    // jsdom does no layout; the selection bar only needs a rectangle.
+    win.Range.prototype.getBoundingClientRect = () =>
+      ({ top: 0, height: 10 }) as DOMRect;
+    await page.setChapter(2, 0, '<p>Lin met Lin Fan.</p>');
+    reader.setGlossary({
+      pattern: 'Lin Fan|Lin',
+      entries: [
+        ['Lin Fan', 'Rin Fan'],
+        ['Lin', 'Rin'],
+      ],
+    });
+    await settle(page.window);
+    const [lin, linFan] = page
+      .chapterElement()
+      .querySelectorAll<HTMLElement>('[data-ln-term]');
+    const select = (range: Range, button: string) => {
+      const selection = page.window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new win.Event('selectionchange'));
+      Array.from(document.querySelectorAll('#text-selection-ui button'))
+        .find(b => b.textContent === button)!
+        .dispatchEvent(new win.MouseEvent('click'));
+      return page.posted.at(-1);
+    };
+
+    const word = document.createRange();
+    word.selectNodeContents(lin.firstChild!);
+    expect(select(word, 'Remove')).toMatchObject({ data: { remove: 'Lin' } });
+
+    const sentence = document.createRange();
+    sentence.setStartBefore(lin);
+    sentence.setEndAfter(linFan);
+    expect(select(sentence, 'Replace')).toMatchObject({
+      data: { replace: 'Lin met Lin Fan' },
+    });
+    page.close();
+  });
 });
 
 describe('reader.setChapter', () => {

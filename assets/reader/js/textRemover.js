@@ -137,12 +137,43 @@ window.textRemover = new (function () {
     isUIActive = false;
   }
 
+  /**
+   * The selected text as it is written in the chapter source: glossary
+   * replacements are shown in place of their terms, but Remove, Replace and
+   * the glossary itself work on the source, so whole replacements are mapped
+   * back to the terms they stand for.
+   */
   function getSelectedText() {
     const selection = window.getSelection();
-    if (selection.rangeCount > 0) {
+    if (selection.rangeCount === 0) {
+      return '';
+    }
+    const range = selection.getRangeAt(0);
+    const ancestor = range.commonAncestorContainer;
+    const enclosing = (
+      ancestor.nodeType === Node.ELEMENT_NODE
+        ? ancestor
+        : ancestor.parentElement
+    )?.closest('[data-ln-term]');
+    if (enclosing) {
+      return range.toString().trim() === enclosing.textContent.trim()
+        ? enclosing.dataset.lnTerm
+        : selection.toString().trim();
+    }
+    const fragment = range.cloneContents();
+    const marks = fragment.querySelectorAll('[data-ln-term]');
+    if (!marks.length) {
       return selection.toString().trim();
     }
-    return '';
+    const shown = [...document.querySelectorAll('[data-ln-term]')];
+    for (const mark of marks) {
+      const term = mark.dataset.lnTerm;
+      const whole = shown.find(element => element.dataset.lnTerm === term);
+      if (whole && mark.textContent === whole.textContent) {
+        mark.replaceWith(term);
+      }
+    }
+    return fragment.textContent.trim();
   }
 
   function removeSelectedText() {
@@ -241,12 +272,11 @@ window.textRemover.replaceInChapters = function (from, to) {
   }
   for (const segment of reader.segments) {
     const html = segment.rawHTML;
-    const result = pattern
+    segment.rawHTML = pattern
       ? html.replace(pattern, to)
       : html.split(from).join(to);
-    segment.rawHTML = result;
-    reader.renderChapterHTML(segment);
   }
+  reader.rerenderChapters();
 };
 
 window.textRemover.performRemove = function (text) {
