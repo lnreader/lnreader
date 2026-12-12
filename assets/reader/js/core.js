@@ -1509,7 +1509,11 @@ var textOptions = (function () {
       html = textVide.textVide(rawHTML);
     }
 
-    if (settings.removeExtraParagraphSpacing) {
+    if (
+      settings.removeExtraParagraphSpacing &&
+      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(html)
+    ) {
+      //the AND above↑ verifies if the targeted elements exist in the first place.
       html = html
         .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
         .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
