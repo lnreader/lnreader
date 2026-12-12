@@ -1,0 +1,1 @@
+CREATE INDEX `chapterDownloadedNovelIndex` ON `Chapter` (`novelId`) WHERE "isDownloaded" = 1;

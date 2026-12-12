@@ -24,7 +24,7 @@ export interface ActiveSyncEntities {
 }
 
 export interface MergeSyncResult {
-  importedNovels: Array<{ pluginId: string; path: string }>;
+  importedNovels: { pluginId: string; path: string }[];
 }
 
 const sanitizeRemoteCover = (cover?: string | null): string | null => {
@@ -148,7 +148,9 @@ const sanitizeProgress = (p: unknown): number =>
 const parseTimestampMs = (time?: string | null): number => {
   if (!time) return NaN;
   const normalized =
-    time.includes(' ') && !time.includes('T') ? time.replace(' ', 'T') : time;
+    time.includes(' ') && !time.includes('T')
+      ? `${time.replace(' ', 'T')}Z`
+      : time;
   return new Date(normalized).getTime();
 };
 
@@ -172,7 +174,7 @@ const isTimestampNewer = (
 export const mergeRemoteSyncPayload = async (
   payload: SyncDevicePayload,
 ): Promise<MergeSyncResult> => {
-  const importedNovels: Array<{ pluginId: string; path: string }> = [];
+  const importedNovels: { pluginId: string; path: string }[] = [];
 
   await dbManager.write(async tx => {
     // 1. Reconcile novels & categories
@@ -414,8 +416,8 @@ export const mergeRemoteSyncPayload = async (
               remoteChapter.syncUpdatedAt,
               local.syncUpdatedAt,
             )
-              ? remoteChapter.syncUpdatedAt ?? null
-              : local.syncUpdatedAt ?? null;
+              ? (remoteChapter.syncUpdatedAt ?? null)
+              : (local.syncUpdatedAt ?? null);
           }
 
           const remoteIsNewer = isTimestampNewer(
@@ -423,7 +425,7 @@ export const mergeRemoteSyncPayload = async (
             local.readTime,
           );
           const updatedReadTime = remoteIsNewer
-            ? remoteChapter.readTime ?? local.readTime
+            ? (remoteChapter.readTime ?? local.readTime)
             : local.readTime;
           const updatedPage =
             remoteIsNewer && remoteChapter.page

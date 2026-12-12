@@ -144,7 +144,7 @@ describe('fetchPlugins', () => {
 
     it('treats an error response as a failure', async () => {
       fetchSpy.mockImplementation(
-        async () => ({ ok: false, status: 503 } as Response),
+        async () => ({ ok: false, status: 503 }) as Response,
       );
       jest.mocked(getMMKVObject).mockReturnValueOnce(undefined);
 

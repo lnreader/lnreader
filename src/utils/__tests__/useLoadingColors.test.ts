@@ -6,7 +6,7 @@ jest.mock('@hooks/persisted', () => ({
 }));
 
 const createTheme = (surface: string, onSurface: string) =>
-  ({ surface, onSurface } as ThemeColors);
+  ({ surface, onSurface }) as ThemeColors;
 
 describe('getLoadingColors', () => {
   it.each([

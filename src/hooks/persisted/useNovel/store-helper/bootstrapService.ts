@@ -2,8 +2,10 @@ import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
 import {
   getChapterCount as defaultGetChapterCount,
   getChapterCountSync as defaultGetChapterCountSync,
+  getChapterByPathSync as defaultGetChapterByPathSync,
   getCustomPages as defaultGetCustomPages,
   getFirstUnreadChapter as defaultGetFirstUnreadChapter,
+  getLastReadChapterSync as defaultGetLastReadChapterSync,
   getNovelChaptersSync as defaultGetNovelChaptersSync,
   getPageChapters as defaultGetPageChapters,
   getPageChaptersBatched as defaultGetPageChaptersBatched,
@@ -38,6 +40,8 @@ export interface BootstrapSuccessResult extends ChapterLoadResult {
   pages: string[];
   pageIndex: number;
   scanlators: string[];
+  lastRead?: ChapterInfo;
+  lastReadChanged?: boolean;
 }
 
 export interface BootstrapFailureResult {
@@ -94,6 +98,8 @@ const defaultBootstrapServiceDependencies = {
   insertChapters: defaultInsertChapters,
   getPageChapters: defaultGetPageChapters,
   getFirstUnreadChapter: defaultGetFirstUnreadChapter,
+  getChapterByPathSync: defaultGetChapterByPathSync,
+  getLastReadChapterSync: defaultGetLastReadChapterSync,
   getNovelScanlatorsSync: defaultGetNovelScanlatorsSync,
   getString: defaultGetString,
 } as const;
@@ -122,6 +128,56 @@ export const createBootstrapService = (
     }
 
     return tmpPages.length > 0 ? tmpPages : ['1'];
+  };
+
+  const hasLastReadChanged = (
+    previous: ChapterInfo,
+    next: ChapterInfo,
+  ): boolean =>
+    previous.id !== next.id ||
+    previous.novelId !== next.novelId ||
+    previous.name !== next.name ||
+    previous.unread !== next.unread ||
+    previous.readTime !== next.readTime ||
+    previous.progress !== next.progress ||
+    previous.position !== next.position ||
+    previous.page !== next.page;
+
+  const resolveLastRead = (
+    novelId: number,
+    currentLastRead: ChapterInfo | undefined,
+  ): { lastRead: ChapterInfo | undefined; lastReadChanged: boolean } => {
+    if (currentLastRead) {
+      const hasValidPath =
+        typeof currentLastRead.path === 'string' &&
+        currentLastRead.path.length > 0;
+      const matched = hasValidPath
+        ? deps.getChapterByPathSync(novelId, currentLastRead.path)
+        : undefined;
+      if (matched) {
+        return {
+          lastRead: matched,
+          lastReadChanged: hasLastReadChanged(currentLastRead, matched),
+        };
+      }
+      const fallback = deps.getLastReadChapterSync(novelId);
+      return {
+        lastRead: fallback,
+        lastReadChanged: true,
+      };
+    }
+
+    const fromHistory = deps.getLastReadChapterSync(novelId);
+    if (fromHistory) {
+      return {
+        lastRead: fromHistory,
+        lastReadChanged: true,
+      };
+    }
+    return {
+      lastRead: undefined,
+      lastReadChanged: false,
+    };
   };
 
   const resolveNovel = async (
@@ -339,6 +395,51 @@ export const createBootstrapService = (
     }
   };
 
+  /**
+   * Re-reads every chapter the list has loaded (`loadedBatch` batches), with a
+   * fresh count: writes can change which chapters a filter keeps.
+   */
+  const reloadLoadedChapters = async ({
+    novel,
+    pages,
+    pageIndex,
+    settingsSort,
+    settingsFilter,
+    loadedBatch,
+    excludedScanlators,
+  }: {
+    novel: NovelInfo;
+    pages: string[];
+    pageIndex: number;
+    settingsSort: ChapterOrderKey;
+    settingsFilter: ChapterFilterKey[];
+    loadedBatch: number;
+    excludedScanlators?: string[];
+  }): Promise<Pick<ChapterLoadResult, 'chapters' | 'batchInformation'>> => {
+    const page = pages[pageIndex] ?? '1';
+    const chapterCount = await deps.getChapterCount(
+      novel.id,
+      page,
+      settingsFilter,
+      excludedScanlators,
+    );
+    const total = getLastBatchIndex(chapterCount);
+    const batch = Math.min(Math.max(loadedBatch, 0), total);
+    const chapters = await deps.getPageChapters(
+      novel.id,
+      settingsSort,
+      settingsFilter,
+      page,
+      undefined,
+      (batch + 1) * CHAPTER_BATCH_SIZE,
+      excludedScanlators,
+    );
+    return {
+      chapters,
+      batchInformation: { batch, total, totalChapters: chapterCount },
+    };
+  };
+
   const bootstrapNovelAsync = async ({
     novel,
     novelPath,
@@ -347,6 +448,7 @@ export const createBootstrapService = (
     settingsSort,
     settingsFilter,
     excludedScanlators,
+    lastRead,
   }: {
     novel: NovelInfo | undefined;
     novelPath: string;
@@ -355,6 +457,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     excludedScanlators?: string[];
+    lastRead?: ChapterInfo;
   }): Promise<BootstrapResult> => {
     const key = getBootstrapKey({
       pluginId,
@@ -394,6 +497,7 @@ export const createBootstrapService = (
         });
 
         const scanlators = deps.getNovelScanlatorsSync(resolvedNovel.id);
+        const reconciledLastRead = resolveLastRead(resolvedNovel.id, lastRead);
 
         return {
           ok: true,
@@ -401,6 +505,7 @@ export const createBootstrapService = (
           pages,
           pageIndex: resolvedPageIndex,
           scanlators,
+          ...reconciledLastRead,
           ...chapterState,
         } satisfies BootstrapSuccessResult;
       } catch (error) {
@@ -425,6 +530,7 @@ export const createBootstrapService = (
     settingsSort,
     settingsFilter,
     excludedScanlators,
+    lastRead,
   }: {
     novel: NovelInfo | undefined;
     novelPath: string;
@@ -433,6 +539,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     excludedScanlators?: string[];
+    lastRead?: ChapterInfo;
   }): BootstrapResult => {
     try {
       const novel = !_novel?.id
@@ -452,7 +559,7 @@ export const createBootstrapService = (
         settingsFilter.length === 0 &&
         pages.length === 1 &&
         (!excludedScanlators || excludedScanlators.length === 0)
-          ? novel.totalChapters ?? 0
+          ? (novel.totalChapters ?? 0)
           : deps.getChapterCountSync(
               novel.id,
               page,
@@ -487,6 +594,7 @@ export const createBootstrapService = (
         excludedScanlators,
       );
       const scanlators = deps.getNovelScanlatorsSync(novel.id);
+      const reconciledLastRead = resolveLastRead(novel.id, lastRead);
 
       return {
         ok: true,
@@ -497,6 +605,7 @@ export const createBootstrapService = (
         batchInformation,
         firstUnreadChapter: unread ?? undefined,
         scanlators,
+        ...reconciledLastRead,
       } satisfies BootstrapSuccessResult;
     } catch (error) {
       return {
@@ -511,6 +620,7 @@ export const createBootstrapService = (
     getChaptersForPage,
     getNextChapterBatch,
     loadUpToBatch,
+    reloadLoadedChapters,
     bootstrapNovelAsync,
     bootstrapNovelSync,
   };

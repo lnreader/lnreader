@@ -155,14 +155,14 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 4,
   },
+  // The Compose list item supplies the 16dp start inset itself.
   snippetRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingEnd: 16,
   },
   switchItem: {
     flex: 1,
-    paddingHorizontal: 0,
   },
   actionButtons: {
     flexDirection: 'row',

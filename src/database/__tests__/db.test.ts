@@ -812,7 +812,14 @@ describe('production migrations', () => {
         '20261122113536_ancient_darkhawk',
         '20261122122157_open_dexter_bennett',
         '20261127101323_pink_scream',
+        '20261201101744_downloaded_chapter_index',
+        '20261207194930_blushing_barracuda',
       ]);
+      expect(
+        sqlite
+          .executeRawSync('PRAGMA index_list(Chapter)')
+          .some(([, name]) => name === 'chapterDownloadedNovelIndex'),
+      ).toBe(true);
     } finally {
       sqlite.close();
     }

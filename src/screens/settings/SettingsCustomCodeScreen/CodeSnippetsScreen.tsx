@@ -42,8 +42,8 @@ const CodeSnippetsScreen: React.FC<CodeSnippetsScreenProps> = ({
   const { codeSnippetsCSS, codeSnippetsJS } = useChapterReaderSettings();
   const snippetName =
     snippetIndex !== undefined && snippetIndex >= 0
-      ? (language === 'css' ? codeSnippetsCSS : codeSnippetsJS)[snippetIndex]
-          ?.name ?? ''
+      ? ((language === 'css' ? codeSnippetsCSS : codeSnippetsJS)[snippetIndex]
+          ?.name ?? '')
       : '';
   const layout = useWindowDimensions();
 

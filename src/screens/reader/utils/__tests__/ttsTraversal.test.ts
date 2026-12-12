@@ -9,7 +9,10 @@ class TestElement {
   readonly childNodes: TestNodeList;
   readonly children: TestElement[];
 
-  constructor(readonly nodeName: string, childNodes: TestNode[]) {
+  constructor(
+    readonly nodeName: string,
+    childNodes: TestNode[],
+  ) {
     this.childNodes = [...childNodes] as TestNodeList;
     this.childNodes.item = index => this.childNodes[index];
     this.children = childNodes.filter(

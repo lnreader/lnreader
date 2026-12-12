@@ -28,7 +28,7 @@ const ReaderStack = ({ route }) => {
   // The reader has a background of its own, so the screen is given the same one
   // to keep the app background from showing while the chapter is pushed.
   const { theme: readerBackground } = useChapterReaderSettings();
-  // eslint-disable-next-line react-hooks/refs
+  // oxlint-disable-next-line react/refs
   const routeParams = route?.params ?? params.current;
 
   return (

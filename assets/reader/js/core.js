@@ -631,8 +631,7 @@ van.derive(() => {
   }
 });
 
-var pageReader;
-window.pageReader = pageReader = new (function () {
+window.pageReader = new (function () {
   const config =
     typeof initialPageReaderConfig === 'undefined'
       ? {}
@@ -658,13 +657,15 @@ window.pageReader = pageReader = new (function () {
     );
     this.chapterEnding.style.transition = 'unset';
     if (bool) {
-      this.chapterEnding.style.transform = `translateX(${left ? -200 : 0}vw)`;
-      requestAnimationFrame(() => {
-        if (!instant && !noAnim) {
-          this.chapterEnding.style.transition = 'transform 200ms';
-        }
+      if (instant || noAnim) {
         this.chapterEnding.style.transform = 'translateX(-100vw)';
-      });
+      } else {
+        this.chapterEnding.style.transform = `translateX(${left ? -200 : 0}vw)`;
+        requestAnimationFrame(() => {
+          this.chapterEnding.style.transition = 'transform 200ms';
+          this.chapterEnding.style.transform = 'translateX(-100vw)';
+        });
+      }
       this.chapterEndingVisible.val = true;
     } else {
       if (!instant && !noAnim) {
@@ -1432,7 +1433,10 @@ window.addEventListener('load', () => {
   };
 
   const onTouchMove = e => {
-    if (reader.generalSettings.val.pageReader) {
+    if (
+      reader.generalSettings.val.pageReader &&
+      !reader.generalSettings.val.pageReaderDisableAnimation
+    ) {
       const diffX =
         (e.changedTouches[0].screenX - this.initialX) / reader.layoutWidth;
       reader.chapterElement.style.transition = 'unset';
@@ -1448,10 +1452,6 @@ window.addEventListener('load', () => {
       if (Math.abs(diffX) > 8 || Math.abs(diffY) > 8) {
         pageReader.ignoreClickUntil = Date.now() + 400;
       }
-      reader.chapterElement.style.transition = reader.generalSettings.val
-        .pageReaderDisableAnimation
-        ? 'none'
-        : 'transform 200ms';
       reader.chapterElement.style.removeProperty('transition');
       const diffXPercentage = diffX / reader.layoutWidth;
       if (diffXPercentage < -0.3) {
@@ -1481,7 +1481,7 @@ window.addEventListener('load', () => {
     if (
       reader.generalSettings.val.swipeGestures &&
       Math.abs(diffX) > Math.abs(diffY) * 2 &&
-      Math.abs(diffX) > 180
+      Math.abs(diffX) > Math.min(120, reader.layoutWidth * 0.25)
     ) {
       if (diffX < 0 && this.initialX >= window.innerWidth / 2) {
         e.preventDefault();
@@ -1509,7 +1509,11 @@ var textOptions = (function () {
       html = textVide.textVide(rawHTML);
     }
 
-    if (settings.removeExtraParagraphSpacing) {
+    if (
+      settings.removeExtraParagraphSpacing &&
+      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(html)
+    ) {
+      //the AND above↑ verifies if the targeted elements exist in the first place.
       html = html
         .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
         .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex

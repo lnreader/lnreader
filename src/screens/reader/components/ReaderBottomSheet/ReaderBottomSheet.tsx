@@ -15,7 +15,7 @@ import BottomSheet, {
   BottomSheetRef,
   useTabScrollables,
 } from '@components/BottomSheet/BottomSheet';
-import { List, TopTabBar } from '@components';
+import { List, SwitchItem, TopTabBar } from '@components';
 import {
   useAppSettings,
   useChapterGeneralSettings,
@@ -24,7 +24,6 @@ import {
 import SheetTabView from '@components/BottomSheet/SheetTabView';
 import { getString } from '@i18n/translations';
 
-import ReaderSheetPreferenceItem from './ReaderSheetPreferenceItem';
 import TextSizeSlider from './TextSizeSlider';
 import ReaderThemeSelector from './ReaderThemeSelector';
 import ReaderTextAlignSelector from './ReaderTextAlignSelector';
@@ -148,19 +147,19 @@ const navigationPreferences: GeneralPreference[] = [
   },
 ];
 
+const volumeButtonsPreferences: GeneralPreference[] = [
+  {
+    key: 'invertVolumeButtons',
+    label: 'invertVolumeButtons',
+    description: 'invertVolumeButtonsDescription',
+  },
+];
+
 const scrollModePreferences: GeneralPreference[] = [
   {
     key: 'infiniteScroll',
     label: 'infiniteScroll',
     description: 'infiniteScrollDescription',
-  },
-];
-
-const pagedModePreferences: GeneralPreference[] = [
-  {
-    key: 'pageReaderInvertVolumeButtons',
-    label: 'invertVolumeButtons',
-    description: 'invertVolumeButtonsDescription',
   },
 ];
 
@@ -177,7 +176,7 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
 
   const renderPreference = useCallback(
     (item: GeneralPreference) => (
-      <ReaderSheetPreferenceItem
+      <SwitchItem
         key={item.key}
         description={
           item.description
@@ -209,14 +208,21 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
         {getString('readerScreen.bottomSheet.navigation')}
       </List.SubHeader>
       {navigationPreferences.map(item => {
+        if (item.key === 'useVolumeButtons') {
+          return (
+            <React.Fragment key={item.key}>
+              {renderPreference(item)}
+              {settings.useVolumeButtons &&
+                volumeButtonsPreferences.map(renderPreference)}
+            </React.Fragment>
+          );
+        }
         if (item.key === 'pageReader') {
           return (
             <React.Fragment key={item.key}>
               {renderPreference(item)}
-              {(settings.pageReader
-                ? pagedModePreferences
-                : scrollModePreferences
-              ).map(renderPreference)}
+              {!settings.pageReader &&
+                scrollModePreferences.map(renderPreference)}
             </React.Fragment>
           );
         }

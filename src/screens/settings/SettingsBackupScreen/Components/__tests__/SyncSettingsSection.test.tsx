@@ -108,9 +108,13 @@ describe('SyncSettingsSection', () => {
       />,
     );
 
-    expect(screen.getByText('backupScreen.sync.title')).toBeTruthy();
-    expect(screen.getByText('backupScreen.sync.enableSync')).toBeTruthy();
-    expect(screen.queryByText('backupScreen.sync.syncNow')).toBeNull();
+    expect(
+      screen.getByText('backupScreen.sync.title', {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('backupScreen.sync.enableSync')).toBeTruthy();
+    expect(screen.queryByLabelText('backupScreen.sync.syncNow')).toBeNull();
   });
 
   it('prompts sign in modal if user toggles sync without google account', async () => {
@@ -124,7 +128,7 @@ describe('SyncSettingsSection', () => {
       />,
     );
 
-    const toggle = screen.getByText('backupScreen.sync.enableSync');
+    const toggle = screen.getByLabelText('backupScreen.sync.enableSync');
     fireEvent.press(toggle);
 
     await waitFor(() => {
@@ -143,7 +147,7 @@ describe('SyncSettingsSection', () => {
       />,
     );
 
-    const toggle = screen.getByText('backupScreen.sync.enableSync');
+    const toggle = screen.getByLabelText('backupScreen.sync.enableSync');
     fireEvent.press(toggle);
 
     await waitFor(() => {
@@ -167,8 +171,8 @@ describe('SyncSettingsSection', () => {
       />,
     );
 
-    expect(screen.getByText('backupScreen.sync.syncNow')).toBeTruthy();
-    const syncNowBtn = screen.getByText('backupScreen.sync.syncNow');
+    expect(screen.getByLabelText('backupScreen.sync.syncNow')).toBeTruthy();
+    const syncNowBtn = screen.getByLabelText('backupScreen.sync.syncNow');
     fireEvent.press(syncNowBtn);
 
     await waitFor(() => {
@@ -190,7 +194,7 @@ describe('SyncSettingsSection', () => {
       />,
     );
 
-    const syncNowBtn = screen.getByText('backupScreen.sync.syncNow');
+    const syncNowBtn = screen.getByLabelText('backupScreen.sync.syncNow');
     fireEvent.press(syncNowBtn);
 
     await waitFor(() => {
@@ -214,7 +218,7 @@ describe('SyncSettingsSection', () => {
       />,
     );
 
-    const syncNowBtn = screen.getByText('backupScreen.sync.syncNow');
+    const syncNowBtn = screen.getByLabelText('backupScreen.sync.syncNow');
     fireEvent.press(syncNowBtn);
 
     await waitFor(() => {
