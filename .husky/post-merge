@@ -1,0 +1,2 @@
+#!/bin/sh
+[ -z "$SEI_HOOK_CHAINED" ] && [ -f "$HOME/.sei/hooks/post-merge" ] && SEI_HOOK_CHAINED=1 sh "$HOME/.sei/hooks/post-merge" "$@"

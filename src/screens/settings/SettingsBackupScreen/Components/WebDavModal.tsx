@@ -328,7 +328,6 @@ export default function WebDavModal({
       case WebDavStep.CONNECTED:
         return (
           <RemoteConnectedStep
-            theme={theme}
             onBackup={() => setStep(WebDavStep.CREATE_BACKUP)}
             onRestore={() => setStep(WebDavStep.RESTORE_BACKUP)}
             onEditConfig={() => setStep(WebDavStep.CONFIGURE)}
