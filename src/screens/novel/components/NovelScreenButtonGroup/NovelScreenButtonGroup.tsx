@@ -7,9 +7,16 @@ import { useNavigation } from '@react-navigation/native';
 import { useBoolean } from '@hooks';
 import { ThemeColors } from '@theme/types';
 import { getString } from '@i18n/translations';
+import { getErrorMessage } from '@utils/error';
+import { showToast } from '@utils/showToast';
 import SetCategoryModal from '../SetCategoriesModal';
 import { NovelScreenProps } from '@navigators/types';
-import { useTrackedNovel, useTracker } from '@hooks/persisted';
+import {
+  removeNovelsFromLibrary,
+  useTrackedNovel,
+  useTracker,
+} from '@hooks/persisted';
+import { ConfirmationDialog } from '@components';
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { MaterialDesignIconName } from '@type/icon';
 import { useNovelAction } from '@screens/novel/NovelContext';
@@ -77,7 +84,7 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
   theme,
 }) => {
   const { inLibrary, isLocal } = novel;
-  const { navigate } = useNavigation<NovelScreenProps['navigation']>();
+  const { goBack, navigate } = useNavigation<NovelScreenProps['navigation']>();
   const { tracker } = useTracker();
   const { trackedNovel } = useTrackedNovel(novel.id);
   const setNovel = useNovelAction('setNovel');
@@ -112,6 +119,21 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
     setFalse: closeSetCategoryModal,
   } = useBoolean();
   const nextUpdateDialog = useBoolean();
+  const localRemovalDialog = useBoolean();
+
+  // An imported novel is deleted when it leaves the library, so ask first and
+  // close its screen once it is gone.
+  const isDeletedOnRemoval = !!inLibrary && !!isLocal && novel.id !== 'NO_ID';
+  const handleRemoveLocalNovel = async () => {
+    if (novel.id === 'NO_ID') return;
+    try {
+      await removeNovelsFromLibrary([novel.id]);
+      await refetchLibrary();
+      goBack();
+    } catch (error) {
+      showToast(getErrorMessage(error));
+    }
+  };
 
   const showNextUpdate = inLibrary && !isLocal;
   const fetchInterval = novel.fetchInterval ?? 0;
@@ -137,7 +159,9 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
       <View style={styles.buttonGroupContainer}>
         <Button
           theme={theme}
-          onPress={handleFollowNovel}
+          onPress={
+            isDeletedOnRemoval ? localRemovalDialog.setTrue : handleFollowNovel
+          }
           onLongPress={showSetCategoryModal}
           icon={inLibrary ? 'heart' : 'heart-outline'}
           label={getString(
@@ -193,6 +217,14 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
           onIntervalChange={handleIntervalChange}
         />
       ) : null}
+      <ConfirmationDialog
+        visible={isDeletedOnRemoval && localRemovalDialog.value}
+        title={getString('libraryScreen.removeSelectedTitle')}
+        message={getString('libraryScreen.removeImportedMessage')}
+        confirmLabel={getString('common.remove')}
+        onConfirm={handleRemoveLocalNovel}
+        onDismiss={localRemovalDialog.setFalse}
+      />
       {novel.id !== 'NO_ID' && setCategoryModalVisible ? (
         <SetCategoryModal
           novelIds={[novel.id]}

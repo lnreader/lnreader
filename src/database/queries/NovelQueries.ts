@@ -301,11 +301,29 @@ export const switchNovelToLibraryQuery = async (
 
 /**
  * Removes multiple novels from the library and clears their categories.
+ * Imported novels have no source to load them from again, so their rows are
+ * deleted instead of being kept as cached novels.
+ *
+ * @returns The deleted imported novels, whose files the caller removes.
  */
-export const removeNovelsFromLibrary = async (novelIds: number[]) => {
-  if (!novelIds.length) return;
+export const removeNovelsFromLibrary = async (
+  novelIds: number[],
+): Promise<Pick<NovelInfo, 'id' | 'pluginId' | 'path'>[]> => {
+  if (!novelIds.length) return [];
 
-  await dbManager.write(async tx => {
+  const deletedNovels = await dbManager.write(async tx => {
+    const localNovels = await tx
+      .select({
+        id: novelSchema.id,
+        pluginId: novelSchema.pluginId,
+        path: novelSchema.path,
+      })
+      .from(novelSchema)
+      .where(
+        and(inArray(novelSchema.id, novelIds), eq(novelSchema.isLocal, true)),
+      )
+      .all();
+
     await tx
       .update(novelSchema)
       .set({ inLibrary: false })
@@ -316,8 +334,25 @@ export const removeNovelsFromLibrary = async (novelIds: number[]) => {
       .delete(novelCategorySchema)
       .where(inArray(novelCategorySchema.novelId, novelIds))
       .run();
+
+    if (localNovels.length) {
+      const localNovelIds = localNovels.map(novel => novel.id);
+      // Deleting the novels first leaves the chapter delete trigger no stats
+      // to recount.
+      await tx
+        .delete(novelSchema)
+        .where(inArray(novelSchema.id, localNovelIds))
+        .run();
+      await tx
+        .delete(chapterSchema)
+        .where(inArray(chapterSchema.novelId, localNovelIds))
+        .run();
+    }
+
+    return localNovels;
   });
   showToast(getString('browseScreen.removeFromLibrary'));
+  return deletedNovels;
 };
 
 export const getCachedNovels = async (): Promise<NovelInfo[]> => {

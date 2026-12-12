@@ -1,8 +1,13 @@
 import './mocks';
-import { deleteCachedNovels, useNovel } from '@hooks/persisted/useNovel';
+import {
+  deleteCachedNovels,
+  removeNovelsFromLibrary,
+  useNovel,
+} from '@hooks/persisted/useNovel';
 import {
   getCachedNovels as _getCachedNovels,
   deleteCachedNovels as _deleteCachedNovels,
+  removeNovelsFromLibrary as _removeNovelsFromLibrary,
 } from '@database/queries/NovelQueries';
 import NativeFile from '@modules/native-file';
 import { NOVEL_STORAGE } from '@utils/Storages';
@@ -116,5 +121,49 @@ describe('deleteCachedNovels', () => {
     await deleteCachedNovels();
 
     expect(_deleteCachedNovels).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('removeNovelsFromLibrary', () => {
+  const localNovel = {
+    id: 20,
+    pluginId: 'local',
+    path: `${NOVEL_STORAGE}/local/20`,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    MMKVStorage.clearAll();
+    (NativeFile.exists as jest.Mock).mockReturnValue(true);
+  });
+
+  it('deletes the files and saved state of imported novels it removed', async () => {
+    (_removeNovelsFromLibrary as jest.Mock).mockResolvedValue([localNovel]);
+    MMKVStorage.set(`${TRACKED_NOVEL_PREFIX}_${localNovel.id}`, 'tracked');
+    const settingsKey = keyContract.settings({
+      pluginId: localNovel.pluginId,
+      novelPath: localNovel.path,
+    });
+    MMKVStorage.set(settingsKey, JSON.stringify({ filter: [] }));
+
+    await removeNovelsFromLibrary([localNovel.id, 21]);
+
+    expect(_removeNovelsFromLibrary).toHaveBeenCalledWith([localNovel.id, 21]);
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      `${NOVEL_STORAGE}/local/${localNovel.id}`,
+    );
+    expect(
+      MMKVStorage.contains(`${TRACKED_NOVEL_PREFIX}_${localNovel.id}`),
+    ).toBe(false);
+    expect(MMKVStorage.contains(settingsKey)).toBe(false);
+  });
+
+  it('leaves files alone when no imported novel was removed', async () => {
+    (_removeNovelsFromLibrary as jest.Mock).mockResolvedValue([]);
+
+    await removeNovelsFromLibrary([21]);
+
+    expect(NativeFile.unlink).not.toHaveBeenCalled();
   });
 });

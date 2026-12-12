@@ -481,6 +481,63 @@ describe('NovelQueries', () => {
 
       expect(associations).toHaveLength(0);
     });
+
+    it('deletes imported novels with their chapters and keeps others cached', async () => {
+      const testDb = getTestDb();
+      const localNovelId = await insertTestNovel(testDb, {
+        inLibrary: true,
+        isLocal: true,
+        pluginId: 'local',
+        path: '/novels/local/1',
+      });
+      const onlineNovelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, localNovelId, { isDownloaded: true });
+      await insertTestChapter(testDb, localNovelId, { isDownloaded: true });
+      const onlineChapterId = await insertTestChapter(testDb, onlineNovelId);
+      await insertTestNovelCategory(
+        testDb,
+        localNovelId,
+        BUILT_IN_CATEGORY_IDS.local,
+      );
+
+      const deletedNovels = await removeNovelsFromLibrary([
+        localNovelId,
+        onlineNovelId,
+      ]);
+
+      expect(deletedNovels).toEqual([
+        { id: localNovelId, pluginId: 'local', path: '/novels/local/1' },
+      ]);
+      expect(await getNovelById(localNovelId)).toBeUndefined();
+      const localChapters = await testDb.drizzleDb
+        .select()
+        .from(chapterSchema)
+        .where(eq(chapterSchema.novelId, localNovelId))
+        .all();
+      expect(localChapters).toHaveLength(0);
+      const localAssociations = await testDb.drizzleDb
+        .select()
+        .from(novelCategorySchema)
+        .where(eq(novelCategorySchema.novelId, localNovelId))
+        .all();
+      expect(localAssociations).toHaveLength(0);
+
+      expect(Boolean((await getNovelById(onlineNovelId))?.inLibrary)).toBe(
+        false,
+      );
+      const onlineChapters = await testDb.drizzleDb
+        .select({ id: chapterSchema.id })
+        .from(chapterSchema)
+        .where(eq(chapterSchema.novelId, onlineNovelId))
+        .all();
+      expect(onlineChapters).toEqual([{ id: onlineChapterId }]);
+    });
+
+    it('returns no novels to clean up when none are imported', async () => {
+      const novelId = await insertTestNovel(getTestDb(), { inLibrary: true });
+
+      await expect(removeNovelsFromLibrary([novelId])).resolves.toEqual([]);
+    });
   });
 
   describe('getCachedNovels', () => {
