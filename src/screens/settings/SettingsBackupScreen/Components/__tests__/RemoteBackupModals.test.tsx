@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@test-utils';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import * as driveApi from '@api/drive';
 import * as webDavApi from '@api/webdav';
 import * as s3Api from '@api/s3';
 import {
@@ -9,6 +11,7 @@ import { getS3Config, useS3Backup } from '@hooks/persisted/useS3Backup';
 import { backgroundTasks } from '@services/backgroundTasks';
 import { defaultTheme } from '@theme/md3/defaultTheme';
 import type { ThemeColors } from '@theme/types';
+import GoogleDriveModal from '../GoogleDriveModal';
 import WebDavModal from '../WebDavModal';
 import S3Modal from '../S3Modal';
 
@@ -54,6 +57,20 @@ jest.mock('@api/webdav', () => ({
   deleteBackup: jest.fn(),
 }));
 
+jest.mock('@api/drive', () => ({
+  DRIVE_ROOT_FOLDER_NAME: 'LNReader',
+  getBackups: jest.fn(),
+  makeDir: jest.fn(),
+}));
+
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPreviousSignIn: jest.fn(),
+    getCurrentUser: jest.fn(),
+  },
+}));
+
 jest.mock('@api/s3', () => ({
   DEFAULT_S3_PREFIX: 'LNReader/',
   DEFAULT_S3_REGION: 'us-east-1',
@@ -81,6 +98,92 @@ jest.mock('@services/backgroundTasks', () => ({
 jest.mock('@utils/showToast', () => ({
   showToast: jest.fn(),
 }));
+
+describe('GoogleDriveModal', () => {
+  const closeModal = jest.fn();
+  const folder = {
+    kind: 'drive#file',
+    id: 'folder',
+    name: 'my-backup.backup',
+    parents: ['root'],
+    createdTime: '2026-12-07T10:00:00Z',
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(GoogleSignin.hasPreviousSignIn).mockReturnValue(true);
+    jest.mocked(GoogleSignin.getCurrentUser).mockReturnValue({
+      user: {
+        id: 'user',
+        name: 'Reader',
+        email: 'reader@example.com',
+        photo: null,
+        familyName: null,
+        givenName: null,
+      },
+      scopes: ['https://www.googleapis.com/auth/drive.file'],
+      idToken: null,
+      serverAuthCode: null,
+    });
+  });
+
+  it('shows the account and restores the original Drive folder from its list row', async () => {
+    jest.mocked(driveApi.getBackups).mockResolvedValue([folder]);
+    render(
+      <GoogleDriveModal visible theme={testTheme} closeModal={closeModal} />,
+    );
+
+    expect(screen.getByText('reader@example.com')).toBeTruthy();
+    expect(driveApi.getBackups).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText('Restore'));
+
+    expect(screen.getByRole('header', { name: 'Restore backup' })).toBeTruthy();
+    fireEvent.press(await screen.findByRole('button', { name: /^my-backup,/ }));
+
+    expect(closeModal).toHaveBeenCalledTimes(1);
+    expect(backgroundTasks.enqueue).toHaveBeenCalledWith({
+      name: 'DRIVE_RESTORE',
+      data: folder,
+    });
+  });
+
+  it('prepares the named Drive folder before queuing the selected contents', async () => {
+    jest
+      .mocked(driveApi.makeDir)
+      .mockResolvedValueOnce({ ...folder, id: 'root', name: 'LNReader' })
+      .mockResolvedValueOnce(folder);
+    render(
+      <GoogleDriveModal visible theme={testTheme} closeModal={closeModal} />,
+    );
+
+    fireEvent.press(screen.getByText('Backup'));
+    expect(screen.getByRole('header', { name: 'Create backup' })).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Backup name'), ' my-backup ');
+    fireEvent.press(screen.getByText('Settings'));
+    fireEvent.press(screen.getByText('Backup'));
+
+    await waitFor(() => {
+      expect(backgroundTasks.enqueue).toHaveBeenCalledWith({
+        name: 'DRIVE_BACKUP',
+        data: {
+          backupFolder: folder,
+          options: {
+            library: true,
+            settings: false,
+            plugins: true,
+            downloadedFiles: true,
+          },
+        },
+      });
+    });
+    expect(driveApi.makeDir).toHaveBeenNthCalledWith(1, 'LNReader');
+    expect(driveApi.makeDir).toHaveBeenNthCalledWith(
+      2,
+      'my-backup.backup',
+      'root',
+    );
+  });
+});
 
 describe('WebDavModal', () => {
   const closeModal = jest.fn();
@@ -160,7 +263,7 @@ describe('WebDavModal', () => {
     render(<WebDavModal visible theme={testTheme} closeModal={closeModal} />);
 
     fireEvent.press(screen.getByText('Backup'));
-    const input = screen.getByPlaceholderText('Backup name');
+    const input = screen.getByLabelText('Backup name');
     fireEvent.changeText(input, 'my-cloud-backup');
     fireEvent.press(screen.getByText('Backup'));
 

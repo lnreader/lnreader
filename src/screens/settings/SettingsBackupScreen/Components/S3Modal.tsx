@@ -392,7 +392,6 @@ export default function S3Modal({ visible, theme, closeModal }: S3ModalProps) {
       case S3Step.CONNECTED:
         return (
           <RemoteConnectedStep
-            theme={theme}
             onBackup={() => setStep(S3Step.CREATE_BACKUP)}
             onRestore={() => setStep(S3Step.RESTORE_BACKUP)}
             onEditConfig={() => setStep(S3Step.CONFIGURE)}

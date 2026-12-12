@@ -8,13 +8,7 @@ import {
 } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { TextInput } from 'react-native-paper';
-import {
-  Button,
-  ConfirmationDialog,
-  Dialog,
-  EmptyView,
-  IconButtonV2,
-} from '@components';
+import { Button, ConfirmationDialog, Dialog, IconButtonV2 } from '@components';
 import { useAppSettings } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import {
@@ -60,40 +54,41 @@ export const stripZipExtension = (name: string): string =>
   name.replace(/\.zip$/i, '');
 
 export function RemoteConnectedStep({
-  theme,
   onBackup,
   onRestore,
   onEditConfig,
   onDisconnect,
+  disconnectLabel = getString('backupScreen.disconnect'),
 }: {
-  theme: ThemeColors;
   onBackup: () => void;
   onRestore: () => void;
-  onEditConfig: () => void;
+  onEditConfig?: () => void;
   onDisconnect: () => void;
+  disconnectLabel?: string;
 }) {
   return (
     <>
-      <Button
-        title={getString('common.backup')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={onBackup}
-      />
-      <Button
-        title={getString('common.restore')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={onRestore}
-      />
-      <Button
-        title={getString('backupScreen.editConfiguration')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={onEditConfig}
-      />
-      <Button
-        title={getString('backupScreen.disconnect')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={onDisconnect}
-      />
+      <View style={styles.connectedActions}>
+        <Button
+          mode="outlined"
+          title={getString('common.backup')}
+          onPress={onBackup}
+        />
+        <Button
+          mode="outlined"
+          title={getString('common.restore')}
+          onPress={onRestore}
+        />
+      </View>
+      <Dialog.Actions style={styles.actions}>
+        {onEditConfig ? (
+          <Dialog.Action
+            title={getString('backupScreen.editConfiguration')}
+            onPress={onEditConfig}
+          />
+        ) : null}
+        <Dialog.Action title={disconnectLabel} onPress={onDisconnect} />
+      </Dialog.Actions>
     </>
   );
 }
@@ -102,10 +97,12 @@ export function RemoteCreateBackupStep({
   theme,
   onCancel,
   onConfirm,
+  preparing = false,
 }: {
   theme: ThemeColors;
   onCancel: () => void;
   onConfirm: (backupName: string, options: BackupOptions) => void;
+  preparing?: boolean;
 }) {
   const [backupName, setBackupName] = useState(
     () => `lnreader_backup_${Date.now()}`,
@@ -118,33 +115,46 @@ export function RemoteCreateBackupStep({
     <>
       <TextInput
         value={backupName}
-        placeholder={getString('backupScreen.backupName')}
+        label={getString('backupScreen.backupName')}
+        accessibilityLabel={getString('backupScreen.backupName')}
         onChangeText={setBackupName}
         mode="outlined"
-        underlineColor={theme.outline}
-        theme={{ colors: { ...theme } }}
-        placeholderTextColor={theme.onSurfaceDisabled}
+        theme={{
+          colors: {
+            ...theme,
+            background: theme.surfaceContainerHigh ?? theme.surface,
+          },
+        }}
+        disabled={preparing}
       />
       <BackupOptionsList
+        disabled={preparing}
         onChange={setOptions}
         options={options}
         theme={theme}
       />
-      <View style={styles.footerContainer}>
-        <Button
+      <Dialog.Actions style={styles.actions}>
+        <Dialog.Action
+          disabled={preparing}
+          title={getString('common.cancel')}
+          onPress={onCancel}
+        />
+        <Dialog.Action
           disabled={
-            backupName.trim().length === 0 || !hasSelectedBackupOption(options)
+            preparing ||
+            backupName.trim().length === 0 ||
+            !hasSelectedBackupOption(options)
           }
+          loading={preparing}
           title={getString('common.backup')}
           onPress={() => onConfirm(backupName.trim(), options)}
         />
-        <Button title={getString('common.cancel')} onPress={onCancel} />
-      </View>
+      </Dialog.Actions>
     </>
   );
 }
 
-export function RemoteRestoreBackupStep({
+export function RemoteRestoreBackupStep<Item extends RemoteBackupListItem>({
   theme,
   loadBackups,
   loadErrorKey,
@@ -152,24 +162,30 @@ export function RemoteRestoreBackupStep({
   onDelete,
   onRestore,
   onCancel,
+  displayName = stripZipExtension,
 }: {
   theme: ThemeColors;
-  loadBackups: () => Promise<RemoteBackupListItem[]>;
+  loadBackups: () => Promise<Item[]>;
   loadErrorKey:
     | 'backupScreen.webdav.loadBackupsFailed'
-    | 'backupScreen.s3.loadBackupsFailed';
-  deleteErrorKey:
-    | 'backupScreen.webdav.deleteFailed'
-    | 'backupScreen.s3.deleteFailed';
-  onDelete: (item: RemoteBackupListItem) => Promise<void>;
-  onRestore: (item: RemoteBackupListItem) => void;
+    | 'backupScreen.s3.loadBackupsFailed'
+    | 'backupScreen.drive.loadBackupsFailed';
+  onRestore: (item: Item) => void;
   onCancel: () => void;
-}) {
-  const [backupList, setBackupList] = useState<RemoteBackupListItem[]>([]);
+  displayName?: (name: string) => string;
+} & (
+  | {
+      onDelete: (item: Item) => Promise<void>;
+      deleteErrorKey:
+        | 'backupScreen.webdav.deleteFailed'
+        | 'backupScreen.s3.deleteFailed';
+    }
+  | { onDelete?: undefined; deleteErrorKey?: undefined }
+)) {
+  const [backupList, setBackupList] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
-  const [pendingDelete, setPendingDelete] =
-    useState<RemoteBackupListItem | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Item | null>(null);
   const { dateFormat = 'default', relativeTimestamps = true } =
     useAppSettings();
 
@@ -199,7 +215,7 @@ export function RemoteRestoreBackupStep({
   }, [loadBackups, loadErrorKey]);
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!pendingDelete) {
+    if (!pendingDelete || !onDelete) {
       return;
     }
     try {
@@ -213,24 +229,6 @@ export function RemoteRestoreBackupStep({
     }
   }, [deleteErrorKey, onDelete, pendingDelete]);
 
-  const emptyComponent = useCallback(() => {
-    if (loading) {
-      return (
-        <ActivityIndicator
-          style={styles.loading}
-          size="large"
-          color={theme.primary}
-        />
-      );
-    }
-    return (
-      <EmptyView
-        description={loadError ?? getString('backupScreen.noBackupFound')}
-        theme={theme}
-      />
-    );
-  }, [loading, loadError, theme]);
-
   return (
     <>
       <Dialog.ScrollArea>
@@ -239,7 +237,7 @@ export function RemoteRestoreBackupStep({
           data={backupList}
           keyExtractor={item => item.id}
           renderItem={({ item }) => {
-            const displayName = stripZipExtension(item.name);
+            const name = displayName(item.name);
             const parts: string[] = [];
             if (item.lastModified) {
               parts.push(
@@ -256,7 +254,7 @@ export function RemoteRestoreBackupStep({
               <View style={[styles.backupRow, { borderColor: theme.outline }]}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={displayName}
+                  accessibilityLabel={subtitle ? `${name}, ${subtitle}` : name}
                   android_ripple={{ color: theme.rippleColor }}
                   style={styles.backupRowMain}
                   onPress={() => onRestore(item)}
@@ -265,7 +263,7 @@ export function RemoteRestoreBackupStep({
                     numberOfLines={1}
                     style={[styles.backupRowTitle, { color: theme.primary }]}
                   >
-                    {displayName}
+                    {name}
                   </Text>
                   {subtitle ? (
                     <Text
@@ -279,59 +277,73 @@ export function RemoteRestoreBackupStep({
                     </Text>
                   ) : null}
                 </Pressable>
-                <IconButtonV2
-                  name="delete-outline"
-                  color={theme.error}
-                  size={22}
-                  theme={theme}
-                  onPress={() => setPendingDelete(item)}
-                />
+                {onDelete ? (
+                  <IconButtonV2
+                    name="delete-outline"
+                    color={theme.error}
+                    size={22}
+                    theme={theme}
+                    onPress={() => setPendingDelete(item)}
+                  />
+                ) : null}
               </View>
             );
           }}
-          ListEmptyComponent={emptyComponent}
+          ListEmptyComponent={
+            <View style={styles.restoreStatus}>
+              {loading ? (
+                <ActivityIndicator size="large" color={theme.primary} />
+              ) : (
+                <Text
+                  style={[styles.statusText, { color: theme.onSurfaceVariant }]}
+                >
+                  {loadError ?? getString('backupScreen.noBackupFound')}
+                </Text>
+              )}
+            </View>
+          }
         />
       </Dialog.ScrollArea>
-      <View style={styles.footerContainer}>
-        <Button title={getString('common.cancel')} onPress={onCancel} />
-      </View>
-      <ConfirmationDialog
-        visible={pendingDelete !== null}
-        title={getString('backupScreen.deleteBackupTitle')}
-        message={
-          pendingDelete
-            ? getString('backupScreen.deleteBackupMessage', {
-                name: stripZipExtension(pendingDelete.name),
-              })
-            : undefined
-        }
-        confirmLabel={getString('common.delete')}
-        onConfirm={handleConfirmDelete}
-        onDismiss={() => setPendingDelete(null)}
-      />
+      <Dialog.Actions style={styles.actions}>
+        <Dialog.Action title={getString('common.cancel')} onPress={onCancel} />
+      </Dialog.Actions>
+      {pendingDelete ? (
+        <ConfirmationDialog
+          visible
+          title={getString('backupScreen.deleteBackupTitle')}
+          message={getString('backupScreen.deleteBackupMessage', {
+            name: displayName(pendingDelete.name),
+          })}
+          confirmLabel={getString('common.delete')}
+          onConfirm={handleConfirmDelete}
+          onDismiss={() => setPendingDelete(null)}
+        />
+      ) : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  actions: { marginTop: 0 },
   backupList: {
     flexGrow: 1,
-    paddingBottom: 8,
-    paddingHorizontal: 4,
+    gap: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
   },
   backupRow: {
     alignItems: 'center',
     borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
-    marginVertical: 4,
     overflow: 'hidden',
-    paddingLeft: 12,
-    paddingRight: 4,
   },
   backupRowMain: {
     flex: 1,
-    paddingVertical: 10,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   backupRowMeta: {
     fontSize: 12,
@@ -341,15 +353,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  btnOutline: {
-    borderWidth: 1,
-    marginVertical: 4,
+  connectedActions: {
+    gap: 8,
   },
-  footerContainer: {
-    flexDirection: 'row-reverse',
-    marginTop: 16,
+  restoreStatus: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 64,
+    paddingVertical: 12,
   },
-  loading: {
-    marginVertical: 24,
-  },
+  statusText: { textAlign: 'center' },
 });
