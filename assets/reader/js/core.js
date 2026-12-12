@@ -1622,11 +1622,46 @@ var textOptions = (function () {
 
   reader.segments[0].appliedHTML = reader.segments[0].rawHTML;
 
+  /**
+   * Re-renders chapters that are already on the page after their text or the
+   * text options changed. Speech holds references into the old markup, so it
+   * is stopped, and the user's custom JS is applied again to the new markup.
+   */
+  reader.rerenderChapters = (
+    segments = reader.segments,
+    settings = reader.generalSettings.val,
+  ) => {
+    const changed = segments.filter(segment =>
+      reader.renderChapterHTML(segment, settings),
+    );
+    if (!changed.length) {
+      return false;
+    }
+    if (window.tts?.started) {
+      window.tts.stop();
+    }
+    for (const segment of changed) {
+      try {
+        window.lnApplyCustomJS?.(segment.element);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    return true;
+  };
+
+  // The first render happens before the page's own custom JS run.
+  let initialRender = true;
   van.derive(() => {
     const settings = reader.generalSettings.val;
-    let changed = false;
-    for (const segment of reader.segments) {
-      changed = reader.renderChapterHTML(segment, settings) || changed;
+    let changed;
+    if (initialRender) {
+      initialRender = false;
+      changed = reader.segments
+        .map(segment => reader.renderChapterHTML(segment, settings))
+        .some(Boolean);
+    } else {
+      changed = reader.rerenderChapters(reader.segments, settings);
     }
     if (!changed) {
       return;
