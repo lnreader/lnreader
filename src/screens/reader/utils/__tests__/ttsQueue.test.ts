@@ -69,6 +69,16 @@ describe('background TTS queue', () => {
     ['【Status Window】', 'Status Window'],
     ['（注）【第12章】', '注 第12章'],
     ['『再见！』他说。', '再见！ 他说。'],
+    ['كيف حالك؟', 'كيف حالك؟'],
+    ['क्या हुआ।', 'क्या हुआ।'],
+    ['نعم، لا؛ ربما', 'نعم، لا؛ ربما'],
+    ['یہ کتاب ہے۔', 'یہ کتاب ہے۔'],
+    ['जय हो॥', 'जय हो॥'],
+    ['¿Qué pasa? ¡Hola!', '¿Qué pasa? ¡Hola!'],
+    ['Ինչպե՞ս ես', 'Ինչպե՞ս ես'],
+    ['ሰላም ነው።', 'ሰላም ነው።'],
+    ['【كيف حالك؟】', 'كيف حالك؟'],
+    ['[क्या हुआ।]', 'क्या हुआ।'],
   ])('matches the WebView symbol rules for %s', (input, expected) => {
     expect(normalizeTtsText(input)).toBe(expected);
   });

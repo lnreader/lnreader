@@ -282,16 +282,13 @@ window.tts = new (function () {
       // but < and > are also comparisons (HP<30%, 1 < 2), so only a pair that
       // touches no letter or digit outside and ends on a non-space inside goes.
       .replace(/(?<![\p{L}\p{N}])<([^<>]*[^\s<>])>(?![\p{L}\p{N}])/gu, ' $1 ')
-      // Drop decorative symbols engines pronounce literally (brackets,
-      // asterisks, bullets, box-drawing, ...). Glyphs that carry meaning
-      // (currencies, math relations, @/＠, ° § · … ‰ ‱ ′ ″ ∞, CJK and
-      // fullwidth sentence punctuation) survive alongside prose punctuation,
-      // quotes, dashes, and word characters, so a [?] marker keeps its
-      // meaningful question mark while the brackets go.
-      .replace(
-        /(?![%$+/@＠&=°§·…×÷<>≤≥≈≠±‰€£¥₹₩¢。、！？；：，．･＋／＝％＆＜＞￥＄〜～√⁄⋅‱′″∞.,!?;:'"“”‘’\-‐‑‒–—―−⁓⸺⸻﹘﹣－])[\p{S}\p{P}\p{C}]/gu,
-        ' ',
-      )
+      // Drop only the decoration engines pronounce literally: brackets of
+      // every script (Unicode Ps/Pe), asterisks, bullets, and the box-drawing,
+      // block, geometric-shape, star and dingbat ranges (U+2500-U+27BF, less
+      // the circled digits U+2776-U+2793, which are numbers).
+      // Everything else, including sentence punctuation in any script, stays,
+      // so a [?] marker keeps its question mark while the brackets go.
+      .replace(/[\p{Ps}\p{Pe}*＊⁎⁑⁂•‣◦⁃∙\u2500-\u2775\u2794-\u27bf]/gu, ' ')
       .replace(/\s*([.,!?;:])\s*/g, '$1 ')
       .replace(/\s+/g, ' ')
       .trim()

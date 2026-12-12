@@ -275,6 +275,24 @@ describe('reader TTS traversal', () => {
       expect(tts.normalizeText('✦✦✦')).toBe('');
       expect(tts.normalizeText('***')).toBe('');
     });
+
+    it.each([
+      ['كيف حالك؟', 'كيف حالك؟'],
+      ['क्या हुआ।', 'क्या हुआ।'],
+      ['نعم، لا؛ ربما', 'نعم، لا؛ ربما'],
+      ['یہ کتاب ہے۔', 'یہ کتاب ہے۔'],
+      ['जय हो॥', 'जय हो॥'],
+      ['¿Qué pasa? ¡Hola!', '¿Qué pasa? ¡Hola!'],
+      ['Ինչպե՞ս ես', 'Ինչպե՞ս ես'],
+      ['ሰላም ነው።', 'ሰላም ነው።'],
+      ['【كيف حالك؟】', 'كيف حالك؟'],
+      ['[क्या हुआ।]', 'क्या हुआ।'],
+    ])(
+      'keeps sentence punctuation from other scripts in %s',
+      (input, expected) => {
+        expect(tts.normalizeText(input)).toBe(expected);
+      },
+    );
   });
 
   it('queues paragraphs wrapped in spans only once', () => {

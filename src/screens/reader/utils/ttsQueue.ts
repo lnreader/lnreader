@@ -41,10 +41,7 @@ export const normalizeTtsText = (text: string) => {
     // builds the queue for the chapter shown in the WebView.
     .replace(/\.{2,}/g, '…')
     .replace(/(?<![\p{L}\p{N}])<([^<>]*[^\s<>])>(?![\p{L}\p{N}])/gu, ' $1 ')
-    .replace(
-      /(?![%$+/@＠&=°§·…×÷<>≤≥≈≠±‰€£¥₹₩¢。、！？；：，．･＋／＝％＆＜＞￥＄〜～√⁄⋅‱′″∞.,!?;:'"“”‘’\-‐‑‒–—―−⁓⸺⸻﹘﹣－])[\p{S}\p{P}\p{C}]/gu,
-      ' ',
-    )
+    .replace(/[\p{Ps}\p{Pe}*＊⁎⁑⁂•‣◦⁃∙\u2500-\u2775\u2794-\u27bf]/gu, ' ')
     .replace(/\s*([.,!?;:])\s*/g, '$1 ')
     .replace(/\s+/g, ' ')
     .trim()
