@@ -17,13 +17,24 @@ export function useLiveQuery<T extends ExecutableSelect>(
   type ReturnValue = Awaited<ReturnType<T['all']>>;
 
   const { sql: sqlString, params } = query.toSQL();
-  const paramsKey = JSON.stringify(params);
   const fireOnKey = JSON.stringify(fireOn);
   const callbackRef = useRef(callback);
 
-  const [data, setData] = useState<ReturnValue>(
-    () => db.executeSync(sqlString, params as any[]).rows as ReturnValue,
-  );
+  const queryKey = JSON.stringify([sqlString, params]);
+  const readSnapshot = () => ({
+    queryKey,
+    rows: db.executeSync(
+      sqlString,
+      params as Parameters<typeof db.executeSync>[1],
+    ).rows as ReturnValue,
+  });
+  const [snapshot, setSnapshot] = useState(readSnapshot);
+  const currentSnapshot =
+    snapshot.queryKey === queryKey ? snapshot : readSnapshot();
+  if (currentSnapshot !== snapshot) {
+    setSnapshot(currentSnapshot);
+  }
+  const data = currentSnapshot.rows;
 
   useEffect(() => {
     callbackRef.current = callback;
@@ -34,17 +45,27 @@ export function useLiveQuery<T extends ExecutableSelect>(
   }, [data]);
 
   useEffect(() => {
+    let active = true;
     const unsubscribe = db.reactiveExecute({
       query: sqlString,
-      arguments: params as any[],
+      arguments: params,
       fireOn,
       callback: (result: { rows: ReturnValue }) => {
-        setData(result.rows);
+        if (active) {
+          setSnapshot(previous =>
+            previous.queryKey === queryKey
+              ? { queryKey, rows: result.rows }
+              : previous,
+          );
+        }
       },
     });
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [sqlString, paramsKey, fireOnKey]);
+  }, [queryKey, fireOnKey]);
 
   return data;
 }

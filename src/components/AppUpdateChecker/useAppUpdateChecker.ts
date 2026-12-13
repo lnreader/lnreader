@@ -76,8 +76,7 @@ const shouldCheckForUpdate = (): boolean => {
 };
 
 const isNewerVersion = (versionTag: string): boolean => {
-  const normalizedVersion = versionTag.replace(/[^\d.]/, '');
-  return newer(normalizedVersion, `${version}`);
+  return newer(versionTag, version);
 };
 
 export const useAppUpdateChecker = (): AppUpdate => {

@@ -7,7 +7,8 @@ export type NonFatalErrorSource =
   | 'js.unhandled'
   | 'reader.infiniteScroll'
   | 'reader.loadChapter'
-  | 'reader.ttsTransition';
+  | 'reader.ttsTransition'
+  | 'reader.ttsVoices';
 
 const TRUNCATION_SUFFIX = '... [truncated]';
 const FINGERPRINT_SLICE_CHARS = 256;

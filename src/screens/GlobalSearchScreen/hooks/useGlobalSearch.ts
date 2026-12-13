@@ -1,6 +1,6 @@
 import { compareStrings } from '@utils/compareStrings';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import debounce from 'lodash-es/debounce';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getErrorMessage } from '@utils/error';
 
 import { NovelItem, PluginItem } from '@plugins/types';
 import { getPlugin } from '@plugins/pluginManager';
@@ -27,181 +27,116 @@ export const useGlobalSearch = ({
   defaultSearchText,
   hasResultsOnly = false,
 }: Props) => {
-  const isMounted = useRef(true); //if user closes the search screen, cancel the search
-  const isFocused = useRef(true); //if the user opens a sub-screen (e.g. novel screen), pause the search
-  const lastSearch = useRef(''); //if the user changes search, cancel running searches
-  useEffect(
-    () => () => {
-      isMounted.current = false;
-    },
-    [],
-  );
+  const isFocused = useRef(false);
+  const resumeSearch = useRef<() => void>(undefined);
+  const plugins = useFilteredInstalledPlugins();
+  const { globalSearchConcurrency = 1 } = useBrowseSettings();
+  const [search, setSearch] = useState<{
+    text: string;
+    results: GlobalSearchResult[];
+  }>();
+  const searchResults =
+    search?.text === defaultSearchText ? (search?.results ?? []) : [];
+
   useFocusEffect(
     useCallback(() => {
       isFocused.current = true;
-
-      return () => (isFocused.current = false);
+      resumeSearch.current?.();
+      return () => {
+        isFocused.current = false;
+      };
     }, []),
   );
 
-  const filteredInstalledPlugins = useFilteredInstalledPlugins();
+  useEffect(() => {
+    if (!defaultSearchText || resolveSharedUrl(defaultSearchText)) {
+      return;
+    }
 
-  const [searchResults, setSearchResults] = useState<GlobalSearchResult[]>([]);
-  const [progress, setProgress] = useState(0);
+    const searchText = defaultSearchText;
+    let active = true;
+    let next = 0;
+    let running = 0;
+    const sources = [...plugins].sort((a, b) => compareStrings(a.name, b.name));
+    const concurrency = Math.max(1, Math.floor(globalSearchConcurrency));
 
-  const { globalSearchConcurrency = 1 } = useBrowseSettings();
-
-  const globalSearch = useCallback(
-    (searchText: string) => {
-      if (lastSearch.current === searchText) {
-        return;
+    async function searchPlugin(source: PluginItem) {
+      let result: GlobalSearchResult;
+      try {
+        const plugin = getPlugin(source.id);
+        if (!plugin) throw new Error(`Unknown plugin: ${source.id}`);
+        const novels = await plugin.searchNovels(searchText, 1);
+        result = { plugin: source, novels, isLoading: false };
+      } catch (error) {
+        result = {
+          plugin: source,
+          novels: [],
+          isLoading: false,
+          error: getErrorMessage(error),
+        };
       }
-      lastSearch.current = searchText;
-      const defaultResult: GlobalSearchResult[] = filteredInstalledPlugins.map(
-        plugin => ({
-          isLoading: true,
+
+      if (active) {
+        setSearch(previous =>
+          previous?.text === searchText
+            ? {
+                text: searchText,
+                results: previous.results.map(entry =>
+                  entry.plugin.id === source.id ? result : entry,
+                ),
+              }
+            : previous,
+        );
+      }
+    }
+
+    function schedule() {
+      while (
+        active &&
+        isFocused.current &&
+        running < concurrency &&
+        next < sources.length
+      ) {
+        running++;
+        void searchPlugin(sources[next++]).then(() => {
+          running--;
+          schedule();
+        });
+      }
+    }
+
+    const timer = setTimeout(() => {
+      setSearch({
+        text: searchText,
+        results: sources.map(plugin => ({
           plugin,
           novels: [],
-          error: null,
-        }),
-      );
-
-      setSearchResults(defaultResult.sort(novelResultSorter));
-      setProgress(0);
-
-      let running = 0;
-
-      async function searchInPlugin(_plugin: PluginItem) {
-        try {
-          const plugin = getPlugin(_plugin.id);
-          if (!plugin) {
-            throw new Error(`Unknown plugin: ${_plugin.id}`);
-          }
-          const res = await plugin.searchNovels(searchText, 1);
-
-          setSearchResults(prevState =>
-            prevState
-              .map(prevResult =>
-                prevResult.plugin.id === plugin.id
-                  ? { ...prevResult, novels: res, isLoading: false }
-                  : { ...prevResult },
-              )
-              .sort(novelResultSorter),
-          );
-        } catch (error: any) {
-          const errorMessage = error?.message || String(error);
-          setSearchResults(prevState =>
-            prevState
-              .map(prevResult =>
-                prevResult.plugin.id === _plugin.id
-                  ? {
-                      ...prevResult,
-                      novels: [],
-                      isLoading: false,
-                      error: errorMessage,
-                    }
-                  : { ...prevResult },
-              )
-              .sort(novelResultSorter),
-          );
-        }
-      }
-
-      //Sort so we load the plugins results in the same order as they show on the list
-      const filteredSortedInstalledPlugins = [...filteredInstalledPlugins].sort(
-        (a, b) => compareStrings(a.name, b.name),
-      );
-
-      (async () => {
-        if (globalSearchConcurrency > 1) {
-          for (const _plugin of filteredSortedInstalledPlugins) {
-            while (running >= globalSearchConcurrency || !isFocused.current) {
-              await new Promise(resolve => setTimeout(resolve, 100));
-            }
-            if (!isMounted.current || lastSearch.current !== searchText) {
-              break;
-            }
-            running++;
-            searchInPlugin(_plugin)
-              .then(() => {
-                running--;
-                if (lastSearch.current === searchText) {
-                  setProgress(
-                    prevState =>
-                      prevState + 1 / filteredInstalledPlugins.length,
-                  );
-                }
-              })
-              .catch(() => {
-                running--;
-              });
-          }
-        } else {
-          for (const _plugin of filteredSortedInstalledPlugins) {
-            if (!isMounted.current || lastSearch.current !== searchText) {
-              break;
-            }
-            while (!isFocused.current) {
-              await new Promise(resolve => setTimeout(resolve, 100));
-            }
-            await searchInPlugin(_plugin);
-            if (lastSearch.current === searchText) {
-              setProgress(
-                prevState => prevState + 1 / filteredInstalledPlugins.length,
-              );
-            }
-          }
-        }
-      })();
-    },
-    [filteredInstalledPlugins, globalSearchConcurrency],
-  );
-
-  const debouncedGlobalSearch = useMemo(
-    () => debounce(globalSearch, 300), // oxlint-disable-line react/refs
-    [globalSearch],
-  );
-
-  useEffect(() => {
-    if (defaultSearchText) {
-      // URL text is handled by the screen's explicit submit flow
-      // (button / keyboard submit); never search or navigate for it.
-      const sharedUrlResult = resolveSharedUrl(defaultSearchText);
-      if (!sharedUrlResult) {
-        debouncedGlobalSearch(defaultSearchText);
-      }
-    }
+          isLoading: true,
+        })),
+      });
+      resumeSearch.current = schedule;
+      schedule();
+    }, 300);
 
     return () => {
-      debouncedGlobalSearch.cancel();
+      active = false;
+      clearTimeout(timer);
+      resumeSearch.current = undefined;
     };
-  }, [defaultSearchText, debouncedGlobalSearch]);
+  }, [defaultSearchText, globalSearchConcurrency, plugins]);
 
-  const filteredSearchResults = useMemo(() => {
-    if (!hasResultsOnly) {
-      return searchResults;
-    }
-    return searchResults.filter(
-      result => !result.isLoading && !result.error && result.novels.length > 0,
-    );
-  }, [searchResults, hasResultsOnly]);
-
-  return { searchResults: filteredSearchResults, globalSearch, progress };
+  const withResults = searchResults.filter(result => result.novels.length > 0);
+  const progress = searchResults.length
+    ? searchResults.filter(result => !result.isLoading).length /
+      searchResults.length
+    : 0;
+  return {
+    searchResults: hasResultsOnly
+      ? withResults
+      : [
+          ...withResults,
+          ...searchResults.filter(result => result.novels.length === 0),
+        ],
+    progress,
+  };
 };
-
-function novelResultSorter(
-  { novels: a, plugin: { name: aName } }: GlobalSearchResult,
-  { novels: b, plugin: { name: bName } }: GlobalSearchResult,
-) {
-  if (!a.length && !b.length) {
-    return compareStrings(aName, bName);
-  }
-  if (!a.length) {
-    return 1;
-  }
-  if (!b.length) {
-    return -1;
-  }
-
-  return compareStrings(aName, bName);
-}

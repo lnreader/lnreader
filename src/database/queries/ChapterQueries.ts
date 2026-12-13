@@ -616,7 +616,7 @@ const novelChaptersQuery = (
     .where(
       chapterConditions(novelId, page || undefined, filter, excludedScanlators),
     )
-    .orderBy(chapterOrderToSQL(sort))
+    .orderBy(chapterOrderToSQL(sort), asc(chapterSchema.id))
     .limit(limit);
 
 export const getNovelChapters = (
@@ -782,7 +782,7 @@ export const getPageChapters = async (
     .$dynamic();
 
   if (sort) {
-    query.orderBy(chapterOrderToSQL(sort));
+    query.orderBy(chapterOrderToSQL(sort), asc(chapterSchema.id));
   }
   if (limit !== undefined) {
     query.limit(limit);
@@ -799,6 +799,7 @@ export const getPageChapterIds = async (
   filter?: ChapterFilterKey[],
   page?: string,
   excludedScanlators?: string[],
+  sort?: ChapterOrderKey,
 ): Promise<number[]> => {
   const conditions = chapterConditions(
     novelId,
@@ -807,11 +808,15 @@ export const getPageChapterIds = async (
     excludedScanlators,
   );
 
-  const rows = await dbManager
+  const query = dbManager
     .select({ id: chapterSchema.id })
     .from(chapterSchema)
     .where(conditions)
-    .all();
+    .$dynamic();
+  if (sort) {
+    query.orderBy(chapterOrderToSQL(sort), asc(chapterSchema.id));
+  }
+  const rows = await query.all();
 
   return rows.map(chapter => chapter.id);
 };

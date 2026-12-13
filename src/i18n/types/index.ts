@@ -611,6 +611,7 @@ export interface StringMap {
   'novelScreen.jumpToChapterModal.chapterName': 'string';
   'novelScreen.jumpToChapterModal.chapterNumber': 'string';
   'novelScreen.jumpToChapterModal.description': 'string';
+  'novelScreen.jumpToChapterModal.error.chapterNotInList': 'string';
   'novelScreen.jumpToChapterModal.error.validChapterName': 'string';
   'novelScreen.jumpToChapterModal.error.validChapterNumber': 'string';
   'novelScreen.jumpToChapterModal.jumpToChapter': 'string';

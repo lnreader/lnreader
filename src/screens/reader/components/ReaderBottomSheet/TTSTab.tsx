@@ -1,3 +1,4 @@
+import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import { compareStrings } from '@utils/compareStrings';
 import React, { Ref, useEffect, useState, useCallback, useMemo } from 'react';
 import {
@@ -306,7 +307,10 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
 
   const { tts, setChapterReaderSettings } = useChapterReaderSettings();
   const [engines, setEngines] = useState<TtsEngine[]>([]);
-  const [voices, setVoices] = useState<TtsVoice[]>([]);
+  const [voiceList, setVoiceList] = useState<{
+    engineName: string | undefined;
+    voices: TtsVoice[];
+  }>();
   const [engineModalVisible, setEngineModalVisible] = useState(false);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
   const [dragRate, setDragRate] = useState<number>();
@@ -321,10 +325,25 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
 
   // Voices belong to a specific engine, so refetch whenever it changes.
   const engineName = tts?.engine?.name;
+  const voices =
+    voiceList?.engineName === engineName ? (voiceList?.voices ?? []) : [];
   useEffect(() => {
-    Tts.getVoices(engineName).then(res => {
-      setVoices([...res].sort((a, b) => compareStrings(a.name, b.name)));
-    });
+    let active = true;
+    Tts.getVoices(engineName)
+      .then(result => {
+        if (active) {
+          setVoiceList({
+            engineName,
+            voices: [...result].sort((a, b) => compareStrings(a.name, b.name)),
+          });
+        }
+      })
+      .catch(error => {
+        if (active) recordNonFatalError('reader.ttsVoices', error);
+      });
+    return () => {
+      active = false;
+    };
   }, [engineName]);
 
   const handleEngineSelect = useCallback(

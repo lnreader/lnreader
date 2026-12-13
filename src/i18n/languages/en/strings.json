@@ -714,6 +714,7 @@
       "chapterNumber": "Chapter Number",
       "description": "Search by chapter number or name, then choose whether to open it or scroll to it in the chapter list.",
       "error": {
+        "chapterNotInList": "This chapter is outside the current page or filters.",
         "validChapterName": "Enter a valid chapter name",
         "validChapterNumber": "Enter a valid chapter number"
       },

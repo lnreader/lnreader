@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { getString } from '@i18n/translations';
 import { Dialog, SwitchItem } from '@components';
@@ -11,14 +11,14 @@ import { NovelScreenProps } from '@navigators/types';
 import {
   getNovelChaptersByNumber,
   getNovelChaptersByName,
+  getPageChapterIds,
 } from '@database/queries/ChapterQueries';
 import {
   LegendList,
   LegendListRenderItemProps,
 } from '@legendapp/list/react-native';
 import type { NativeChapterListRef } from '@components/NativeChapterList';
-import { useNovelAction, useNovelValue } from '../NovelContext';
-import { CHAPTER_BATCH_SIZE } from '@database/constants';
+import { useNovelStoreApi } from '../NovelContext';
 
 interface JumpToChapterModalProps {
   hideModal: () => void;
@@ -37,16 +37,8 @@ const JumpToChapterModal = ({
 }: JumpToChapterModalProps) => {
   const minNumber = 1;
 
-  const loadedChapters = useNovelValue('chapters');
-  const loadedChaptersRef = useRef(loadedChapters);
-  useEffect(() => {
-    loadedChaptersRef.current = loadedChapters;
-  }, [loadedChapters]);
+  const store = useNovelStoreApi();
   const requestIdRef = useRef(0);
-  const batchInformation = useNovelValue('batchInformation');
-  const loadUpToBatch = useNovelAction('loadUpToBatch');
-
-  const maxNumber = batchInformation.totalChapters ?? -1;
   const theme = useTheme();
   const {
     reduceAppAnimations = false,
@@ -81,67 +73,52 @@ const JumpToChapterModal = ({
     });
   };
 
-  const scrollToChapter = async (chap: ChapterInfo, requestId: number) => {
-    const loadedIndex = loadedChapters.findIndex(c => c.id === chap.id);
-    if (loadedIndex >= 0) {
-      onDismiss();
-      chapterListRef.current?.scrollToIndex({
-        animated: !reduceAppAnimations,
-        index: loadedIndex,
-        viewPosition: 0.5,
-      });
-      return;
-    }
-
-    if ((chap.position ?? -1) >= 0) {
-      const targetBatch = Math.floor((chap.position ?? 0) / CHAPTER_BATCH_SIZE);
-      await loadUpToBatch(targetBatch);
-      if (requestId !== requestIdRef.current) {
+  const scrollToChapter = async (
+    chapterIds: ReadonlySet<number>,
+    requestId: number,
+  ) => {
+    const { chapters, novelSettings, pages, pageIndex } = store.getState();
+    let index = chapters.findIndex(chapter => chapterIds.has(chapter.id));
+    if (index < 0) {
+      const ids = await getPageChapterIds(
+        novel.id,
+        novelSettings.filter,
+        pages[pageIndex],
+        novelSettings.excludedScanlators,
+        novelSettings.sort,
+      );
+      const current = store.getState();
+      if (
+        requestId !== requestIdRef.current ||
+        current.pages[current.pageIndex] !== pages[pageIndex] ||
+        current.novelSettings !== novelSettings
+      ) {
         return;
       }
+      index = ids.findIndex(id => chapterIds.has(id));
+    }
 
-      await new Promise<void>(resolve => {
-        setTimeout(() => {
-          if (requestId !== requestIdRef.current) {
-            resolve();
-            return;
-          }
-
-          const resolvedIndex = loadedChaptersRef.current.findIndex(
-            chapter => chapter.id === chap.id,
-          );
-          if (resolvedIndex < 0) {
-            setError(
-              getString(
-                'novelScreen.jumpToChapterModal.error.validChapterNumber',
-              ),
-            );
-            resolve();
-            return;
-          }
-
-          onDismiss();
-          chapterListRef.current?.scrollToIndex({
-            animated: !reduceAppAnimations,
-            index: resolvedIndex,
-            viewPosition: 0.5,
-          });
-          resolve();
-        }, 0);
-      });
+    if (index < 0) {
+      setError(
+        getString('novelScreen.jumpToChapterModal.error.chapterNotInList'),
+      );
       return;
     }
 
-    setError(
-      getString('novelScreen.jumpToChapterModal.error.validChapterNumber'),
-    );
+    onDismiss();
+    // The native list requests the batch when the target placeholder binds.
+    chapterListRef.current?.scrollToIndex({
+      animated: !reduceAppAnimations,
+      index,
+      viewPosition: 0.5,
+    });
   };
 
   const runChapterAction = async (chapter: ChapterInfo, requestId: number) => {
     if (openChapter) {
       navigateToChapter(chapter);
     } else {
-      await scrollToChapter(chapter, requestId);
+      await scrollToChapter(new Set([chapter.id]), requestId);
     }
   };
 
@@ -201,36 +178,37 @@ const JumpToChapterModal = ({
 
     const query = text.trim();
     const requestId = ++requestIdRef.current;
-    const hasKnownMax = maxNumber >= minNumber;
     setError('');
     setResult([]);
     setSearching(true);
     try {
       if (!mode) {
         const num = Number(query);
-        if (
-          Number.isInteger(num) &&
-          num >= minNumber &&
-          (!hasKnownMax || num <= maxNumber)
-        ) {
+        if (Number.isSafeInteger(num) && num >= minNumber) {
           const chapters = await getNovelChaptersByNumber(novel.id, num);
           if (requestId !== requestIdRef.current) {
             return;
           }
 
           if (chapters.length > 0) {
-            await runChapterAction(chapters[0], requestId);
+            if (openChapter) {
+              const { pages, pageIndex } = store.getState();
+              const chapter = chapters.find(
+                candidate => candidate.page === pages[pageIndex],
+              );
+              navigateToChapter(chapter ?? chapters[0]);
+            } else {
+              await scrollToChapter(
+                new Set(chapters.map(chapter => chapter.id)),
+                requestId,
+              );
+            }
             return;
           }
         }
 
-        const range = hasKnownMax
-          ? `${minNumber}–${maxNumber}`
-          : `≥ ${minNumber}`;
         setError(
-          `${getString(
-            'novelScreen.jumpToChapterModal.error.validChapterNumber',
-          )} (${range})`,
+          getString('novelScreen.jumpToChapterModal.error.validChapterNumber'),
         );
         return;
       }
@@ -293,9 +271,6 @@ const JumpToChapterModal = ({
     setSearching(false);
   };
 
-  const hasKnownMax = maxNumber >= minNumber;
-  const inputPlaceholder =
-    !mode && hasKnownMax ? `${minNumber}–${maxNumber}` : undefined;
   const listExtraData = useMemo(
     () => ({ openChapter, searching }),
     [openChapter, searching],
@@ -343,7 +318,6 @@ const JumpToChapterModal = ({
                   mode="outlined"
                   onChangeText={onChangeText}
                   onSubmitEditing={() => void onSubmit()}
-                  placeholder={inputPlaceholder}
                   returnKeyType="search"
                   theme={inputTheme}
                   value={text}
