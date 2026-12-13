@@ -54,10 +54,12 @@ const loadReader = async ({
   pageReader = false,
   customJS = '',
   bionicReading = false,
+  removeExtraParagraphSpacing = false,
 }: {
   pageReader?: boolean;
   customJS?: string;
   bionicReading?: boolean;
+  removeExtraParagraphSpacing?: boolean;
 } = {}) => {
   const posted: Posted[] = [];
   const scrollCalls: number[] = [];
@@ -82,6 +84,7 @@ const loadReader = async ({
           chapterGeneralSettings: {
             pageReader,
             bionicReading,
+            removeExtraParagraphSpacing,
             TTSEnable: true,
             verticalSeekbar: true,
           },
@@ -274,6 +277,15 @@ describe('reader seekbar', () => {
 });
 
 describe('reader.setChapter', () => {
+  it('removes extra spacing from markup written as sanitize-html outputs it', async () => {
+    const page = await loadReader({ removeExtraParagraphSpacing: true });
+
+    await page.setChapter(2, 0, '<p>One\u00a0</p><br /><br /><br /><p>Two</p>');
+
+    expect(page.chapterElement().innerHTML).toBe('<p>One</p><p>Two</p>');
+    page.close();
+  });
+
   it('bolds word prefixes without changing HTML tags, attributes, comments, or entities', async () => {
     const page = await loadReader({ bionicReading: true });
 

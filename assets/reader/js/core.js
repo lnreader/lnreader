@@ -83,6 +83,17 @@ window.reader = new (function () {
    * current chapter in it.
    */
   this.hostSegment = this.segments[0];
+  /**
+   * Chapters sent after the page loads arrive as sanitize-html wrote them
+   * (`<br />`, raw U+00A0), not as the browser serializes the first one
+   * (`<br>`, `&nbsp;`). Text options match the browser form, so new markup is
+   * round-tripped through an inert template to get the same form.
+   */
+  this.normalizeHTML = html => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return template.innerHTML;
+  };
   Object.defineProperty(this, 'rawHTML', {
     get: () => this.segments[0].rawHTML,
     set: value => {
@@ -958,7 +969,12 @@ window.continuousScroll = new (function () {
     element.className = 'LNReader-chapter-continued';
     element.dataset.chapterId = chapter.id;
 
-    const segment = { chapter, element, divider, rawHTML: html };
+    const segment = {
+      chapter,
+      element,
+      divider,
+      rawHTML: reader.normalizeHTML(html),
+    };
     reader.renderChapterHTML(segment);
     const readerUI = document.getElementById('reader-ui');
     document.body.insertBefore(divider, readerUI);
@@ -1232,7 +1248,7 @@ function showChapter(
     reader.nextChapter = undefined;
     reader.prevChapter = undefined;
     reader.chapterEndingVisible.val = false;
-    reader.rawHTML = html;
+    reader.rawHTML = reader.normalizeHTML(html);
     textOptions.render();
     if (typeof window.lnApplyCustomJS === 'function') {
       try {
