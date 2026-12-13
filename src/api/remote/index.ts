@@ -15,13 +15,18 @@ export const upload = (
   filename: string,
   sourceDirPath: string,
 ) => {
-  const url = `${host}/upload/${backupFolder}${PATH_SEPARATOR}${filename}`;
+  const url = `${host}/upload/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
   return NativeZipArchive.remoteZip(sourceDirPath, url, {});
 };
 
 export const list = (host: string): Promise<string[]> => {
   const url = host + '/list';
-  return fetchTimeout(url, { headers: commonHeaders }).then(res => res.json());
+  return fetchTimeout(url, { headers: commonHeaders }).then(res => {
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return res.json();
+  });
 };
 
 export const download = async (
@@ -30,6 +35,6 @@ export const download = async (
   filename: string,
   distDirPath: string,
 ) => {
-  const url = `${host}/download/${backupFolder}${PATH_SEPARATOR}${filename}`;
+  const url = `${host}/download/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
   return NativeZipArchive.remoteUnzip(distDirPath, url, {});
 };

@@ -333,8 +333,13 @@ class NativeZipArchiveModule : Module() {
         val connection = URL(urlString).openConnection() as HttpURLConnection
         try {
           connection.requestMethod = "GET"
+          connection.connectTimeout = CONNECT_TIMEOUT_MS
+          connection.readTimeout = READ_TIMEOUT_MS
           headers.forEach { (key, value) ->
             connection.setRequestProperty(key, value)
+          }
+          if (connection.responseCode != 200) {
+            throw Exception("Network request failed")
           }
           val createdDirectories = mutableSetOf<String>()
           ZipInputStream(connection.inputStream).use { zis ->
@@ -346,11 +351,7 @@ class NativeZipArchiveModule : Module() {
                 FileOutputStream(newFile).use { fos -> zis.copyTo(fos, COPY_BUFFER_SIZE) }
               }
           }
-          if (connection.responseCode == 200) {
-            promise.resolve(null)
-          } else {
-            throw Exception("Network request failed")
-          }
+          promise.resolve(null)
         } catch (e: Exception) {
           promise.reject("REMOTE_UNZIP_FAILED", e.message ?: "Remote unzip failed", e)
         } finally {
@@ -364,6 +365,8 @@ class NativeZipArchiveModule : Module() {
         val connection = URL(urlString).openConnection() as HttpURLConnection
         try {
           connection.requestMethod = "POST"
+          connection.connectTimeout = CONNECT_TIMEOUT_MS
+          connection.readTimeout = READ_TIMEOUT_MS
           headers.forEach { (key, value) ->
             connection.setRequestProperty(key, value)
           }
@@ -385,6 +388,8 @@ class NativeZipArchiveModule : Module() {
 
   private companion object {
     const val COPY_BUFFER_SIZE = 64 * 1024
+    const val CONNECT_TIMEOUT_MS = 15_000
+    const val READ_TIMEOUT_MS = 60_000
     const val MAX_ENTRY_BYTES = 1024 * 1024
     // A restore reads novel files through readArchiveFile, four at a time.
     // This matches its 16 MiB read-ahead budget; the largest novel file in a
