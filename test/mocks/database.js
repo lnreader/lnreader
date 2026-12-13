@@ -63,7 +63,7 @@ jest.mock('@database/queries/LibraryQueries', () => ({
 }));
 
 jest.mock('@database/queries/RepositoryQueries', () => ({
-  getRepositoriesFromDb: jest.fn(),
+  getRepositoriesQuery: jest.fn(),
   isRepoUrlDuplicated: jest.fn(),
   createRepository: jest.fn(),
   deleteRepositoryById: jest.fn(),

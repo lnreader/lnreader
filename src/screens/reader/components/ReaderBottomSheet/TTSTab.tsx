@@ -1,3 +1,4 @@
+import { compareStrings } from '@utils/compareStrings';
 import React, { Ref, useEffect, useState, useCallback, useMemo } from 'react';
 import {
   Pressable,
@@ -51,7 +52,7 @@ const VoicePickerModal: React.FC<VoicePickerModalProps> = ({
       // System language first
       if (a === systemLocale) return -1;
       if (b === systemLocale) return 1;
-      return a.localeCompare(b);
+      return compareStrings(a, b);
     });
   }, [voices, systemLocale]);
 
@@ -314,7 +315,7 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
   // Android only; resolves empty on iOS, which hides the Engine row below.
   useEffect(() => {
     Tts.getEngines().then(res => {
-      setEngines([...res].sort((a, b) => a.label.localeCompare(b.label)));
+      setEngines([...res].sort((a, b) => compareStrings(a.label, b.label)));
     });
   }, []);
 
@@ -322,7 +323,7 @@ const TTSTab = ({ scrollRef }: TTSTabProps) => {
   const engineName = tts?.engine?.name;
   useEffect(() => {
     Tts.getVoices(engineName).then(res => {
-      setVoices([...res].sort((a, b) => a.name.localeCompare(b.name)));
+      setVoices([...res].sort((a, b) => compareStrings(a.name, b.name)));
     });
   }, [engineName]);
 

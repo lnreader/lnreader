@@ -205,10 +205,6 @@ const uninstallPlugin = async (_plugin: PluginItem) => {
   }
 };
 
-const updatePlugin = async (plugin: PluginItem) => {
-  return installPlugin(plugin);
-};
-
 export const REPOSITORY_CACHE_KEY = 'PLUGIN_REPOSITORY_CACHE';
 
 type RepositoryCache = Record<string, PluginItem[]>;
@@ -372,7 +368,7 @@ export {
   reloadInstalledPlugins,
   installPlugin,
   uninstallPlugin,
-  updatePlugin,
+  installPlugin as updatePlugin,
   fetchPlugins,
   getFilterSuggestions,
   LOCAL_PLUGIN_ID,

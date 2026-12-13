@@ -211,7 +211,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     }).then(importNovel);
   }, [importNovel]);
 
-  const searchLower = useMemo(() => searchText.toLowerCase(), [searchText]);
+  const searchLower = searchText.toLowerCase();
 
   const renderTabBar = useCallback(
     (props: SceneRendererProps & { navigationState: State }) => {
