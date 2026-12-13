@@ -1,3 +1,4 @@
+import { compareStrings } from '@utils/compareStrings';
 import React, { useCallback, useState, useMemo, useRef } from 'react';
 import {
   StyleSheet,
@@ -58,7 +59,7 @@ const ChaptersSettingsSheet = ({
 
   const rawScanlators = useNovelValue('scanlators');
   const scanlators = useMemo(
-    () => [...(rawScanlators ?? [])].sort((a, b) => a.localeCompare(b)),
+    () => [...(rawScanlators ?? [])].sort(compareStrings),
     [rawScanlators],
   );
   const [scanlatorsModalVisible, setScanlatorsModalVisible] = useState(false);
@@ -239,11 +240,11 @@ const ChaptersSettingsSheet = ({
   const layout = useWindowDimensions();
 
   const [index, setIndex] = useState(0);
-  const [routes] = useState<SettingsRoute[]>([
+  const routes: SettingsRoute[] = [
     { key: 'first', title: getString('common.filter') },
     { key: 'second', title: getString('common.sort') },
     { key: 'third', title: getString('common.display') },
-  ]);
+  ];
 
   const renderTabBar: TabViewProps<SettingsRoute>['renderTabBar'] = props => (
     <TopTabBar

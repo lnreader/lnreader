@@ -1374,25 +1374,27 @@ describe('ChapterQueries', () => {
   });
 
   describe('getPageChaptersBatched', () => {
-    it('should return chapters in batches', async () => {
+    it('keeps the requested page, sort order and scanlator exclusions', async () => {
       const testDb = getTestDb();
-      const novelId = await insertTestNovel(testDb, { inLibrary: true });
-      // Create more than 300 chapters to test batching
-      for (let i = 0; i < 5; i++) {
-        await insertTestChapter(testDb, novelId, {
-          page: '1',
-          position: i,
-        });
-      }
+      const novelId = await insertTestNovel(testDb);
+      await insertTestChapter(testDb, novelId, { page: '1', position: 0 });
+      await insertTestChapter(testDb, novelId, { page: '2', position: 1 });
+      await insertTestChapter(testDb, novelId, {
+        page: '2',
+        position: 2,
+        scanlator: 'Excluded',
+      });
+      await insertTestChapter(testDb, novelId, { page: '2', position: 3 });
 
-      const batch0 = await getPageChaptersBatched(
+      const chapters = await getPageChaptersBatched(
         novelId,
+        'positionDesc',
         undefined,
-        undefined,
-        '1',
+        '2',
         0,
+        ['Excluded'],
       );
-      expect(batch0.length).toBeGreaterThanOrEqual(0);
+      expect(chapters.map(chapter => chapter.position)).toEqual([3, 1]);
     });
   });
 

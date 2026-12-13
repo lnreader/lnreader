@@ -1,8 +1,5 @@
-import {
-  EncodingType,
-  readAsStringAsync,
-  StorageAccessFramework,
-} from 'expo-file-system/legacy';
+import { File, FileMode } from 'expo-file-system';
+import { EncodingType, StorageAccessFramework } from 'expo-file-system/legacy';
 
 import NativeFile from '@modules/native-file';
 import { downloadFile } from '@plugins/helpers/fetch';
@@ -46,32 +43,10 @@ const extensionFromUri = (uri: string) => {
   return IMAGE_EXTENSIONS.includes(raw) ? raw : 'png';
 };
 
-const BASE64_ALPHABET =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-const decodeBase64 = (base64: string) => {
-  const bytes: number[] = [];
-  let buffer = 0;
-  let bits = 0;
-  for (const char of base64) {
-    const value = BASE64_ALPHABET.indexOf(char);
-    if (value < 0) {
-      continue;
-    }
-    buffer = (buffer << 6) | value;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((buffer >> bits) & 0xff);
-    }
-  }
-  return bytes;
-};
-
 const HEADER_LENGTH = 256;
 
 /** Identifies an image format from the first bytes of the file. */
-export const sniffImageExtension = (bytes: number[]): string | undefined => {
+export const sniffImageExtension = (bytes: Uint8Array): string | undefined => {
   const ascii = (start: number, end?: number) =>
     String.fromCharCode(...bytes.slice(start, end));
   if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') {
@@ -105,11 +80,15 @@ export const sniffImageExtension = (bytes: number[]): string | undefined => {
  */
 const detectFileExtension = async (path: string, fallback: string) => {
   try {
-    const header = await readAsStringAsync(
-      path.includes('://') ? path : `file://${path}`,
-      { encoding: EncodingType.Base64, position: 0, length: HEADER_LENGTH },
-    );
-    return sniffImageExtension(decodeBase64(header)) ?? fallback;
+    const file = new File(path.includes('://') ? path : `file://${path}`);
+    const handle = file.open(FileMode.ReadOnly);
+    try {
+      return (
+        sniffImageExtension(await handle.readBytes(HEADER_LENGTH)) ?? fallback
+      );
+    } finally {
+      handle.close();
+    }
   } catch {
     return fallback;
   }

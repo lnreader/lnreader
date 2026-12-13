@@ -6,6 +6,7 @@ import { Appbar, EmptyView, SafeAreaView } from '@components';
 
 import {
   createRepository,
+  getRepositoriesQuery,
   isRepoUrlDuplicated,
   setRepositoryEnabled,
   updateRepository,
@@ -21,8 +22,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RespositorySettingsScreenProps } from '@navigators/types';
 import { showToast } from '@utils/showToast';
 import { useLiveQuery } from '@database/manager/liveQuery';
-import { repositorySchema } from '@database/schema';
-import { dbManager } from '@database/db';
 
 const SettingsBrowseScreen = ({
   route: { params },
@@ -32,7 +31,7 @@ const SettingsBrowseScreen = ({
   const { bottom, right } = useSafeAreaInsets();
   const { refreshPlugins } = usePluginActions();
 
-  const repositories = useLiveQuery(dbManager.select().from(repositorySchema), [
+  const repositories = useLiveQuery(getRepositoriesQuery(), [
     { table: 'Repository' },
   ]);
 

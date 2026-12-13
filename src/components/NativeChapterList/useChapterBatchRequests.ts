@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { CHAPTER_BATCH_SIZE } from '@hooks/persisted/useNovel/types';
+import { CHAPTER_BATCH_SIZE } from '@database/constants';
 import { showToast } from '@utils/showToast';
 
 interface UseChapterBatchRequestsOptions {
