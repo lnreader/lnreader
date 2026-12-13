@@ -23,8 +23,14 @@ class AutomaticBackupScheduleWorker(
                 directoryUri,
             )
             Result.success()
+        } catch (_: SecurityException) {
+            Result.failure()
+        } catch (_: IllegalArgumentException) {
+            Result.failure()
+        } catch (_: IllegalStateException) {
+            Result.failure()
         } catch (_: Exception) {
-            Result.retry()
+            if (runAttemptCount >= 3) Result.failure() else Result.retry()
         }
     }
 }
