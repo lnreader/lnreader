@@ -286,6 +286,25 @@ describe('reader.setChapter', () => {
     page.close();
   });
 
+  it('removes extra spacing from chapters infinite scrolling appends', async () => {
+    const page = await loadReader({ removeExtraParagraphSpacing: true });
+    const { continuousScroll, document } = page.window as ReaderWindow & {
+      continuousScroll: any;
+    };
+    continuousScroll.status.val = 'loading';
+
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: makeChapter(2, 0),
+      html: '<p>One\u00a0</p><br /><br /><br /><p>Two</p>',
+    });
+
+    expect(
+      document.querySelector('.LNReader-chapter-continued')?.innerHTML,
+    ).toBe('<p>One</p><p>Two</p>');
+    page.close();
+  });
+
   it('bolds word prefixes without changing HTML tags, attributes, comments, or entities', async () => {
     const page = await loadReader({ bionicReading: true });
 
