@@ -282,7 +282,7 @@ window.tts = new (function () {
       // but < and > are also comparisons (HP<30%, 1 < 2), so only a wrapper that
       // touches no letter or digit outside and ends on a non-space inside goes.
       .replace(
-        /(?<![\p{L}\p{N}<])<+([^<>]*[^\s<>])>+(?![\p{L}\p{N}>])/gu,
+        /(?<![\p{L}\p{N}<])<+((?:[^<>]|(?<=[-=])>)*[^\s<>])>+(?![\p{L}\p{N}>])/gu,
         ' $1 ',
       )
       // Drop only the decoration engines pronounce literally: brackets of
@@ -295,7 +295,7 @@ window.tts = new (function () {
       // Everything else, including sentence punctuation in any script, stays,
       // so a [?] marker keeps its question mark while the brackets go.
       .replace(
-        /(?:(?<!\p{Nd})\*|\*(?!\p{Nd})|[\p{Ps}\p{Pe}＊⁎⁑⁂•‣◦⁃∙|｜_＿※†‡¶«»‹›])[︎️]*|[─-☿♁♃-♟♨-✄✆-✒✕✙-❋❍-❵➔➘-➿⬀-⯿\u{1f1e6}-\u{1f1ff}\u{1f300}-\u{1faff}][︎️‍]*/gu,
+        /(?:(?<!\p{Nd})\*|\*(?!\p{Nd})|[\p{Ps}\p{Pe}＊⁎⁑⁂•‣◦⁃∙|｜_＿※†‡¶«»‹›])[\ufe0e\ufe0f]*|[\u231a\u231b\u2328\u23cf\u23e9-\u23f3\u23f8-\u23fa\u2500-\u263f\u2641\u2643-\u265f\u2668-\u2704\u2706-\u2712\u2715\u2719-\u274b\u274d-\u2775\u2794\u2798-\u27bf\u2b00-\u2bff\u{1f170}\u{1f171}\u{1f17e}\u{1f17f}\u{1f18e}\u{1f191}-\u{1f19a}\u{1f1e6}-\u{1f1ff}\u{1f300}-\u{1faff}](?:[\ufe0e\ufe0f]|\u200d[\u2640\u2642]?)*/gu,
         ' ',
       )
       .replace(/\s*([.,!?;:])\s*/g, '$1 ')

@@ -294,6 +294,12 @@ describe('reader TTS traversal', () => {
       ['Done ✅', 'Done ✅'],
       ['Failed ❌', 'Failed ❌'],
       ['A♠', 'A♠'],
+      ['🤷\u200d♀\ufe0f', ''],
+      ['I give up 🤦🏽\u200d♂\ufe0f', 'I give up'],
+      ['⏳ Loading ⏰', 'Loading'],
+      ['🆕 Skill', 'Skill'],
+      ['<Level 1 -> 2>', 'Level 1 -> 2'],
+      ['<Strength: 10 => 12>', 'Strength: 10 => 12'],
     ])('removes only decoration in %s', (input, expected) => {
       expect(tts.normalizeText(input)).toBe(expected);
     });
