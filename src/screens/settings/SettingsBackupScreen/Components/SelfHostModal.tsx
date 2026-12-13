@@ -78,11 +78,12 @@ function CreateBackup({
           title={getString('common.ok')}
           onPress={() => {
             closeModal();
+            const trimmedName = backupName.trim();
             backgroundTasks.enqueue({
               name: 'SELF_HOST_BACKUP',
               data: {
-                host,
-                backupFolder: backupName.trim() + '.backup',
+                host: host.trim().replace(/\/+$/, ''),
+                backupFolder: trimmedName + '.backup',
                 options,
               },
             });
@@ -109,10 +110,24 @@ function RestoreBackup({
   closeModal: () => void;
 }) {
   const [backupList, setBackupList] = useState<string[]>([]);
+  const [error, setError] = useState('');
   useEffect(() => {
-    list(host).then(items =>
-      setBackupList(items.filter(item => item.endsWith('.backup'))),
-    );
+    let active = true;
+    setError('');
+    list(host)
+      .then(items => {
+        if (active) {
+          setBackupList(items.filter(item => item.endsWith('.backup')));
+        }
+      })
+      .catch((e: any) => {
+        if (active) {
+          setError(e?.message || 'Failed to load backups');
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [host]);
 
   const emptyComponent = useCallback(() => {
@@ -154,6 +169,9 @@ function RestoreBackup({
           ListEmptyComponent={emptyComponent}
         />
       </Dialog.ScrollArea>
+      {error ? (
+        <Text style={[styles.error, { color: theme.error }]}>{error}</Text>
+      ) : null}
       <View style={styles.footerContainer}>
         <Button
           title={getString('common.cancel')}
@@ -202,10 +220,17 @@ function SetHost({
           disabled={host.trim().length === 0 || fetching}
           title={getString('common.ok')}
           onPress={() => {
+            const trimmedHost = host.trim().replace(/\/+$/, '');
+            setHost(trimmedHost);
             setError('');
             setFetching(true);
-            fetchTimeout(host, {}, 2000)
-              .then(res => res.json())
+            fetchTimeout(trimmedHost, {}, 2000)
+              .then(res => {
+                if (!res.ok) {
+                  throw new Error(`HTTP ${res.status}`);
+                }
+                return res.json();
+              })
               .then(data => {
                 if (data.name === 'LNReader') {
                   setBackupModal(BackupModal.CONNECTED);
