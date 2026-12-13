@@ -23,6 +23,10 @@ import {
   getCategoriesFromDb,
 } from '@database/queries/CategoryQueries';
 import {
+  _restoreRepository,
+  getRepositoriesFromDb,
+} from '@database/queries/RepositoryQueries';
+import {
   BackupCategory,
   BackupNovel,
   type RestoredNovelMapping,
@@ -477,12 +481,26 @@ export const prepareBackupData = async (
     }
   }
 
-  // installed plugin registry
+  // installed plugin registry & repositories
   if (options.plugins) {
     try {
       await NativeFile.writeFile(
         cacheDirPath + '/' + BackupEntryName.PLUGIN_METADATA,
         MMKVStorage.getString(INSTALLED_PLUGINS_KEY) ?? '[]',
+      );
+    } catch {
+      failedSectionCount++;
+    }
+    try {
+      const repositories = await getRepositoriesFromDb();
+      await NativeFile.writeFile(
+        cacheDirPath + '/' + BackupEntryName.REPOSITORY,
+        JSON.stringify(
+          repositories.map(repo => ({
+            url: repo.url,
+            enabled: repo.enabled,
+          })),
+        ),
       );
     } catch {
       failedSectionCount++;
@@ -963,6 +981,36 @@ export const restoreData = async (
       ).values(),
     ];
     MMKVStorage.set(INSTALLED_PLUGINS_KEY, JSON.stringify(mergedPlugins));
+
+    if (manifest.formatVersion === 2) {
+      const repositoryPath = BackupEntryName.REPOSITORY;
+      if (await source.exists(repositoryPath)) {
+        try {
+          const repositories = JSON.parse(
+            await source.readFile(repositoryPath),
+          );
+          if (Array.isArray(repositories)) {
+            for (const repo of repositories) {
+              if (
+                repo &&
+                typeof repo.url === 'string' &&
+                repo.url.trim().length > 0
+              ) {
+                await _restoreRepository({
+                  url: repo.url,
+                  enabled:
+                    typeof repo.enabled === 'boolean' ? repo.enabled : true,
+                });
+              }
+            }
+          } else {
+            failedSectionCount++;
+          }
+        } catch {
+          failedSectionCount++;
+        }
+      }
+    }
   }
 
   return {
