@@ -103,6 +103,7 @@ export interface StringMap {
   'backupScreen.automaticBackupContentsDescription': 'string';
   'backupScreen.lastAutomaticBackup': 'string';
   'backupScreen.backupName': 'string';
+  'backupScreen.backupNameInvalidChar': 'string';
   'backupScreen.backupCreated': 'string';
   'backupScreen.backupCreatedWithWarnings': 'string';
   'backupScreen.backupRestored': 'string';

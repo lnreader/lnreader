@@ -1,5 +1,5 @@
 import NativeZipArchive from '@modules/native-zip-archive';
-import { download, upload } from '../index';
+import { download, isValidBackupName, upload } from '../index';
 
 jest.mock('@modules/native-zip-archive', () => ({
   __esModule: true,
@@ -13,10 +13,10 @@ const host = 'http://192.168.1.2:8000';
 
 describe('self-host backup urls', () => {
   it('upload encodes the backup folder name', async () => {
-    await upload(host, 'my backup #1?.backup', 'data.zip', '/tmp/src');
+    await upload(host, 'my backup #1.backup', 'data.zip', '/tmp/src');
     expect(NativeZipArchive.remoteZip).toHaveBeenCalledWith(
       '/tmp/src',
-      `${host}/upload/my%20backup%20%231%3F.backup&&data.zip`,
+      `${host}/upload/my%20backup%20%231.backup&&data.zip`,
       {},
     );
   });
@@ -37,5 +37,13 @@ describe('self-host backup urls', () => {
       `${host}/upload/lnreader_2026.backup&&data.zip`,
       {},
     );
+  });
+
+  it('rejects "?" in a backup name, which Windows hosts cannot create', async () => {
+    expect(isValidBackupName('Week 1?.backup')).toBe(false);
+    expect(isValidBackupName('Week 1.backup')).toBe(true);
+    await expect(
+      upload(host, 'Week 1?.backup', 'data.zip', '/tmp/src'),
+    ).rejects.toThrow('Invalid backup folder name');
   });
 });
