@@ -287,14 +287,15 @@ window.tts = new (function () {
       )
       // Drop only the decoration engines pronounce literally: brackets of
       // every script (Unicode Ps/Pe), asterisks (except 3*4), bullets, box
-      // drawing, block elements, geometric shapes, stars, music notes,
-      // ornamental dingbats, bars, underscores, reference and footnote marks,
-      // guillemets, and emoji (with the variation selector or joiner that
-      // follows one, so none is left behind).
+      // drawing, block elements, geometric shapes, bars, underscores, reference
+      // and footnote marks, guillemets, emoji and flags, and the symbol and
+      // dingbat blocks except gender, check, cross, arithmetic, card suit and
+      // circled digit signs. A trailing variation selector or emoji joiner goes
+      // too, so none is left behind.
       // Everything else, including sentence punctuation in any script, stays,
       // so a [?] marker keeps its question mark while the brackets go.
       .replace(
-        /(?<!\p{Nd})\*|\*(?!\p{Nd})|[\p{Ps}\p{Pe}＊⁎⁑⁂•‣◦⁃∙\u2500-\u25ff\u2605\u2606\u2619-\u261f\u2669-\u266c\u269d\u26aa\u26ab\u2700-\u2704\u270e-\u2712\u2719-\u2720\u2722-\u274b\u274d\u274f-\u2752\u2756\u2758-\u2763\u2765-\u2767\u2794\u2798-\u27bf|｜_＿※†‡¶«»‹›]|[\u2b00-\u2bff\u{1f300}-\u{1faff}][\ufe0f\u200d]*/gu,
+        /(?:(?<!\p{Nd})\*|\*(?!\p{Nd})|[\p{Ps}\p{Pe}＊⁎⁑⁂•‣◦⁃∙|｜_＿※†‡¶«»‹›])[︎️]*|[─-☿♁♃-♟♨-✄✆-✒✕✙-❋❍-❵➔➘-➿⬀-⯿\u{1f1e6}-\u{1f1ff}\u{1f300}-\u{1faff}][︎️‍]*/gu,
         ' ',
       )
       .replace(/\s*([.,!?;:])\s*/g, '$1 ')

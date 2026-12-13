@@ -284,6 +284,16 @@ describe('reader TTS traversal', () => {
       ['😀 hi', 'hi'],
       ['👍\ufe0f ok', 'ok'],
       ['👨\u200d👩\u200d👧 home', 'home'],
+      ['⚠️ Warning', 'Warning'],
+      ['⚔️ Battle ⚡', 'Battle'],
+      ['🇺🇸 flag', 'flag'],
+      ['I ❤ you', 'I you'],
+      ['▶️ Start', 'Start'],
+      ['◼️◼️◼️', ''],
+      ['✦\ufe0e✦\ufe0e', ''],
+      ['Done ✅', 'Done ✅'],
+      ['Failed ❌', 'Failed ❌'],
+      ['A♠', 'A♠'],
     ])('removes only decoration in %s', (input, expected) => {
       expect(tts.normalizeText(input)).toBe(expected);
     });
