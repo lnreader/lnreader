@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.PixelUtil
+import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
@@ -66,6 +67,7 @@ abstract class ListHostView(
         // Also called with 0, 0 after a layout changes the visible range.
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
           dispatchScroll()
+          updateHeaderOffsetState()
           onVisibleRangeChanged()
         }
       },
@@ -90,6 +92,44 @@ abstract class ListHostView(
 
   fun setHeaderChild(child: View?) {
     header.setReactChild(child)
+  }
+
+  /** Fabric state of this view's shadow node (LNListHostState), null once dropped. */
+  var stateWrapper: StateWrapper? = null
+    set(value) {
+      field = value
+      sentHeaderOffset = Float.NaN
+      updateHeaderOffsetState()
+    }
+
+  private var sentHeaderOffset = Float.NaN
+
+  /**
+   * Fabric lays the header out at the top of this view and doesn't know the
+   * RecyclerView moved it, so JS measured and hit-tested header views (a
+   * Pressable's press rect) where they sat unscrolled, and presses on them were
+   * dropped. Tell the shadow node how far the header moved, as ScrollView does
+   * with its content offset. Once the header is scrolled out of view the offset
+   * stops growing: header views measure off screen either way, and fast
+   * scrolling through the rows sends no state updates.
+   */
+  private fun updateHeaderOffsetState() {
+    val wrapper = stateWrapper ?: return
+    val offsetPx =
+      if (headerCount == 0) {
+        0
+      } else {
+        (recyclerView.computeVerticalScrollOffset() - recyclerView.paddingTop).coerceAtMost(header.contentHeight)
+      }
+    val offset = PixelUtil.toDIPFromPixel(offsetPx.toFloat())
+    if (offset == sentHeaderOffset) return
+    sentHeaderOffset = offset
+    wrapper.updateState(
+      Arguments.createMap().apply {
+        putDouble("contentOffsetX", 0.0)
+        putDouble("contentOffsetY", offset.toDouble())
+      },
+    )
   }
 
   /** 1 when position 0 is the header item, 0 when headerless. */
@@ -230,6 +270,7 @@ abstract class ListHostView(
   protected fun onContentChanged() {
     fastScroller.onContentChanged()
     dispatchScroll()
+    updateHeaderOffsetState()
   }
 
   private val surfaceId: Int

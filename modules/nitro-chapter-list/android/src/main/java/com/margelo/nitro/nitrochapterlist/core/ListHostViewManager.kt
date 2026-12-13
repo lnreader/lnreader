@@ -1,6 +1,8 @@
 package com.margelo.nitro.nitrochapterlist.core
 
 import android.view.View
+import com.facebook.react.uimanager.ReactStylesDiffMap
+import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.ViewGroupManager
 
 /**
@@ -27,6 +29,16 @@ abstract class ListHostViewManager<T : ListHostView> : ViewGroupManager<T>() {
 
   override fun removeAllViews(parent: T) {
     parent.setHeaderChild(null)
+  }
+
+  override fun updateState(view: T, props: ReactStylesDiffMap?, stateWrapper: StateWrapper?): Any? {
+    view.stateWrapper = stateWrapper
+    return null
+  }
+
+  override fun onDropViewInstance(view: T) {
+    view.stateWrapper = null
+    super.onDropViewInstance(view)
   }
 
   // Fabric keeps laying the header child out at its Yoga frame.

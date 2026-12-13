@@ -150,6 +150,28 @@ cd modules/nitro-chapter-list && npx nitrogen
 
 React Native codegen for `src/fabric` runs as part of the Android build.
 
+## Header offset (custom shadow node)
+
+Fabric keeps laying the header out at the top of the list in its shadow tree
+and never learns that the RecyclerView scrolled it. Native hit-testing finds the
+right view, but JS `measure()` and Pressable's press rect use the shadow tree,
+so without a correction presses on a scrolled header were dropped.
+
+Both components are therefore `interfaceOnly` in `src/fabric`: codegen still
+generates their props, event emitters and Java delegates, while
+`android/src/main/jni` supplies the shadow node. `LNListHostShadowNode`
+overrides `getContentOriginOffset` with the offset held in `LNListHostState`,
+the way `ScrollViewShadowNode` does, and `ListHostView` sends that offset (dp)
+through the view's `StateWrapper` as the list scrolls. Once the header is
+scrolled out of view the offset stops growing, so scrolling through the rows
+sends no state updates.
+
+`react-native.config.js` points autolinking at `android/src/main/jni/CMakeLists.txt`,
+which builds codegen's sources together with ours, and lists our component
+descriptors. Its `NitroChapterListSpec.h` shadows codegen's header of the same
+name, so the app's generated `autolinking.cpp` sees our descriptors
+(the approach `react-native-screens` uses).
+
 ## Known differences from the former React rows
 
 - The subtitle is one string, so the reading-progress part uses the subtitle
@@ -188,8 +210,9 @@ Use a release build and a novel with 5,000+ chapters:
 - Fling. Fast-scrub top ↔ bottom. Scrub into batches that haven't loaded yet.
 - Jump to chapter, the scroll-to-top FAB, the app bar fade.
 - Pull-to-refresh, selection mode, download and delete (the native popup).
-- Header: every button works, pressing a header button and then dragging cancels
-  the press, and the header resizes when the summary expands.
+- Header: every button works, also after scrolling the list partway down (the
+  summary toggle, Continue reading), pressing a header button and then dragging
+  cancels the press, and the header resizes when the summary expands.
 - Theme switch, RTL, large font scale, TalkBack.
 - Reader drawer: open it on a chapter deep in the list (no visible jump), fling
   and scrub, change chapters with it open (animated scroll, highlight moves),
@@ -199,10 +222,5 @@ Use a release build and a novel with 5,000+ chapters:
 
 ## Open risks (verify on a device)
 
-- **Header hosting.** Fabric keeps laying the header out at the top of the list
-  in its shadow tree and never learns that it scrolled. Hit-testing uses native
-  views, so taps land correctly. JS `measure()` and Pressable's press-retention
-  rect use the shadow tree, though, so they are off by the scroll offset while
-  the header is scrolled. Nothing in the header currently measures itself.
 - **Reanimated and a custom component's `topScroll`.** This relies on Reanimated
   matching the event by name (`onScroll`), as it does for ScrollView.
