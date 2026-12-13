@@ -765,6 +765,9 @@ export interface StringMap {
   'tracking': 'string';
   'trackingScreen.info': 'string';
   'trackingScreen.logOutMessage': 'string';
+  'trackingScreen.novelUpdatesDescription': 'string';
+  'trackingScreen.novelUpdatesLoginHint': 'string';
+  'trackingScreen.novelUpdatesLoginTitle': 'string';
   'trackingScreen.revalidate': 'string';
   'trackingScreen.services': 'string';
   'updates': 'string';

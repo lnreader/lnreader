@@ -7,9 +7,11 @@ import { Appbar, ConfirmationDialog, List, SafeAreaView } from '@components';
 import { TrackerSettingsScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
 import TrackerLoginDialog from './components/TrackerLoginDialog';
+import NovelUpdatesLoginModal from './components/NovelUpdatesLoginModal';
 import { authenticateWithCredentials as mangaUpdatesAuth } from '@services/Trackers/mangaUpdates';
 import { authenticateWithCredentials as kitsuAuth } from '@services/Trackers/kitsu';
 import { showToast } from '@utils/showToast';
+import { AuthenticationResult } from '@services/Trackers';
 
 const TrackerLogo = ({ source }: { source: ImageSourcePropType }) => (
   <Image source={source} style={styles.trackerLogo} fadeDuration={0} />
@@ -25,6 +27,9 @@ const mangaUpdatesLogo = (
   <TrackerLogo source={require('../../../assets/mangaupdates.png')} />
 );
 const kitsuLogo = <TrackerLogo source={require('../../../assets/kitsu.png')} />;
+const novelUpdatesLogo = (
+  <TrackerLogo source={require('../../../assets/novelupdates.png')} />
+);
 
 const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
   const theme = useTheme();
@@ -77,8 +82,19 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
     }
   };
 
+  const [novelUpdatesLogin, setNovelUpdatesLogin] = useState(false);
+  const handleNovelUpdatesLogin = (auth: AuthenticationResult) => {
+    setNovelUpdatesLogin(false);
+    setTracker('NovelUpdates', auth);
+    showToast('Successfully logged in to NovelUpdates');
+  };
+
   // oxlint-disable-next-line react/purity
   const now = Date.now();
+  const novelUpdatesExpired =
+    isTrackerAuthenticated('NovelUpdates') &&
+    !!getTrackerAuth('NovelUpdates')?.auth?.expiresAt &&
+    new Date(getTrackerAuth('NovelUpdates')!.auth.expiresAt) < new Date(now);
   return (
     <SafeAreaView excludeTop>
       <Provider>
@@ -161,6 +177,22 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
               }}
               theme={theme}
             />
+            <List.Item
+              title="NovelUpdates"
+              description={getString('trackingScreen.novelUpdatesDescription')}
+              left={novelUpdatesLogo}
+              right={
+                isTrackerAuthenticated('NovelUpdates') ? 'check' : undefined
+              }
+              onPress={() => {
+                if (isTrackerAuthenticated('NovelUpdates')) {
+                  showModal('NovelUpdates');
+                } else {
+                  setNovelUpdatesLogin(true);
+                }
+              }}
+              theme={theme}
+            />
             <List.InfoItem
               title={getString('trackingScreen.info')}
               theme={theme}
@@ -170,7 +202,8 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
               getTrackerAuth('MyAnimeList')!.auth.expiresAt < new Date(now)) ||
             (isTrackerAuthenticated('Kitsu') &&
               getTrackerAuth('Kitsu')?.auth?.expiresAt &&
-              getTrackerAuth('Kitsu')!.auth.expiresAt < new Date(now)) ? (
+              getTrackerAuth('Kitsu')!.auth.expiresAt < new Date(now)) ||
+            novelUpdatesExpired ? (
               <>
                 <List.SubHeader theme={theme}>
                   {getString('common.settings')}
@@ -219,6 +252,24 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                       theme={theme}
                     />
                   )}
+                {novelUpdatesExpired && (
+                  <List.Item
+                    title={
+                      getString('trackingScreen.revalidate') + ' NovelUpdates'
+                    }
+                    onPress={async () => {
+                      try {
+                        const auth = await getTracker('NovelUpdates')
+                          .revalidate!(getTrackerAuth('NovelUpdates')!.auth);
+                        setTracker('NovelUpdates', auth);
+                      } catch {
+                        removeTracker('NovelUpdates');
+                        setNovelUpdatesLogin(true);
+                      }
+                    }}
+                    theme={theme}
+                  />
+                )}
               </>
             ) : null}
           </List.Section>
@@ -245,6 +296,11 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             usernameLabel={
               credentialLoginTracker === 'Kitsu' ? 'Email' : 'Username'
             }
+          />
+          <NovelUpdatesLoginModal
+            visible={novelUpdatesLogin}
+            onDismiss={() => setNovelUpdatesLogin(false)}
+            onLogin={handleNovelUpdatesLogin}
           />
         </View>
       </Provider>

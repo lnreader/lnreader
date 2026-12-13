@@ -57,6 +57,7 @@ export const useTrackedNovel = (novelId: number | 'NO_ID') => {
       'MyAnimeList',
       'MangaUpdates',
       'Kitsu',
+      'NovelUpdates',
     ];
 
     trackerNames.forEach(trackerName => {

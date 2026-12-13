@@ -1,4 +1,9 @@
-export type TrackerName = 'AniList' | 'MyAnimeList' | 'MangaUpdates' | 'Kitsu';
+export type TrackerName =
+  | 'AniList'
+  | 'MyAnimeList'
+  | 'MangaUpdates'
+  | 'Kitsu'
+  | 'NovelUpdates';
 /**
  * Normalized list status values.
  * Not all trackers will use all of these.

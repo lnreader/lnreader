@@ -123,6 +123,8 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
           style={[{ borderLeftColor: borderColor }, styles.listItemRight]}
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetScore}
+          /* NovelUpdates scores can't be read or set through the website. */
+          disabled={tracker.name === 'NovelUpdates'}
         >
           <Text style={[{ color: theme.onSurfaceVariant }, styles.listItem]}>
             {renderScore()}

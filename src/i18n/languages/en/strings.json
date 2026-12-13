@@ -888,6 +888,9 @@
   "trackingScreen": {
     "info": "Tracking is one-way: reading progress is sent to external services. Link each novel individually using its tracking button.",
     "logOutMessage": "Log out from %{name}?",
+    "novelUpdatesDescription": "Experimental: syncs reading list status, and chapters read through a line in your notes",
+    "novelUpdatesLoginHint": "Log in to your NovelUpdates account. This page closes by itself once you're logged in.",
+    "novelUpdatesLoginTitle": "Log in to NovelUpdates",
     "revalidate": "Revalidate",
     "services": "Services"
   },
