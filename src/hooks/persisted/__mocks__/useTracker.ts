@@ -13,8 +13,6 @@ export const getTracker = jest.fn(
   name => trackers[name as keyof typeof trackers],
 );
 
-export const getAllTrackerNames = jest.fn(() => Object.keys(trackers) as any[]);
-
 const setTracker = jest.fn();
 const removeTracker = jest.fn();
 const setActiveTracker = jest.fn();

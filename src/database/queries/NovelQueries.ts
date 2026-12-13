@@ -335,69 +335,6 @@ export const deleteCachedNovels = async () => {
   showToast(getString('advancedSettingsScreen.cachedNovelsDeletedToast'));
 };
 
-/**
- * Restore a novel from backup using Drizzle ORM.
- */
-export const restoreLibrary = async (novel: NovelInfo) => {
-  const sourceNovel = await fetchNovel(novel.pluginId, novel.path).catch(e => {
-    throw e;
-  });
-
-  const novelId = await dbManager.write(async tx => {
-    const row = await tx
-      .insert(novelSchema)
-      .values({
-        path: sourceNovel.path,
-        name: novel.name,
-        pluginId: novel.pluginId,
-        cover: novel.cover || '',
-        summary: novel.summary || '',
-        author: novel.author || '',
-        artist: novel.artist || '',
-        status: novel.status || '',
-        genres: novel.genres || '',
-        totalPages: sourceNovel.totalPages || 0,
-        inLibrary: true,
-      })
-      .onConflictDoUpdate({
-        target: [novelSchema.path, novelSchema.pluginId],
-        set: {
-          name: novel.name,
-          cover: novel.cover || '',
-          summary: novel.summary || '',
-          author: novel.author || '',
-          artist: novel.artist || '',
-          status: novel.status || '',
-          genres: novel.genres || '',
-          totalPages: sourceNovel.totalPages || 0,
-          inLibrary: true,
-        },
-      })
-      .returning()
-      .get();
-
-    if (row) {
-      const defaultCategory = await getCategoryForNewNovel(tx);
-
-      if (defaultCategory) {
-        await tx
-          .insert(novelCategorySchema)
-          .values({
-            novelId: row.id,
-            categoryId: defaultCategory.id,
-          })
-          .onConflictDoNothing()
-          .run();
-      }
-    }
-    return row?.id;
-  });
-
-  if (novelId && sourceNovel.chapters) {
-    await insertChapters(novelId, sourceNovel.chapters);
-  }
-};
-
 export const updateNovelInfo = async (info: NovelInfo) => {
   await dbManager.write(async tx => {
     await tx

@@ -1,3 +1,4 @@
+import { compareStrings } from '@utils/compareStrings';
 import React from 'react';
 import {
   useAdaptiveRender,
@@ -42,7 +43,7 @@ const GenreSection: React.FC<GenreSectionProps> = ({
     () =>
       novels
         .filter(n => node.novelIds.includes(n.id))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => compareStrings(a.name, b.name)),
     [novels, node.novelIds],
   );
 

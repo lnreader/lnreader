@@ -10,7 +10,7 @@ import {
 } from '@components';
 
 import { useSearch } from '@hooks';
-import { useAppSettings, useTheme } from '@hooks/persisted';
+import { useAppSettings, useTheme, useUpdates } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { ThemeColors } from '@theme/types';
 import GroupedChapterList, {
@@ -26,7 +26,6 @@ import { showToast } from '@utils/showToast';
 import { backgroundTasks } from '@services/backgroundTasks';
 import { UpdateScreenProps } from '@navigators/types';
 import type { Update } from '@database/types';
-import { useUpdateContext } from '@components/Context/UpdateContext';
 import { formatDate } from '@utils/dateFormat';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -40,7 +39,7 @@ const UpdatesScreen = ({ navigation }: UpdateScreenProps) => {
     lastUpdateTime,
     showLastUpdateTime,
     error,
-  } = useUpdateContext();
+  } = useUpdates();
   const { searchText, setSearchText, clearSearchbar } = useSearch();
   const onChangeText = (text: string) => {
     setSearchText(text);

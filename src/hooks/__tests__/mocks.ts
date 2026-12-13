@@ -125,12 +125,6 @@ export const mockUseNovelValue = jest.fn((key: string) => {
   const state = mockUseNovelContext()?.novelStore?.getState?.() ?? {};
   return state[key as keyof typeof state];
 });
-export const mockUseNovelState = jest.fn(
-  (selector: (state: any) => unknown) => {
-    const state = mockUseNovelContext()?.novelStore?.getState?.() ?? {};
-    return selector(state);
-  },
-);
 export const mockUseNovelActions = jest.fn(() => {
   const state = mockUseNovelContext()?.novelStore?.getState?.() ?? {};
   const stateWithOptionalActions = state as Record<string, unknown> & {
@@ -146,8 +140,6 @@ export const mockUseNovelAction = jest.fn((key: string) => {
 jest.mock('@screens/novel/NovelContext', () => ({
   useNovelContext: () => mockUseNovelContext(),
   useNovelValue: (key: string) => mockUseNovelValue(key),
-  useNovelState: (selector: (state: any) => unknown) =>
-    mockUseNovelState(selector),
   useNovelActions: () => mockUseNovelActions(),
   useNovelAction: (key: string) => mockUseNovelAction(key),
 }));

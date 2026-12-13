@@ -1,46 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
-import {
-  getDetailedUpdatesQuery,
-  getUpdatedOverviewFromDb,
-} from '@database/queries/ChapterQueries';
+import { useCallback, useState } from 'react';
+import { getUpdatedOverviewFromDb } from '@database/queries/ChapterQueries';
 
-import { Update, UpdateOverview } from '@database/types';
+import { UpdateOverview } from '@database/types';
 import { useMMKVBoolean, useMMKVString } from 'react-native-mmkv';
 import dayjs from 'dayjs';
-import { parseChapterNumber } from '@utils/parseChapterNumber';
-import { useLiveQuery } from '@database/manager/liveQuery';
 
 export const SHOW_LAST_UPDATE_TIME = 'SHOW_LAST_UPDATE_TIME';
 export const LAST_UPDATE_TIME = 'LAST_UPDATE_TIME';
-
-const parseDetailedUpdates = (updates: Update[]) =>
-  updates.map(update => ({
-    ...update,
-    chapterNumber: update.chapterNumber
-      ? update.chapterNumber
-      : parseChapterNumber(update.novelName, update.name),
-  }));
-
-export const useDetailedUpdates = (
-  novelId: number,
-  onlyDownloadedChapters = false,
-  updateDate?: string,
-  limit?: number,
-) => {
-  const query = useMemo(
-    () =>
-      getDetailedUpdatesQuery(
-        novelId,
-        onlyDownloadedChapters,
-        updateDate,
-        limit,
-      ),
-    [limit, novelId, onlyDownloadedChapters, updateDate],
-  );
-  const updates = useLiveQuery(query, [{ table: 'Chapter' }]);
-
-  return useMemo(() => parseDetailedUpdates(updates), [updates]);
-};
 
 export const useLastUpdate = () => {
   const [showLastUpdateTime = true, setShowLastUpdateTime] = useMMKVBoolean(
@@ -85,14 +51,11 @@ export const useUpdates = () => {
     }
   }, [lastUpdateTime, setLastUpdateTime]);
 
-  return useMemo(
-    () => ({
-      updatesOverview,
-      getUpdates,
-      lastUpdateTime,
-      showLastUpdateTime,
-      error,
-    }),
-    [updatesOverview, getUpdates, lastUpdateTime, showLastUpdateTime, error],
-  );
+  return {
+    updatesOverview,
+    getUpdates,
+    lastUpdateTime,
+    showLastUpdateTime,
+    error,
+  };
 };
