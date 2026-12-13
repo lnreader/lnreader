@@ -1,15 +1,22 @@
-import {
-  readAsStringAsync,
-  StorageAccessFramework,
-} from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
+import { StorageAccessFramework } from 'expo-file-system/legacy';
 
 import NativeFile from '@modules/native-file';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { saveImage, sniffImageExtension } from '../saveImage';
 
+const mockReadBytes = jest.fn();
+const mockClose = jest.fn();
+
+jest.mock('expo-file-system', () => ({
+  FileMode: { ReadOnly: 'r' },
+  File: jest.fn(() => ({
+    open: () => ({ readBytes: mockReadBytes, close: mockClose }),
+  })),
+}));
+
 jest.mock('expo-file-system/legacy', () => ({
   EncodingType: { Base64: 'base64', UTF8: 'utf8' },
-  readAsStringAsync: jest.fn(),
   StorageAccessFramework: {
     requestDirectoryPermissionsAsync: jest.fn(),
     createFileAsync: jest.fn(),
@@ -24,16 +31,10 @@ jest.mock('@plugins/helpers/fetch', () => ({
 const saf = StorageAccessFramework as jest.Mocked<
   typeof StorageAccessFramework
 >;
-const mockedReadAsString = readAsStringAsync as jest.MockedFunction<
-  typeof readAsStringAsync
->;
 const mockedNativeFile = NativeFile as jest.Mocked<typeof NativeFile>;
 const mockedDownloadFile = downloadFile as jest.MockedFunction<
   typeof downloadFile
 >;
-
-const JPEG_HEADER = '/9j/4AAQSkZJRg==';
-const WEBP_HEADER = 'UklGRiQAAABXRUJQVlA4IA==';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -44,16 +45,17 @@ beforeEach(() => {
   saf.createFileAsync.mockImplementation(async (_dir, name) => {
     return `content://folder/${name}`;
   });
-  mockedReadAsString.mockResolvedValue('');
+  mockReadBytes.mockResolvedValue(new Uint8Array());
   mockedNativeFile.unlink.mockResolvedValue(undefined);
 });
 
-describe('sniffImageExtension', () => {
-  const bytes = (text: string) => [...text].map(char => char.charCodeAt(0));
+const bytes = (text: string) =>
+  Uint8Array.from(text, char => char.charCodeAt(0));
 
+describe('sniffImageExtension', () => {
   it.each([
-    [[0x89, ...bytes('PNG\r\n')], 'png'],
-    [[0xff, 0xd8, 0xff, 0xe0], 'jpg'],
+    [bytes('\x89PNG\r\n'), 'png'],
+    [bytes('\xff\xd8\xff\xe0'), 'jpg'],
     [bytes('GIF89a'), 'gif'],
     [bytes('RIFF\0\0\0\0WEBPVP8 '), 'webp'],
     [bytes('\0\0\0\x1cftypavif'), 'avif'],
@@ -76,7 +78,7 @@ describe('saveImage', () => {
 
   it('downloads remote images with the plugin headers and cleans up', async () => {
     const requestInit = { headers: { Referer: 'https://site/' } };
-    mockedReadAsString.mockResolvedValue(WEBP_HEADER);
+    mockReadBytes.mockResolvedValue(bytes('RIFF\0\0\0\0WEBPVP8 '));
 
     await expect(
       saveImage({
@@ -142,14 +144,13 @@ describe('saveImage', () => {
   });
 
   it('names downloaded chapter images by their real format', async () => {
-    mockedReadAsString.mockResolvedValue(JPEG_HEADER);
+    mockReadBytes.mockResolvedValue(Uint8Array.from([0xff, 0xd8, 0xff]));
 
     await saveImage({ uri: '/novels/1/2/0.b64.png', baseName: 'img' });
 
-    expect(mockedReadAsString).toHaveBeenCalledWith(
-      'file:///novels/1/2/0.b64.png',
-      expect.objectContaining({ encoding: 'base64', position: 0 }),
-    );
+    expect(File).toHaveBeenCalledWith('file:///novels/1/2/0.b64.png');
+    expect(mockReadBytes).toHaveBeenCalledWith(256);
+    expect(mockClose).toHaveBeenCalledTimes(1);
     expect(saf.createFileAsync).toHaveBeenCalledWith(
       'content://folder',
       'img.jpg',
@@ -162,9 +163,10 @@ describe('saveImage', () => {
   });
 
   it('falls back to the path extension when the bytes are unknown', async () => {
-    mockedReadAsString.mockRejectedValue(new Error('unreadable'));
+    mockReadBytes.mockRejectedValue(new Error('unreadable'));
 
     await saveImage({ uri: '/covers/a.gif', baseName: 'img' });
+    expect(mockClose).toHaveBeenCalledTimes(1);
 
     expect(saf.createFileAsync).toHaveBeenCalledWith(
       'content://folder',

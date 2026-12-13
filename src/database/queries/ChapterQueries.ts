@@ -27,7 +27,11 @@ import { dbManager } from '@database/db';
 import { chapterSchema, novelSchema } from '@database/schema';
 import NativeFile from '@modules/native-file';
 import type { Transaction } from '@op-engineering/op-sqlite';
-import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
+import {
+  CHAPTER_BATCH_SIZE,
+  ChapterFilterKey,
+  ChapterOrderKey,
+} from '@database/constants';
 import { chapterFilterToSQL, chapterOrderToSQL } from '@database/utils/parser';
 import { castInt } from '@database/manager/manager';
 import { createNovelTriggerQueryUpdate } from '@database/queryStrings/triggers';
@@ -585,29 +589,43 @@ const scanlatorFilterToSQL = (excludedScanlators?: string[]) => {
   );
 };
 
-export const getNovelChapters = async (
+const chapterConditions = (
+  novelId: number,
+  page?: string,
+  filter?: ChapterFilterKey[],
+  excludedScanlators?: string[],
+) =>
+  and(
+    eq(chapterSchema.novelId, novelId),
+    page === undefined ? undefined : eq(chapterSchema.page, page),
+    chapterFilterToSQL(filter),
+    scanlatorFilterToSQL(excludedScanlators),
+  );
+
+const novelChaptersQuery = (
   novelId: number,
   sort?: ChapterOrderKey,
   filter?: ChapterFilterKey[],
   page?: string,
-  limit: number = 1000,
+  limit = CHAPTER_BATCH_SIZE,
   excludedScanlators?: string[],
-): Promise<ChapterInfo[]> => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    !page ? undefined : eq(chapterSchema.page, page),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
-
-  return dbManager
+) =>
+  dbManager
     .select()
     .from(chapterSchema)
-    .where(and(...conditions))
+    .where(
+      chapterConditions(novelId, page || undefined, filter, excludedScanlators),
+    )
     .orderBy(chapterOrderToSQL(sort))
-    .limit(limit)
-    .all();
-};
+    .limit(limit);
+
+export const getNovelChapters = (
+  ...args: Parameters<typeof novelChaptersQuery>
+): Promise<ChapterInfo[]> => novelChaptersQuery(...args).all();
+
+export const getNovelChaptersSync = (
+  ...args: Parameters<typeof novelChaptersQuery>
+): ChapterInfo[] => dbManager.allSync(novelChaptersQuery(...args));
 
 /**
  * Returns every chapter row for a novel.
@@ -626,30 +644,6 @@ export const getAllNovelChapters = async (
     .orderBy(asc(chapterSchema.id))
     .all();
 
-export const getNovelChaptersSync = (
-  novelId: number,
-  sort?: ChapterOrderKey,
-  filter?: ChapterFilterKey[],
-  page?: string,
-  limit: number = 1000,
-  excludedScanlators?: string[],
-): ChapterInfo[] => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    !page ? undefined : eq(chapterSchema.page, page),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
-
-  return dbManager.allSync(
-    dbManager
-      .select()
-      .from(chapterSchema)
-      .where(and(...conditions))
-      .orderBy(chapterOrderToSQL(sort))
-      .limit(limit), // Adding a limit to prevent potential performance issues with large datasets
-  );
-};
 /**
  * @deprecated, use getNovelChapters with whereConditions instead
  */
@@ -774,17 +768,17 @@ export const getPageChapters = async (
   limit?: number,
   excludedScanlators?: string[],
 ): Promise<ChapterInfo[]> => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    eq(chapterSchema.page, page || '1'),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
+  const conditions = chapterConditions(
+    novelId,
+    page || '1',
+    filter,
+    excludedScanlators,
+  );
 
   const query = dbManager
     .select()
     .from(chapterSchema)
-    .where(and(...conditions))
+    .where(conditions)
     .$dynamic();
 
   if (sort) {
@@ -806,17 +800,17 @@ export const getPageChapterIds = async (
   page?: string,
   excludedScanlators?: string[],
 ): Promise<number[]> => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    eq(chapterSchema.page, page || '1'),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
+  const conditions = chapterConditions(
+    novelId,
+    page || '1',
+    filter,
+    excludedScanlators,
+  );
 
   const rows = await dbManager
     .select({ id: chapterSchema.id })
     .from(chapterSchema)
-    .where(and(...conditions))
+    .where(conditions)
     .all();
 
   return rows.map(chapter => chapter.id);
@@ -850,14 +844,14 @@ export const getChapterCount = async (
   filter?: ChapterFilterKey[],
   excludedScanlators?: string[],
 ) => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    eq(chapterSchema.page, page),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
+  const conditions = chapterConditions(
+    novelId,
+    page,
+    filter,
+    excludedScanlators,
+  );
 
-  return await dbManager.$count(chapterSchema, and(...conditions));
+  return dbManager.$count(chapterSchema, conditions);
 };
 
 export const getChapterCountSync = (
@@ -866,25 +860,25 @@ export const getChapterCountSync = (
   filter?: ChapterFilterKey[],
   excludedScanlators?: string[],
 ): number => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    eq(chapterSchema.page, page),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
+  const conditions = chapterConditions(
+    novelId,
+    page,
+    filter,
+    excludedScanlators,
+  );
 
   // Using count(*) as name because the current drizzle version generates wrong type
   const result = dbManager.getSync(
     dbManager
       .select({ 'count(*)': count() })
       .from(chapterSchema)
-      .where(and(...conditions)),
+      .where(conditions),
   );
 
   return result?.['count(*)'] ?? 0;
 };
 
-export const getPageChaptersBatched = async (
+export const getPageChaptersBatched = (
   novelId: number,
   sort?: ChapterOrderKey,
   filter?: ChapterFilterKey[],
@@ -892,27 +886,15 @@ export const getPageChaptersBatched = async (
   batch: number = 0,
   excludedScanlators?: string[],
 ) => {
-  const limit = 1000;
-  const offset = 1000 * batch;
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    eq(chapterSchema.page, page || '1'),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
-
-  const query = dbManager
-    .select()
-    .from(chapterSchema)
-    .where(and(...conditions))
-    .limit(limit)
-    .offset(offset)
-    .$dynamic();
-
-  if (sort) {
-    query.orderBy(chapterOrderToSQL(sort));
-  }
-  return query.all();
+  return getPageChapters(
+    novelId,
+    sort,
+    filter,
+    page,
+    batch * CHAPTER_BATCH_SIZE,
+    CHAPTER_BATCH_SIZE,
+    excludedScanlators,
+  );
 };
 
 export const getNovelChaptersByNumber = async (

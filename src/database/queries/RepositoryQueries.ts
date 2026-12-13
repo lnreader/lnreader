@@ -2,9 +2,8 @@ import { eq } from 'drizzle-orm';
 import { dbManager } from '@database/db';
 import { repositorySchema, type RepositoryRow } from '@database/schema';
 
-export const getRepositoriesFromDb = async (): Promise<RepositoryRow[]> => {
-  return dbManager.select().from(repositorySchema).all();
-};
+export const getRepositoriesQuery = () =>
+  dbManager.select().from(repositorySchema);
 
 export const getEnabledRepositoriesFromDb = async (): Promise<
   RepositoryRow[]

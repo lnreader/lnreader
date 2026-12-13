@@ -17,7 +17,6 @@ jest.mock('@components/Context/LibraryContext', () => ({
 jest.mock('@components/NovelCoverImage', () => () => null);
 jest.mock('@hooks', () => ({
   useSearch: require('@hooks/common/useSearch').default,
-  useDeviceOrientation: () => 'portrait',
 }));
 jest.mock('@hooks/persisted', () => ({
   useTheme: require('@hooks/persisted/useTheme').useTheme,
