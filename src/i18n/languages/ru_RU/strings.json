@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Последнее автоматическое резервное копирование: %{time}",
     "backupName": "Имя резервной копии",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "Резервная копия успешно создана",
     "backupCreatedWithWarnings": "Резервная копия создана с предупреждениями: %{warnings}",
     "backupRestored": "Резервная копия успешно восстановлена",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "Приостанавливает историю чтения"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "Добавить в библиотеку",
     "bottomSheet": {
       "displays": {
