@@ -55,7 +55,10 @@ import * as DocumentPicker from 'expo-document-picker';
 import { backgroundTasks } from '@services/backgroundTasks';
 import useImport from '@hooks/persisted/useImport';
 import { ThemeColors } from '@theme/types';
-import { useLibraryContext } from '@components/Context/LibraryContext';
+import {
+  useLibraryContext,
+  useLiveLibraryWhileFocused,
+} from '@components/Context/LibraryContext';
 import xor from 'lodash-es/xor';
 import { SelectionContext } from './SelectionContext';
 import { getLibraryCategoryIndex } from './constants/constants';
@@ -101,6 +104,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       setLibrarySettings,
     },
   } = useLibraryContext();
+  useLiveLibraryWhileFocused();
 
   const { importNovel } = useImport();
   const { reduceAppAnimations = false, useLibraryFAB = false } =

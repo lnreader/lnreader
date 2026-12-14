@@ -118,6 +118,7 @@ describe('useLibrary', () => {
   beforeEach(() => {
     mockGetNovelByPath.mockClear();
     mockSwitchNovelToLibraryQuery.mockClear();
+    mockGetLibraryNovelsFromDb.mockClear();
     mockUseLibrarySettings.mockReturnValue({
       filters: {},
       sortOrder: 'name ASC',
@@ -232,6 +233,63 @@ describe('useLibrary', () => {
       false,
     );
     expect(result.current.library).toEqual([updatedNovel]);
+  });
+
+  describe('live updates', () => {
+    const captureLiveQueryOptions = () => {
+      const options: Record<string, unknown> = {};
+      mockUseLiveQuery.mockImplementation(
+        (query, _fireOn, _callback, queryOptions) => {
+          options[(query as unknown as { query: string }).query] = queryOptions;
+          return [];
+        },
+      );
+      return options;
+    };
+
+    const renderLibrary = (liveUpdates: boolean) =>
+      renderHook((props: { liveUpdates: boolean }) => useLibrary(props), {
+        initialProps: { liveUpdates },
+      });
+
+    it('never reads the whole library synchronously', () => {
+      const options = captureLiveQueryOptions();
+
+      renderLibrary(true);
+
+      expect(options.library).toEqual({ enabled: true, initialSync: false });
+      expect(options.keys).toEqual({ initialSync: false });
+    });
+
+    it('stops watching the library while paused and reloads it once on resume', async () => {
+      const options = captureLiveQueryOptions();
+      const { rerender } = renderLibrary(true);
+
+      rerender({ liveUpdates: false });
+
+      expect(options.library).toEqual({ enabled: false, initialSync: false });
+      expect(options.keys).toEqual({ initialSync: false });
+      expect(mockGetLibraryNovelsFromDb).not.toHaveBeenCalled();
+
+      rerender({ liveUpdates: true });
+
+      await waitFor(() =>
+        expect(mockGetLibraryNovelsFromDb).toHaveBeenCalledTimes(1),
+      );
+      expect(options.library).toEqual({ enabled: true, initialSync: false });
+
+      rerender({ liveUpdates: true });
+      expect(mockGetLibraryNovelsFromDb).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not reload when it starts paused and was never live', () => {
+      captureLiveQueryOptions();
+      const { rerender } = renderLibrary(false);
+
+      rerender({ liveUpdates: true });
+
+      expect(mockGetLibraryNovelsFromDb).not.toHaveBeenCalled();
+    });
   });
 
   it('passes the saved filters to the query and narrows the library by genre', () => {
