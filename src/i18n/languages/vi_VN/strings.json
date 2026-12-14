@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Sao lưu tự động cuối cùng lúc: %{time}",
     "backupName": "Tên sao lưu",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "Sao lưu thành công",
     "backupCreatedWithWarnings": "Sao lưu được tạo với cảnh báo: %{warnings}",
     "backupRestored": "Khôi phục sao lưu thành công",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "Ngừng lưu lịch sử"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "Thêm vào thư viện",
     "bottomSheet": {
       "displays": {
