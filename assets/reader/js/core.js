@@ -993,7 +993,7 @@ window.continuousScroll = new (function () {
     document.body.insertBefore(divider, readerUI);
     document.body.insertBefore(element, readerUI);
     try {
-      window.fn?.(element);
+      window.lnApplyCustomJS?.(element, chapter);
     } catch (e) {
       console.error(e);
     }
@@ -1265,7 +1265,7 @@ function showChapter(
     textOptions.render();
     if (typeof window.lnApplyCustomJS === 'function') {
       try {
-        window.lnApplyCustomJS();
+        window.lnApplyCustomJS(reader.chapterElement, chapter);
       } catch (e) {
         console.error(e);
       }
