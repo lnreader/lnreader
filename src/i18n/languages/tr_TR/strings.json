@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Last automatically backed up: %{time}",
     "backupName": "Yedek ismi",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "Backup created successfully",
     "backupCreatedWithWarnings": "Backup created with warnings: %{warnings}",
     "backupRestored": "Backup restored successfully",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "Okuma geçmişini duraklatır"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "Kitaplığa ekle",
     "bottomSheet": {
       "displays": {
