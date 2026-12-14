@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Pencadangan otomatis terakhir: %{time}",
     "backupName": "Nama cadangan",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "Cadangan berhasil dibuat",
     "backupCreatedWithWarnings": "Cadangan berhasil dibuat dengan peringatan: %{warnings}",
     "backupRestored": "Cadangan berhasil dipulihkan",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "Jeda riwayat membaca"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "Tambahkan ke koleksi",
     "bottomSheet": {
       "displays": {
