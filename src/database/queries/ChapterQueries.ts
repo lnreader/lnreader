@@ -768,7 +768,11 @@ const lastReadChapterQuery = (novelId: number) =>
         isNotNull(chapterSchema.readTime),
       ),
     )
-    .orderBy(desc(chapterSchema.readTime), desc(chapterSchema.id))
+    .orderBy(
+      desc(sql`julianday(${chapterSchema.readTime})`),
+      desc(chapterSchema.readTime),
+      desc(chapterSchema.id),
+    )
     .limit(1);
 
 export const getChapterByPath = async (
