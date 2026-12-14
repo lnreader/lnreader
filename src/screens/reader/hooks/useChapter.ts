@@ -520,13 +520,12 @@ export default function useChapter(
     [webViewRef],
   );
 
-  const scrollInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
     if (!autoScroll || !isFocused) {
       return undefined;
     }
 
-    scrollInterval.current = setInterval(() => {
+    const scrollInterval = setInterval(() => {
       webViewRef.current?.injectJavaScript(`(()=>{
         window.scrollBy({top:${defaultTo(
           autoScrollOffset,
@@ -535,12 +534,7 @@ export default function useChapter(
       })()`);
     }, autoScrollInterval * 1000);
 
-    return () => {
-      if (scrollInterval.current) {
-        clearInterval(scrollInterval.current);
-        scrollInterval.current = null;
-      }
-    };
+    return () => clearInterval(scrollInterval);
   }, [autoScroll, autoScrollInterval, autoScrollOffset, isFocused, webViewRef]);
 
   const updateTracker = useCallback(

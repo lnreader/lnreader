@@ -1,3 +1,4 @@
+import { compareStrings } from '@utils/compareStrings';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import debounce from 'lodash-es/debounce';
 
@@ -108,7 +109,7 @@ export const useGlobalSearch = ({
 
       //Sort so we load the plugins results in the same order as they show on the list
       const filteredSortedInstalledPlugins = [...filteredInstalledPlugins].sort(
-        (a, b) => a.name.localeCompare(b.name),
+        (a, b) => compareStrings(a.name, b.name),
       );
 
       (async () => {
@@ -193,7 +194,7 @@ function novelResultSorter(
   { novels: b, plugin: { name: bName } }: GlobalSearchResult,
 ) {
   if (!a.length && !b.length) {
-    return aName.localeCompare(bName);
+    return compareStrings(aName, bName);
   }
   if (!a.length) {
     return 1;
@@ -202,5 +203,5 @@ function novelResultSorter(
     return -1;
   }
 
-  return aName.localeCompare(bName);
+  return compareStrings(aName, bName);
 }

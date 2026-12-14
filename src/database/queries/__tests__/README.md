@@ -151,7 +151,7 @@ it('should create a repository', async () => {
   expect(result.id).toBeGreaterThan(0);
 
   // Verify it can be retrieved
-  const repositories = await getRepositoriesFromDb();
+  const repositories = await getRepositoriesQuery().all();
   expect(repositories).toContainEqual(
     expect.objectContaining({ url: 'https://example.com/repo' }),
   );
@@ -216,7 +216,7 @@ The `@database/db` module is mocked to use the test database instead of the prod
 
 ### RepositoryQueries
 
-- `getRepositoriesFromDb` - Get all repositories
+- `getRepositoriesQuery` - Get all repositories
 - `isRepoUrlDuplicated` - Check for duplicate URLs
 - `createRepository` - Create repository
 - `deleteRepositoryById` - Delete repository

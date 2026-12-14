@@ -1,4 +1,8 @@
-import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
+import {
+  CHAPTER_BATCH_SIZE,
+  ChapterFilterKey,
+  ChapterOrderKey,
+} from '@database/constants';
 import {
   getChapterCount as defaultGetChapterCount,
   getChapterCountSync as defaultGetChapterCountSync,
@@ -24,15 +28,13 @@ import {
 } from '@services/plugin/fetch';
 import { getString as defaultGetString } from '@i18n/translations';
 import { driveSyncManager } from '@services/sync/driveSyncManager';
-import { BatchInfo, CHAPTER_BATCH_SIZE } from '../types';
+import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
   chapters: ChapterInfo[];
   batchInformation: BatchInfo;
   firstUnreadChapter: ChapterInfo | undefined;
 }
-
-export { CHAPTER_BATCH_SIZE };
 
 export interface BootstrapSuccessResult extends ChapterLoadResult {
   ok: true;

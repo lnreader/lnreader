@@ -1,3 +1,5 @@
+export const CHAPTER_BATCH_SIZE = 1000;
+
 export const CHAPTER_ORDER = {
   readTimeAsc: 'readTime ASC',
   readTimeDesc: 'readTime DESC',

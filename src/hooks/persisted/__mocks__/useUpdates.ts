@@ -9,10 +9,8 @@ export const useLastUpdate = jest.fn(() => ({
 }));
 
 export const useUpdates = jest.fn(() => ({
-  isLoading: false,
   updatesOverview: [],
   getUpdates: jest.fn(),
-  getDetailedUpdates: jest.fn(),
   lastUpdateTime: null,
   showLastUpdateTime: true,
   error: '',

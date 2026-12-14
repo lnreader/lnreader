@@ -6,7 +6,6 @@ import {
 } from 'react';
 import { useWindowDimensions } from 'react-native';
 
-import { useDeviceOrientation } from '@hooks';
 import { useLibrarySettings } from '@hooks/persisted';
 import { DisplayModes } from '@screens/library/constants/constants';
 
@@ -30,15 +29,15 @@ export const useNovelCoverLayoutValue = (
     showDownloadBadges = true,
     showUnreadBadges = true,
   } = useLibrarySettings();
-  const { width } = useWindowDimensions();
-  const orientation = useDeviceOrientation();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
 
   return useMemo(() => {
     const numColumns = globalSearch
       ? 3
       : displayMode === DisplayModes.List
         ? 1
-        : orientation === 'landscape'
+        : isLandscape
           ? 6
           : novelsPerRow;
     const coverWidth = globalSearch ? width / 3 - 16 : undefined;
@@ -56,7 +55,7 @@ export const useNovelCoverLayoutValue = (
     displayMode,
     globalSearch,
     novelsPerRow,
-    orientation,
+    isLandscape,
     showDownloadBadges,
     showUnreadBadges,
     width,
