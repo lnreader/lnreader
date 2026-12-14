@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "定期バックアップに含める項目を選択してください。",
     "lastAutomaticBackup": "最終自動バックアップ：%{time}",
     "backupName": "バックアップ名",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "バックアップを作成しました",
     "backupCreatedWithWarnings": "バックアップを作成しました。警告：%{warnings}",
     "backupRestored": "バックアップから復元しました",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "読書履歴の記録を一時停止します"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "ライブラリに追加",
     "bottomSheet": {
       "displays": {
