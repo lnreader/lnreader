@@ -382,7 +382,8 @@
     "cookiesCleared": "Cookies cleared",
     "clearData": "Clear WebView data",
     "dataDeleted": "WebView data cleared",
-    "enterUrl": "Enter address"
+    "enterUrl": "Enter address",
+    "invalidUrl": "Enter a valid http or https address"
   },
   "date": {
     "calendar": {

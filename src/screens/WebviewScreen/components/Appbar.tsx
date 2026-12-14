@@ -14,6 +14,8 @@ import { getString } from '@i18n/translations';
 import { ThemeColors } from '@theme/types';
 import WebView from 'react-native-webview';
 
+import { parseAddress } from '../utils';
+
 interface AppbarProps {
   title: string;
   currentUrl: string;
@@ -26,18 +28,7 @@ interface AppbarProps {
   navigateTo: (url: string) => void;
 }
 
-/**
- * Turns whatever was typed into something the WebView can load. Anything that
- * already carries a scheme is left alone, everything else is assumed to be
- * https.
- */
-const normalizeUrl = (input: string) => {
-  const trimmed = input.trim();
-  if (!trimmed) {
-    return null;
-  }
-  return /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
-};
+type EditorState = 'closed' | 'editing' | 'invalid';
 
 const Appbar: React.FC<AppbarProps> = ({
   title,
@@ -52,28 +43,30 @@ const Appbar: React.FC<AppbarProps> = ({
 }) => {
   const { top } = useSafeAreaInsets();
 
-  const [editing, setEditing] = useState(false);
+  const [editor, setEditor] = useState<EditorState>('closed');
+  const editing = editor !== 'closed';
   // Seeded when editing starts so in-page navigations can't overwrite what the
   // user is typing.
   const [draft, setDraft] = useState(currentUrl);
 
   const startEditing = () => {
     setDraft(currentUrl);
-    setEditing(true);
+    setEditor('editing');
   };
 
   const stopEditing = () => {
-    setEditing(false);
+    setEditor('closed');
     Keyboard.dismiss();
   };
 
   const submit = () => {
-    const url = normalizeUrl(draft);
-    setEditing(false);
-    Keyboard.dismiss();
-    if (url) {
-      navigateTo(url);
+    const url = parseAddress(draft);
+    if (!url) {
+      setEditor('invalid');
+      return;
     }
+    stopEditing();
+    navigateTo(url);
   };
 
   return (
@@ -104,26 +97,44 @@ const Appbar: React.FC<AppbarProps> = ({
           />
         )}
         {editing ? (
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={submit}
-            onBlur={stopEditing}
-            autoFocus
-            selectTextOnFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            spellCheck={false}
-            keyboardType="url"
-            returnKeyType="go"
-            placeholder={getString('webview.enterUrl')}
-            placeholderTextColor={theme.onSurfaceVariant}
-            style={[
-              styles.input,
-              { color: theme.onSurface, backgroundColor: theme.surface2 },
-            ]}
-          />
+          <View style={styles.inputContainer}>
+            <TextInput
+              value={draft}
+              onChangeText={text => {
+                setDraft(text);
+                setEditor('editing');
+              }}
+              onSubmitEditing={submit}
+              // Pressing the submit button can blur the input after `submit`
+              // has run, so read the latest state instead of this render's.
+              onBlur={() =>
+                setEditor(state => (state === 'invalid' ? state : 'closed'))
+              }
+              submitBehavior="submit"
+              autoFocus
+              selectTextOnFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              spellCheck={false}
+              keyboardType="url"
+              returnKeyType="go"
+              placeholder={getString('webview.enterUrl')}
+              placeholderTextColor={theme.onSurfaceVariant}
+              style={[
+                styles.input,
+                { color: theme.onSurface, backgroundColor: theme.surface2 },
+              ]}
+            />
+            {editor === 'invalid' ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.error, { color: theme.error }]}
+              >
+                {getString('webview.invalidUrl')}
+              </Text>
+            ) : null}
+          </View>
         ) : (
           <Pressable style={styles.titleContainer} onPress={startEditing}>
             <Text
@@ -199,14 +210,22 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     marginLeft: 4,
   },
+  error: {
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 2,
+    paddingHorizontal: 16,
+  },
   input: {
     borderRadius: 20,
-    flex: 1,
     fontSize: 16,
-    marginHorizontal: 4,
-    minWidth: 0,
     paddingHorizontal: 16,
     paddingVertical: 8,
+  },
+  inputContainer: {
+    flex: 1,
+    marginHorizontal: 4,
+    minWidth: 0,
   },
   title: {
     fontSize: 18,
