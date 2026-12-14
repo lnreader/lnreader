@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Senast automatiskt säkerhetskopierat: %{time}",
     "backupName": "Säkerhetskopians namn",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "Säkerhetskopia skapades",
     "backupCreatedWithWarnings": "Säkerhetskopia skapad med varningar: %{warnings}",
     "backupRestored": "Säkerhetskopiering återställd",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "Pausar läshistorik"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "Lägg till i biblioteket",
     "bottomSheet": {
       "displays": {
