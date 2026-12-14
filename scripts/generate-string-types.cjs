@@ -1,10 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const prettier = require('prettier');
-const prettierConfig = require('../.prettierrc');
+const { format } = require('oxfmt');
+const formatConfig = require('../.oxfmtrc.json');
 
 const flatten = (obj, target, prefix) => {
-  (target = target || {}), (prefix = prefix || '');
+  ((target = target || {}), (prefix = prefix || ''));
 
   Object.keys(obj).forEach(function (key) {
     if (typeof obj[key] === 'object' && obj[key] !== null) {
@@ -28,17 +28,20 @@ export interface StringMap ${JSON.stringify(flatten(JSON.parse(strings)))}
 
 `;
 
-const formatContent = prettier.format(stringTypes, {
-  parser: 'typescript',
-  ...prettierConfig,
-});
+async function writeStringTypes() {
+  const outputPath = path.resolve(process.cwd(), 'src/i18n/types/index.ts');
+  const { code, errors } = await format(outputPath, stringTypes, formatConfig);
 
-fs.writeFile(
-  path.resolve(process.cwd(), 'src/i18n/types/index.ts'),
-  formatContent,
-  err => {
-    if (err) {
-      console.log(err);
-    }
-  },
-);
+  if (errors.length > 0) {
+    throw new Error(
+      errors.map(error => error.codeframe || error.message).join('\n'),
+    );
+  }
+
+  await fs.promises.writeFile(outputPath, code);
+}
+
+writeStringTypes().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

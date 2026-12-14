@@ -108,6 +108,7 @@ jest.mock('@services/plugin/fetch', () => ({
     totalPages: 1,
     chapters: [],
   }),
+  fetchPage: jest.fn().mockResolvedValue({ chapters: [] }),
 }));
 
 // Mock expo-document-picker

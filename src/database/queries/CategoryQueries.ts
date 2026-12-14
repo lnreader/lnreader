@@ -1,4 +1,4 @@
-import { eq, sql, inArray, and, ne, count } from 'drizzle-orm';
+import { eq, sql, inArray, and, ne, count, notInArray } from 'drizzle-orm';
 import { BackupCategory, Category, NovelCategory, CCategory } from '../types';
 import { showToast } from '@utils/showToast';
 import { getString } from '@i18n/translations';
@@ -21,19 +21,20 @@ const normalizeCategoryName = (categoryName: string): string => {
 };
 
 /**
- * Get all categories with their novel IDs using Drizzle ORM
+ * Query for all categories with their novel IDs. Selectable as a live query:
+ * the aggregate is aliased so raw result rows expose `novelIds`.
  */
-export const getCategoriesFromDb = async (): Promise<
-  (CategoryRow & { novelIds: string | null })[]
-> => {
-  return await dbManager
+export const getCategoriesQuery = () =>
+  dbManager
     .select({
       id: categorySchema.id,
       name: categorySchema.name,
       sort: categorySchema.sort,
       novelIds: sql<
         string | null
-      >`GROUP_CONCAT(${novelCategorySchema.novelId} ORDER BY ${novelCategorySchema.novelId})`,
+      >`GROUP_CONCAT(${novelCategorySchema.novelId} ORDER BY ${novelCategorySchema.novelId})`.as(
+        'novelIds',
+      ),
     })
     .from(categorySchema)
     .leftJoin(
@@ -41,8 +42,23 @@ export const getCategoriesFromDb = async (): Promise<
       eq(novelCategorySchema.categoryId, categorySchema.id),
     )
     .groupBy(categorySchema.id, categorySchema.name, categorySchema.sort)
-    .orderBy(categorySchema.sort)
-    .all();
+    .orderBy(categorySchema.sort);
+
+/**
+ * Get all categories with their novel IDs using Drizzle ORM
+ */
+export const getCategoriesFromDb = async (): Promise<
+  (CategoryRow & { novelIds: string | null })[]
+> => getCategoriesQuery().all();
+
+export const hasUserCategories = async (): Promise<boolean> => {
+  const category = await dbManager
+    .select({ id: categorySchema.id })
+    .from(categorySchema)
+    .where(notInArray(categorySchema.id, Object.values(BUILT_IN_CATEGORY_IDS)))
+    .limit(1)
+    .get();
+  return category !== undefined;
 };
 
 /**

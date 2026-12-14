@@ -61,7 +61,12 @@ const isValidNovelSettings = (value: unknown): value is NovelSettings => {
 };
 
 const isValidChapterLike = (value: unknown): value is ChapterInfo => {
-  return isRecord(value) && typeof value.id === 'number';
+  return (
+    isRecord(value) &&
+    typeof value.id === 'number' &&
+    typeof value.path === 'string' &&
+    value.path.length > 0
+  );
 };
 
 export const createNovelPersistenceBridge = (
@@ -150,6 +155,10 @@ export const createNovelPersistenceBridge = (
     storage.set(key, JSON.stringify(value));
   };
 
+  const clearLastRead = (input: NovelPersistenceInput) => {
+    storage.delete(keys.lastRead(input));
+  };
+
   const copySettings = (
     from: NovelPersistenceInput,
     to: NovelPersistenceInput,
@@ -178,6 +187,7 @@ export const createNovelPersistenceBridge = (
     writeSettings,
     readLastRead,
     writeLastRead,
+    clearLastRead,
     copySettings,
     copyLastRead,
   };

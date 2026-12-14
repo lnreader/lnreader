@@ -46,4 +46,22 @@ describe('buildCrashReport', () => {
 
     expect(report).not.toContain('[Previous fatal crash]');
   });
+
+  it('includes recent non-fatal errors when present and omits section when empty', () => {
+    const withoutRecent = buildCrashReport({
+      ...reportData,
+      recentErrors: [],
+    });
+    expect(withoutRecent).not.toContain('[Recent non-fatal errors]');
+
+    const withRecent = buildCrashReport({
+      ...reportData,
+      recentErrors: [
+        '[2026-12-08T00:00:00.000Z] (reader.infiniteScroll)\nBoom',
+      ],
+    });
+    expect(withRecent).toContain(
+      '[Recent non-fatal errors]\n[2026-12-08T00:00:00.000Z] (reader.infiniteScroll)\nBoom',
+    );
+  });
 });

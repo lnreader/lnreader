@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Appbar as MaterialAppbar } from 'react-native-paper';
 
 import EmptyView from '@components/EmptyView';
-import { Appbar, List, SafeAreaView } from '@components';
+import { Appbar, ErrorScreenV2, List, SafeAreaView } from '@components';
 import {
   deleteChapter,
   deleteDownloads,
   getDownloadedChapters,
+  getDownloadsOverview,
 } from '@database/queries/ChapterQueries';
 
 import { useTheme } from '@hooks/persisted';
 
 import RemoveDownloadsDialog from './components/RemoveDownloadsDialog';
-import UpdatesSkeletonLoading from '@screens/updates/components/UpdatesSkeletonLoading';
+import DownloadsSkeletonLoading from './components/DownloadsSkeletonLoading';
 import GroupedChapterList, {
   type ChapterGroup,
   toggleChapterGroup,
@@ -23,45 +24,18 @@ import { DownloadsScreenProps } from '@navigators/types';
 import { DownloadedChapter } from '@database/types';
 import { showToast } from '@utils/showToast';
 
-type DownloadGroup = Record<number, DownloadedChapter[]>;
-
-const groupChaptersByNovel = (
-  chapters: DownloadedChapter[],
-): ChapterGroup[] => {
-  const novelGroups = chapters.reduce((groups, chapter) => {
-    if (!groups[chapter.novelId]) {
-      groups[chapter.novelId] = [];
-    }
-
-    groups[chapter.novelId].push(chapter);
-    return groups;
-  }, {} as DownloadGroup);
-
-  return Object.values(novelGroups).flatMap(group => {
-    const chapter = group[0];
-    return chapter
-      ? [
-          {
-            key: String(chapter.novelId),
-            novel: {
-              id: chapter.novelId,
-              pluginId: chapter.pluginId,
-              name: chapter.novelName,
-              path: chapter.novelPath,
-              cover: chapter.novelCover,
-            },
-            count: group.length,
-            chapters: group,
-          },
-        ]
-      : [];
-  });
-};
+type DownloadsOverview = Awaited<ReturnType<typeof getDownloadsOverview>>;
+type DownloadsResult = { overview: DownloadsOverview } | { error: unknown };
 
 const Downloads = ({ navigation }: DownloadsScreenProps) => {
   const theme = useTheme();
-  const [loading, setLoading] = useState(true);
-  const [chapters, setChapters] = useState<DownloadedChapter[]>([]);
+  const [result, setResult] = useState<DownloadsResult>();
+  const overviewRequest = useRef({ id: 0 });
+  const [details, setDetails] = useState<{
+    overview: DownloadsOverview;
+    chaptersByNovel: Map<number, DownloadedChapter[]>;
+  }>();
+  const overview = result && 'overview' in result ? result.overview : undefined;
 
   /**
    * Confirm Clear downloads Dialog
@@ -73,13 +47,88 @@ const Downloads = ({ navigation }: DownloadsScreenProps) => {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const sections = useMemo(
-    () => [{ key: 'downloads', groups: groupChaptersByNovel(chapters) }],
-    [chapters],
-  );
-  const getChapters = useCallback(async () => {
-    setChapters(await getDownloadedChapters());
+  const sections = useMemo(() => {
+    const chaptersByNovel =
+      details?.overview === overview ? details?.chaptersByNovel : undefined;
+    const groups: ChapterGroup[] = (overview ?? []).map(
+      ({ novel, count, chapter }) => ({
+        key: String(novel.id),
+        novel,
+        count,
+        chapters: chapter
+          ? [
+              {
+                ...chapter,
+                pluginId: novel.pluginId,
+                novelName: novel.name,
+                novelPath: novel.path,
+                novelCover: novel.cover,
+              },
+            ]
+          : chaptersByNovel?.get(novel.id),
+      }),
+    );
+    return [{ key: 'downloads', groups }];
+  }, [details, overview]);
+
+  const loadOverview = useCallback(() => {
+    const requestState = overviewRequest.current;
+    const requestId = ++requestState.id;
+    return getDownloadsOverview().then(
+      nextOverview => {
+        if (requestId === requestState.id) {
+          setResult({ overview: nextOverview });
+        }
+      },
+      error => {
+        if (requestId === requestState.id) {
+          setResult({ error });
+        }
+      },
+    );
   }, []);
+
+  useEffect(() => {
+    const requestState = overviewRequest.current;
+    void loadOverview();
+    return () => {
+      requestState.id++;
+    };
+  }, [loadOverview]);
+
+  useEffect(() => {
+    const novelIds = overview?.flatMap(({ novel, count }) =>
+      count > 1 && expanded.has(String(novel.id)) ? [novel.id] : [],
+    );
+    if (!overview || !novelIds?.length) {
+      return;
+    }
+
+    let active = true;
+    void getDownloadedChapters(novelIds).then(
+      chapters => {
+        if (!active) {
+          return;
+        }
+        const chaptersByNovel = new Map<number, DownloadedChapter[]>(
+          novelIds.map(id => [id, []]),
+        );
+        for (const chapter of chapters) {
+          chaptersByNovel.get(chapter.novelId)?.push(chapter);
+        }
+        setDetails({ overview, chaptersByNovel });
+      },
+      error => {
+        if (active) {
+          showToast(error instanceof Error ? error.message : String(error));
+          setExpanded(new Set());
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [expanded, overview]);
 
   const onDeleteChapter = useCallback(
     async (chapter: DownloadedChapter) => {
@@ -93,20 +142,11 @@ const Downloads = ({ navigation }: DownloadsScreenProps) => {
             : getString('novelScreen.deleteChapterError'),
         );
       } finally {
-        await getChapters();
+        await loadOverview();
       }
     },
-    [getChapters],
+    [loadOverview],
   );
-
-  useEffect(() => {
-    const timer = setTimeout(
-      () => void getChapters().finally(() => setLoading(false)),
-      0,
-    );
-
-    return () => clearTimeout(timer);
-  }, [getChapters]);
 
   return (
     <SafeAreaView excludeTop>
@@ -115,7 +155,7 @@ const Downloads = ({ navigation }: DownloadsScreenProps) => {
         handleGoBack={navigation.goBack}
         theme={theme}
       >
-        {chapters.length > 0 ? (
+        {overview?.length ? (
           <MaterialAppbar.Action
             icon="delete-sweep"
             iconColor={theme.onSurface}
@@ -128,8 +168,22 @@ const Downloads = ({ navigation }: DownloadsScreenProps) => {
         title={getString('downloadScreen.storageInfo')}
         theme={theme}
       />
-      {loading ? (
-        <UpdatesSkeletonLoading theme={theme} />
+      {!result ? (
+        <DownloadsSkeletonLoading theme={theme} />
+      ) : 'error' in result ? (
+        <ErrorScreenV2
+          error={result.error}
+          actions={[
+            {
+              iconName: 'reload',
+              title: getString('common.retry'),
+              onPress: () => {
+                setResult(undefined);
+                void loadOverview();
+              },
+            },
+          ]}
+        />
       ) : (
         <GroupedChapterList
           sections={sections}
@@ -153,8 +207,7 @@ const Downloads = ({ navigation }: DownloadsScreenProps) => {
         hideDialog={hideDialog}
         onSubmit={async () => {
           try {
-            await deleteDownloads(chapters);
-            setChapters([]);
+            await deleteDownloads();
             setExpanded(new Set());
           } catch (error) {
             showToast(
@@ -162,8 +215,8 @@ const Downloads = ({ navigation }: DownloadsScreenProps) => {
                 ? error.message
                 : getString('novelScreen.deleteChapterError'),
             );
-            await getChapters();
           } finally {
+            await loadOverview();
             hideDialog();
           }
         }}

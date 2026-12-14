@@ -17,16 +17,6 @@ jest.mock('@components', () => {
   };
 });
 
-jest.mock('@components/Context/UpdateContext', () => ({
-  useUpdateContext: () => ({
-    updatesOverview: [],
-    getUpdates: mockGetUpdates,
-    lastUpdateTime: undefined,
-    showLastUpdateTime: true,
-    error: '',
-  }),
-}));
-
 jest.mock('@hooks', () => ({
   useSearch: () => ({
     searchText: '',
@@ -36,6 +26,13 @@ jest.mock('@hooks', () => ({
 }));
 
 jest.mock('@hooks/persisted', () => ({
+  useUpdates: () => ({
+    updatesOverview: [],
+    getUpdates: mockGetUpdates,
+    lastUpdateTime: undefined,
+    showLastUpdateTime: true,
+    error: '',
+  }),
   useAppSettings: () => ({}),
   useTheme: () => ({
     background: '#000000',

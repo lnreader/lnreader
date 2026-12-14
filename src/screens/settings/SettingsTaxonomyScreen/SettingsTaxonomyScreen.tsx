@@ -1,3 +1,4 @@
+import { compareStrings } from '@utils/compareStrings';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -45,9 +46,7 @@ const SettingsTaxonomyScreen = ({ navigation }: GenreTaxonomyScreenProps) => {
               }
             }),
           );
-          setLibraryGenres(
-            [...genres.values()].sort((a, b) => a.localeCompare(b)),
-          );
+          setLibraryGenres([...genres.values()].sort(compareStrings));
         })
         .catch(() => {
           if (active) setLibraryGenres([]);

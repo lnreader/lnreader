@@ -103,8 +103,8 @@ const UpcomingCalendar = ({
                       color: isToday
                         ? theme.onPrimary
                         : count
-                        ? theme.onSurface
-                        : theme.onSurfaceVariant,
+                          ? theme.onSurface
+                          : theme.onSurfaceVariant,
                     }}
                   >
                     {dayjs(startOfLocalDay(day)).format('D')}

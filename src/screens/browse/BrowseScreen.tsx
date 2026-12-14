@@ -28,16 +28,32 @@ const BrowseScreen = ({ navigation }: BrowseScreenProps) => {
   const { searchText, setSearchText, clearSearchbar } = useSearch();
   const layout = useWindowDimensions();
 
+  const openGlobalSearch = useCallback(
+    () => navigation.navigate('GlobalSearchScreen', {}),
+    [navigation],
+  );
+
+  useEffect(
+    () =>
+      navigation.addListener('tabPress', event => {
+        if (!navigation.isFocused()) return;
+
+        event.preventDefault();
+        openGlobalSearch();
+      }),
+    [navigation, openGlobalSearch],
+  );
+
   const searchbarActions = useMemo(
     () =>
       [
         {
           accessibilityLabel: getString('browseScreen.globalSearch'),
           iconName: 'book-search',
-          onPress: () => navigation.navigate('GlobalSearchScreen', {}),
+          onPress: openGlobalSearch,
         },
       ] as const,
-    [navigation],
+    [openGlobalSearch],
   );
 
   const menuButtons = useMemo(

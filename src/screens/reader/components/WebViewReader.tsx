@@ -21,17 +21,19 @@ import { getString } from '@i18n/translations';
 
 import { INSTALLED_PLUGINS_KEY, getPlugin } from '@plugins/pluginManager';
 import type { Plugin, PluginItem } from '@plugins/types';
-import { MMKVStorage, getMMKVObject } from '@utils/mmkv/mmkv';
+import { MMKVStorage, getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 import {
   CHAPTER_GENERAL_SETTINGS,
   CHAPTER_READER_SETTINGS,
   ChapterGeneralSettings,
   ChapterReaderSettings,
   initialChapterGeneralSettings,
-  initialChapterReaderSettings,
+  mergeChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
-import { PLUGIN_STORAGE } from '@utils/Storages';
+import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
+import { saveImage, sanitizeFileName } from '@utils/saveImage';
+import { showToast } from '@utils/showToast';
 import { useChapterContext } from '../ChapterContext';
 import { ReaderSearchResult } from '../types';
 import { useTtsSession } from '../hooks/useTtsSession';
@@ -42,13 +44,14 @@ import { Dialog } from '@components/Dialog';
 import { TextInput } from 'react-native-paper';
 import useCustomCode from './Hooks/useCustomCode';
 import useTextModifications from './Hooks/useTextModifications';
-import { buildTtsQueueFromHtml } from '../utils/ttsQueue';
+import { buildTtsQueueFromHtml, ttsQueueProgress } from '../utils/ttsQueue';
 import { applyTextModifications } from '@utils/customCode';
 import TtsSleepTimerDialog from './TtsSleepTimerDialog';
 import {
   ChapterPayload,
   ReaderShellKey,
   buildChapterPayload,
+  buildCustomJSScript,
   buildSetChapterScript,
   buildShellKey,
   isSameShellKey,
@@ -56,8 +59,14 @@ import {
   serializeForScript,
   shouldReloadShell,
 } from '../utils/readerShell';
+import {
+  TTS_CONTROLLER_POSITION_MESSAGE,
+  normalizeTtsControllerPosition,
+  withTtsControllerPosition,
+} from '../utils/ttsControllerPosition';
 import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
 import { createReaderLinkHandlers } from '../utils/handleReaderLink';
+import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 
 export type WebViewPostEvent = {
   type: string;
@@ -81,7 +90,7 @@ const onLogMessage = (payload: { nativeEvent: { data: string } }) => {
   const dataPayload = JSON.parse(payload.nativeEvent.data);
   if (dataPayload) {
     if (dataPayload.type === 'console') {
-      /* eslint-disable no-console */
+      /* oxlint-disable no-console */
       console.info(`[Console] ${JSON.stringify(dataPayload.msg, null, 2)}`);
     }
   }
@@ -160,10 +169,10 @@ const assetsUriPrefix = __DEV__
 /** How long a chapter swap may take before the page is reloaded instead. */
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
-const readReaderSettings = (): ChapterReaderSettings => ({
-  ...initialChapterReaderSettings,
-  ...getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
-});
+const readReaderSettings = (): ChapterReaderSettings =>
+  mergeChapterReaderSettings(
+    getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
+  );
 
 const readGeneralSettings = (): ChapterGeneralSettings => ({
   ...initialChapterGeneralSettings,
@@ -223,7 +232,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   // were swapped into the loaded page.
   const chapterReaderSettings = useMemo(
     () => readReaderSettings(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [documentChapter.id],
   );
 
@@ -231,7 +240,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const pluginCustomJS = useMemo(
     () => hasPluginCustomJS(plugin?.id),
     // Re-checked per chapter, as a plugin update can add or drop its script.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [plugin?.id, documentChapter.id],
   );
   const nextChapterScreenVisible = useRef<boolean>(false);
@@ -307,11 +316,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   } = useTextModifications(html, webViewRef);
   const isRemovingText = pendingTextAction?.type === 'remove';
 
-  const [readerSettings, setReaderSettings] = useState(
-    () =>
-      getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
-      initialChapterReaderSettings,
-  );
+  const [readerSettings, setReaderSettings] = useState(readReaderSettings);
 
   const readerSettingsRef = useRef<ChapterReaderSettings>(readerSettings);
 
@@ -319,10 +324,26 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     readerSettingsRef.current = readerSettings;
   }, [readerSettings]);
 
+  // Kept in refs so that a new `saveProgress` does not save a speech state or
+  // position again, possibly to a chapter that it does not belong to.
+  const saveProgressRef = useRef(saveProgress);
+  const ttsStateRef = useRef(ttsState);
+  const ttsQueueRef = useRef<string[]>([]);
   useEffect(() => {
+    saveProgressRef.current = saveProgress;
+  }, [saveProgress]);
+
+  useEffect(() => {
+    ttsStateRef.current = ttsState;
     isTTSReadingRef.current = ttsState === 'playing';
     if (ttsState === 'idle' || ttsState === 'error') {
       cancelTtsTransition();
+    }
+    // The native queue reached its end: the chapter was heard to the end.
+    // Saved from here, before any move to the next chapter, because the page
+    // only saves on scroll, which Android pauses while the screen is off.
+    if (ttsState === 'loading' || ttsState === 'completed') {
+      saveProgressRef.current(100);
     }
     webViewRef.current?.injectJavaScript(`
       window.tts?.setPlaybackState?.(${JSON.stringify(ttsState)});
@@ -384,6 +405,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           return;
         }
 
+        ttsQueueRef.current = queue;
         const queueLoaded = await loadQueue(
           queue,
           0,
@@ -409,7 +431,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         if (timerExpiredAtBoundary) {
           cancelSleepTimer();
         }
-      } catch {
+      } catch (e) {
+        recordNonFatalError('reader.ttsTransition', e);
         stopTts();
       } finally {
         if (transitionGeneration === ttsTransitionGenerationRef.current) {
@@ -446,6 +469,20 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     }
   }, [ttsProgress, webViewRef]);
 
+  // The position reached, kept while the page cannot scroll. Reaching the end
+  // is saved from the speech state instead.
+  useEffect(() => {
+    const state = ttsStateRef.current;
+    const queue = ttsQueueRef.current;
+    if (
+      ttsProgress.total > 0 &&
+      ttsProgress.total === queue.length &&
+      (state === 'playing' || state === 'paused')
+    ) {
+      saveProgressRef.current(ttsQueueProgress(queue, ttsProgress.index));
+    }
+  }, [ttsProgress]);
+
   useEffect(() => {
     if (activeChapterIdRef.current !== chapter.id) {
       activeChapterIdRef.current = chapter.id;
@@ -474,9 +511,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       switch (key) {
         case CHAPTER_READER_SETTINGS: {
           // Update reader settings
-          const newReaderSettings =
-            getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
-            initialChapterReaderSettings;
+          const newReaderSettings = readReaderSettings();
           setReaderSettings(newReaderSettings);
           if (
             !areTTSSettingsEqual(
@@ -495,9 +530,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           break;
         }
         case CHAPTER_GENERAL_SETTINGS: {
-          const newGeneralSettings =
-            getMMKVObject<ChapterGeneralSettings>(CHAPTER_GENERAL_SETTINGS) ||
-            initialChapterGeneralSettings;
+          const newGeneralSettings = readGeneralSettings();
           webViewRef.current?.injectJavaScript(
             `reader.generalSettings.val = ${JSON.stringify(
               newGeneralSettings,
@@ -661,8 +694,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               nextChapterScreenVisible: nextChapterScreenVisible.current,
             })
           : rebuildTarget
-          ? { ...swapPayload, chapter: rebuildTarget.chapter }
-          : swapPayload;
+            ? { ...swapPayload, chapter: rebuildTarget.chapter }
+            : swapPayload;
       shellReadyRef.current = false;
       setShell(createShell(payload));
       return;
@@ -680,7 +713,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     };
     webViewRef.current?.injectJavaScript(buildSetChapterScript(swapPayload));
     // `createShell` only reads values that are dependencies already.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [
     documentChapter,
     getRebuildTarget,
@@ -716,8 +749,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       html: `
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+            chapterGeneralSettings.pageReaderDisableAnimation
+              ? 'no-animation'
+              : ''
+          }">
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
               <link rel="stylesheet" href="${assetsUriPrefix}/css/index.css">
@@ -770,8 +805,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
             <body class="${
               chapterGeneralSettings.pageReader ? 'page-reader' : ''
             } ${
-        chapterGeneralSettings.pageReaderDisableAnimation ? 'no-animation' : ''
-      }">
+              chapterGeneralSettings.pageReaderDisableAnimation
+                ? 'no-animation'
+                : ''
+            }">
               <div class="transition-chapter" style="transform: ${
                 isNextChapterScreenVisible
                   ? 'translateX(-100%)'
@@ -810,19 +847,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               <script src="${assetsUriPrefix}/js/index.js"></script>
               <script src="${assetsUriPrefix}/js/textRemover.js"></script>
               <script src="${pluginDir}/custom.js"></script>
-              ${
-                shell.customJS
-                  ? `<script id="ln-custom-js">
-              function fn(lnTarget = document.querySelector('#LNReader-chapter')){
-                let html = lnTarget.innerHTML;
-                ${shell.customJS}
-                lnTarget.innerHTML = html;
-              }
-              window.lnApplyCustomJS = fn;
-              document.addEventListener('DOMContentLoaded', () => fn());
-              </script>`
-                  : ''
-              }
+              ${buildCustomJSScript(shell.customJS)}
           </html>
           `,
     };
@@ -903,7 +928,42 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         html: applyTextModifications(next.html, removeText, replaceText),
       });
     } catch (e) {
+      recordNonFatalError('reader.infiniteScroll', e);
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const saveChapterImage = async (src: unknown) => {
+    if (typeof src !== 'string' || !src) {
+      return;
+    }
+    let uri = src;
+    if (/^file:/i.test(src)) {
+      // The page is plugin content, so only images of downloaded chapters
+      // may be copied out of the app's storage.
+      const path = decodeURIComponent(src.replace(/^file:\/\//i, ''));
+      if (!path.startsWith(`${NOVEL_STORAGE}/`) || path.includes('..')) {
+        showToast(getString('readerScreen.imageNotSaved'));
+        return;
+      }
+      uri = path;
+    } else if (!/^(https?|data):/i.test(src)) {
+      showToast(getString('readerScreen.imageNotSaved'));
+      return;
+    }
+    try {
+      const saved = await saveImage({
+        uri,
+        baseName: `${sanitizeFileName(novel?.name ?? 'image')}_${Date.now()}`,
+        requestInit: plugin?.imageRequestInit,
+      });
+      showToast(
+        getString(
+          saved ? 'readerScreen.imageSaved' : 'readerScreen.imageNotSaved',
+        ),
+      );
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -962,6 +1022,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                 typeof payload?.startIndex === 'number'
                   ? payload.startIndex
                   : 0;
+              ttsQueueRef.current = queue;
               void loadAndPlay(
                 queue,
                 startIndex,
@@ -973,6 +1034,19 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                 toNativeTtsSettings(readerSettingsRef.current.tts),
                 readerSettingsRef.current.tts?.autoPageAdvance === true,
               );
+              break;
+            }
+            case TTS_CONTROLLER_POSITION_MESSAGE: {
+              // The floating TTS button was relocated. Persist the position
+              // so the page can restore it, including after it is reloaded.
+              const position = normalizeTtsControllerPosition(event.data);
+              if (position) {
+                const current = readReaderSettings();
+                setMMKVObject(
+                  CHAPTER_READER_SETTINGS,
+                  withTtsControllerPosition(current, position),
+                );
+              }
               break;
             }
             case 'tts-command': {
@@ -1101,6 +1175,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               break;
             case 'interaction':
               onUserInteraction();
+              break;
+            case 'save-image':
+              void saveChapterImage(event.data);
               break;
           }
         }}

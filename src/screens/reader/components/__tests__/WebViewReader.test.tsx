@@ -3,8 +3,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import * as Linking from 'expo-linking';
+import * as customCode from '@utils/customCode';
 import { act, render } from '@test-utils';
 import type { ChapterInfo, NovelInfo } from '@database/types';
+import {
+  clearRecentNonFatalErrors,
+  getRecentNonFatalErrors,
+} from '@services/crashLogs/recentErrors';
 import WebViewReader, { CHAPTER_SWAP_TIMEOUT_MS } from '../WebViewReader';
 
 type WebViewProps = {
@@ -78,10 +83,18 @@ jest.mock('@hooks/persisted', () => ({
 }));
 
 const mockInstalledPlugins: { id: string; customJS?: string }[] = [];
+let mockStoredReaderSettings: Record<string, unknown> | undefined;
 
 jest.mock('@utils/mmkv/mmkv', () => ({
-  getMMKVObject: (key: string) =>
-    key === 'INSTALL_PLUGINS' ? mockInstalledPlugins : undefined,
+  getMMKVObject: (key: string) => {
+    if (key === 'INSTALL_PLUGINS') {
+      return mockInstalledPlugins;
+    }
+    if (key === 'CHAPTER_READER_SETTINGS') {
+      return mockStoredReaderSettings;
+    }
+    return undefined;
+  },
   MMKVStorage: {
     addOnValueChangedListener: () => ({ remove: jest.fn() }),
   },
@@ -146,6 +159,7 @@ jest.mock('expo-linking', () => ({
 }));
 
 jest.mock('../../utils/ttsQueue', () => ({
+  ...jest.requireActual('../../utils/ttsQueue'),
   buildTtsQueueFromHtml: () => [],
 }));
 
@@ -173,7 +187,7 @@ const makeChapter = (id: number, isDownloaded = false) =>
     path: `/chapter-${id}`,
     progress: 0,
     isDownloaded,
-  } as ChapterInfo);
+  }) as ChapterInfo;
 
 const setContext = (chapter: ChapterInfo, chapterText: string) => {
   mockContext = {
@@ -213,12 +227,14 @@ const ui = () => (
   />
 );
 
-const post = (event: object) =>
-  act(() => {
-    mockWebView.props!.onMessage({
-      nativeEvent: { data: JSON.stringify(event) },
-    });
+const sendMessage = (event: object) =>
+  mockWebView.props!.onMessage({
+    nativeEvent: { data: JSON.stringify(event) },
   });
+
+const post = (event: object) => act(() => sendMessage(event));
+
+const postAsync = (event: object) => act(async () => sendMessage(event));
 
 const injected = () =>
   mockInjectJavaScript.mock.calls.map(([script]) => script as string);
@@ -243,6 +259,13 @@ const goToChapter = (
 describe('WebViewReader chapter changes', () => {
   beforeEach(() => {
     mockInstalledPlugins.length = 0;
+    mockStoredReaderSettings = undefined;
+    clearRecentNonFatalErrors();
+  });
+
+  afterEach(() => {
+    mockStoredReaderSettings = undefined;
+    clearRecentNonFatalErrors();
   });
 
   it('swaps the next chapter into the loaded page', () => {
@@ -388,6 +411,74 @@ describe('WebViewReader chapter changes', () => {
     expect(rebuilt.html).toContain('"progress":40');
     expect(rebuilt.html).not.toContain('Second chapter');
   });
+
+  it('appends next chapter on continuous-next even when stored reader settings lack removeText and replaceText', async () => {
+    mockStoredReaderSettings = { textSize: 16, tts: { rate: 1.2 } };
+    const applySpy = jest.spyOn(customCode, 'applyTextModifications');
+    const view = renderLoadedReader();
+    const nextChapter = makeChapter(2);
+    const loadChapterAfter = jest.fn().mockResolvedValue({
+      chapter: nextChapter,
+      html: '<p>Second chapter</p>',
+    });
+    mockContext = {
+      ...mockContext,
+      loadChapterAfter,
+    };
+    view.rerender(ui());
+
+    await postAsync({ type: 'continuous-next', chapterId: 1 });
+
+    expect(loadChapterAfter).toHaveBeenCalledWith(1);
+    expect(applySpy).toHaveBeenCalledWith('<p>Second chapter</p>', [], {});
+    expect(mockWebView.props!.source.html).toContain('"rate":1.2');
+    expect(mockWebView.props!.source.html).toContain('"pitch":1');
+    expect(mockWebView.props!.source.html).toContain('"scrollToTop":true');
+
+    const scripts = injected();
+    expect(
+      scripts.some(
+        script =>
+          script.includes('window.continuousScroll?.append(') &&
+          script.includes('Second chapter'),
+      ),
+    ).toBe(true);
+    expect(
+      scripts.some(script => script.includes('window.continuousScroll?.fail(')),
+    ).toBe(false);
+  });
+
+  it('records a non-fatal crash log entry when continuous-next fails', async () => {
+    const view = renderLoadedReader();
+    const loadChapterAfter = jest
+      .fn()
+      .mockRejectedValue(
+        new TypeError('Cannot convert undefined value to object'),
+      );
+    mockContext = {
+      ...mockContext,
+      loadChapterAfter,
+    };
+    view.rerender(ui());
+
+    await act(async () => {
+      mockWebView.props!.onMessage({
+        nativeEvent: {
+          data: JSON.stringify({ type: 'continuous-next', chapterId: 1 }),
+        },
+      });
+    });
+
+    expect(
+      injected().some(script =>
+        script.includes('window.continuousScroll?.fail('),
+      ),
+    ).toBe(true);
+    const entries = getRecentNonFatalErrors();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toContain('(reader.infiniteScroll)');
+    expect(entries[0]).toContain('Cannot convert undefined value to object');
+  });
 });
 
 // Runs the seekbar wrapper from the reader page against a page state.
@@ -410,6 +501,82 @@ const seekbarClass = (pageReader: { hidden: { val: boolean } }): string => {
     Scrollbar: () => null,
   }).trim();
 };
+
+type MockTtsSession = {
+  progress: { index: number; total: number };
+  state: string;
+};
+const ttsSession = (
+  jest.requireMock('../../hooks/useTtsSession') as {
+    useTtsSession(): MockTtsSession;
+  }
+).useTtsSession();
+
+const setTts = (
+  view: ReturnType<typeof render>,
+  update: Partial<MockTtsSession>,
+) => {
+  Object.assign(ttsSession, update);
+  view.rerender(ui());
+};
+
+describe('WebViewReader speech progress', () => {
+  beforeEach(() => {
+    mockInstalledPlugins.length = 0;
+    mockStoredReaderSettings = undefined;
+    mockSaveProgress.mockClear();
+  });
+
+  afterEach(() => {
+    Object.assign(ttsSession, {
+      progress: { index: 0, total: 0 },
+      state: 'idle',
+    });
+  });
+
+  it.each(['loading', 'completed'])(
+    'saves a chapter heard to its end as read once speech reaches %s',
+    state => {
+      const view = renderLoadedReader();
+      setTts(view, { state: 'playing' });
+      mockSaveProgress.mockClear();
+
+      setTts(view, { state });
+      expect(mockSaveProgress).toHaveBeenCalledTimes(1);
+      expect(mockSaveProgress).toHaveBeenCalledWith(100);
+
+      // A new `saveProgress` does not save the same speech state again.
+      mockContext = { ...mockContext, saveProgress: jest.fn() };
+      view.rerender(ui());
+      expect(mockContext.saveProgress).not.toHaveBeenCalled();
+      expect(mockSaveProgress).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('saves the share of the text spoken while speech plays', () => {
+    const view = renderLoadedReader();
+    // Paragraphs of 60, 20, 10 and 10 characters.
+    post({
+      type: 'tts-queue',
+      data: {
+        queue: ['a'.repeat(60), 'b'.repeat(20), 'c'.repeat(10), 'd'.repeat(10)],
+      },
+    });
+    setTts(view, { progress: { index: 0, total: 4 } });
+    expect(mockSaveProgress).not.toHaveBeenCalled();
+
+    setTts(view, { state: 'playing' });
+    setTts(view, { progress: { index: 1, total: 4 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(80);
+
+    setTts(view, { state: 'paused', progress: { index: 2, total: 4 } });
+    expect(mockSaveProgress).toHaveBeenLastCalledWith(90);
+
+    // Progress of a queue other than the one sent is not saved.
+    setTts(view, { progress: { index: 3, total: 7 } });
+    expect(mockSaveProgress).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('WebViewReader page reload', () => {
   beforeEach(() => {

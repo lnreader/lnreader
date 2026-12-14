@@ -81,7 +81,7 @@ export const testModules = {
       'clearUpdates',
       'getCustomPages',
       'getNovelChapters',
-      'getAllNovelChaptersForBackup',
+      'getAllNovelChapters',
       'getUnreadNovelChapters',
       'getAllUndownloadedChapters',
       'getAllUndownloadedAndUnreadChapters',
@@ -122,7 +122,6 @@ export const testModules = {
       'removeNovelsFromLibrary',
       'getCachedNovels',
       'deleteCachedNovels',
-      'restoreLibrary',
       'updateNovelInfo',
       'pickCustomNovelCover',
       'updateNovelCategoryById',
@@ -133,7 +132,7 @@ export const testModules = {
   RepositoryQueries: {
     description: 'Plugin repository management',
     functions: [
-      'getRepositoriesFromDb',
+      'getRepositoriesQuery',
       'isRepoUrlDuplicated',
       'createRepository',
       'deleteRepositoryById',

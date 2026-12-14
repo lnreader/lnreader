@@ -505,8 +505,8 @@ export const estimateSchedule = (
     uploadDays.length >= MIN_RELEASES
       ? uploadDays
       : fetchDays.length >= MIN_RELEASES
-      ? fetchDays
-      : undefined;
+        ? fetchDays
+        : undefined;
   if (!history) {
     const lastRelease = uploadDays[0] ?? fetchDays[0] ?? null;
     return {

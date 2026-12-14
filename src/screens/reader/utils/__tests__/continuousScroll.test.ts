@@ -18,7 +18,10 @@ class LayoutElement {
     },
   };
 
-  constructor(private readonly page: Page, public height = 0) {}
+  constructor(
+    private readonly page: Page,
+    public height = 0,
+  ) {}
 
   get offsetTop() {
     let top = 0;

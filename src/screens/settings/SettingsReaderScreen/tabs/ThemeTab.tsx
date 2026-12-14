@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { useTheme, useChapterReaderSettings } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
-import { List, ColorPreferenceItem, Button } from '@components/index';
+import { List, Button } from '@components/index';
 import { useBoolean } from '@hooks';
 import { Portal } from 'react-native-paper';
 import ColorPickerModal from '@components/ColorPickerModal/ColorPickerModal';
@@ -58,15 +58,15 @@ const ThemeTab = ({ scrollRef }: ThemeTabProps) => {
 
         <View style={styles.section}>
           <List.SubHeader theme={theme}>Custom Colors</List.SubHeader>
-          <ColorPreferenceItem
-            label={getString('readerSettings.backgroundColor')}
-            description={readerSettings.theme}
+          <List.ColorItem
+            title={getString('readerSettings.backgroundColor')}
+            color={readerSettings.theme}
             onPress={readerBackgroundModal.setTrue}
             theme={theme}
           />
-          <ColorPreferenceItem
-            label={getString('readerSettings.textColor')}
-            description={readerSettings.textColor}
+          <List.ColorItem
+            title={getString('readerSettings.textColor')}
+            color={readerSettings.textColor}
             onPress={readerTextColorModal.setTrue}
             theme={theme}
           />

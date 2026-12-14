@@ -19,7 +19,7 @@ import LibrarySettings from '@screens/settings/SettingsLibraryScreen/SettingsLib
 import StatsScreen from '@screens/StatsScreen/StatsScreen';
 import GenreTaxonomyScreen from '@screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen';
 import { MoreStackParamList, SettingsStackParamList } from './types';
-import { useTheme } from '@hooks/persisted';
+import { useAppSettings, useTheme } from '@hooks/persisted';
 
 const Stack = createNativeStackNavigator<
   MoreStackParamList & SettingsStackParamList
@@ -27,11 +27,12 @@ const Stack = createNativeStackNavigator<
 
 const SettingsStack = () => {
   const theme = useTheme();
+  const { reduceAppAnimations = false } = useAppSettings();
 
   return (
     <Stack.Navigator
       screenOptions={{
-        animation: 'none',
+        animation: reduceAppAnimations ? 'none' : undefined,
         contentStyle: { backgroundColor: theme.background },
         headerShown: false,
       }}
@@ -48,7 +49,7 @@ const SettingsStack = () => {
         component={RespositorySettings}
       />
       <Stack.Screen name="LibrarySettings" component={LibrarySettings} />
-<Stack.Screen name="CustomCode" component={SettingsCustomCode} />
+      <Stack.Screen name="CustomCode" component={SettingsCustomCode} />
       <Stack.Screen name="CodeSnippets" component={CodeSnippetsScreen} />
       <Stack.Screen name="GenreTaxonomy" component={GenreTaxonomyScreen} />
     </Stack.Navigator>

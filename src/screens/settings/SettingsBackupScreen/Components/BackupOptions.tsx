@@ -46,12 +46,14 @@ const OPTION_STRINGS: Record<
 };
 
 type BackupOptionsListProps = {
+  disabled?: boolean;
   options: BackupOptions;
   onChange: (options: BackupOptions) => void;
   theme: ThemeColors;
 };
 
 export const BackupOptionsList = ({
+  disabled,
   options,
   onChange,
   theme,
@@ -90,6 +92,7 @@ export const BackupOptionsList = ({
         nestedScrollEnabled
       >
         <Checkbox
+          disabled={disabled}
           label={getString('backupScreen.options.selectAll')}
           onPress={toggleAll}
           status={allSelected ? true : someSelected ? 'indeterminate' : false}
@@ -99,18 +102,18 @@ export const BackupOptionsList = ({
           style={[styles.divider, { backgroundColor: theme.outlineVariant }]}
         />
         {OPTION_KEYS.map(key => {
-          const disabled = key === 'downloadedFiles' && !options.library;
           const strings = OPTION_STRINGS[key];
           return (
             <Checkbox
               key={key}
               description={getString(strings.description)}
-              disabled={disabled}
+              disabled={
+                disabled || (key === 'downloadedFiles' && !options.library)
+              }
               label={getString(strings.label)}
               onPress={() => toggleOption(key)}
               status={options[key]}
               theme={theme}
-              viewStyle={styles.option}
             />
           );
         })}
@@ -140,7 +143,7 @@ export const BackupOptionsDialog = ({
     testID="backup-options-dialog"
     visible={visible}
   >
-    <Dialog.Header>
+    <Dialog.Header style={styles.header}>
       <Dialog.Title>
         {getString(
           automatic
@@ -157,7 +160,7 @@ export const BackupOptionsDialog = ({
       </Dialog.Description>
     </Dialog.Header>
     <BackupOptionsList onChange={onChange} options={options} theme={theme} />
-    <Dialog.Actions>
+    <Dialog.Actions style={styles.actions}>
       <Dialog.Action title={getString('common.cancel')} onPress={onCancel} />
       <Dialog.Action
         disabled={!hasSelectedBackupOption(options)}
@@ -169,15 +172,15 @@ export const BackupOptionsDialog = ({
 );
 
 const styles = StyleSheet.create({
+  actions: { marginTop: 0 },
   divider: {
     height: 1,
+    marginHorizontal: 16,
     marginVertical: 4,
   },
-  option: {
-    paddingVertical: 8,
-  },
+  header: { gap: 4 },
   scrollContent: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 8,
   },
 });

@@ -30,6 +30,10 @@ jest.mock('@database/queries/ChapterQueries', () => ({
   deleteChapters: jest.fn(),
   getPageChapters: jest.fn(),
   getChapter: jest.fn(),
+  getChapterByPath: jest.fn(),
+  getChapterByPathSync: jest.fn(),
+  getLastReadChapter: jest.fn(),
+  getLastReadChapterSync: jest.fn(),
   getDownloadedChapterIds: jest.fn(async () => []),
   insertChapters: jest.fn(),
   getCustomPages: jest.fn(),
@@ -59,7 +63,7 @@ jest.mock('@database/queries/LibraryQueries', () => ({
 }));
 
 jest.mock('@database/queries/RepositoryQueries', () => ({
-  getRepositoriesFromDb: jest.fn(),
+  getRepositoriesQuery: jest.fn(),
   isRepoUrlDuplicated: jest.fn(),
   createRepository: jest.fn(),
   deleteRepositoryById: jest.fn(),

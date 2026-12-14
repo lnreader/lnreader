@@ -29,7 +29,7 @@ export default function useTextModifications(
         readerSettings.removeText,
         readerSettings.replaceText,
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [chapterText],
   );
 

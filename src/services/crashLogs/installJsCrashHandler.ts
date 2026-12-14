@@ -1,4 +1,5 @@
 import { recordFatalJsCrash } from './nativeCrashState';
+import { recordNonFatalError } from './recentErrors';
 
 type GlobalErrorHandler = (error: unknown, isFatal?: boolean) => void;
 type ErrorUtilsApi = {
@@ -24,6 +25,8 @@ export const installJsCrashHandler = (): void => {
       } catch {
         // Never prevent React Native's default fatal error handling.
       }
+    } else {
+      recordNonFatalError('js.unhandled', error);
     }
     defaultHandler(error, isFatal);
   });

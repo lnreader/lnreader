@@ -1,3 +1,6 @@
+import { downloadFile } from '@plugins/helpers/fetch';
+import { getString } from '@i18n/translations';
+import { showToast } from '@utils/showToast';
 /**
  * Tests for NovelQueries
  *
@@ -39,7 +42,6 @@ import {
   removeNovelsFromLibrary,
   getCachedNovels,
   deleteCachedNovels,
-  restoreLibrary,
   updateNovelInfo,
   pickCustomNovelCover,
   updateNovelCategoryById,
@@ -182,6 +184,34 @@ describe('NovelQueries', () => {
       expect(novelId).toBeDefined();
       const novel = await getNovelById(novelId!);
       expect(novel?.name).toBe('Test Novel');
+    });
+
+    it('reports a cover download failure and still inserts the novel', async () => {
+      jest
+        .mocked(downloadFile)
+        .mockRejectedValueOnce(new Error('Failed to download: 403'));
+
+      const novelId = await insertNovelAndChapters('test-plugin', {
+        id: undefined,
+        path: '/test/novel',
+        name: 'Test Novel',
+        cover: 'https://example.com/cover.png',
+        chapters: [{ path: '/chapter/1', name: 'Chapter 1' }],
+      });
+
+      expect(novelId).toBeDefined();
+      expect(await getNovelById(novelId!)).toMatchObject({
+        name: 'Test Novel',
+      });
+      expect(getString).toHaveBeenCalledWith(
+        'novelScreen.coverDownloadHttpError',
+        {
+          status: '403',
+        },
+      );
+      expect(showToast).toHaveBeenCalledWith(
+        'novelScreen.coverDownloadHttpError',
+      );
     });
 
     it('should handle conflict (onConflictDoNothing)', async () => {
@@ -517,45 +547,6 @@ describe('NovelQueries', () => {
       expect(cached).toHaveLength(0);
       const all = await getAllNovels();
       expect(all.length).toBe(1); // Only library novel remains
-    });
-  });
-
-  describe('restoreLibrary', () => {
-    it('should restore novel from backup', async () => {
-      const novel = {
-        id: 999,
-        path: '/test/novel',
-        pluginId: 'test-plugin',
-        name: 'Restored Novel',
-        cover: null,
-        summary: null,
-        author: null,
-        artist: null,
-        status: 'Ongoing',
-        genres: null,
-        inLibrary: true,
-        isLocal: false,
-        totalPages: 1,
-        chaptersDownloaded: 0,
-        chaptersUnread: 0,
-        totalChapters: 0,
-        lastReadAt: null,
-        lastUpdatedAt: null,
-      };
-
-      // Mock fetchNovel to return a valid SourceNovel
-      const { fetchNovel } = require('@services/plugin/fetch');
-      jest.mocked(fetchNovel).mockResolvedValueOnce({
-        id: undefined,
-        path: '/test/novel',
-        name: 'Restored Novel',
-        chapters: [],
-      });
-
-      await restoreLibrary(novel);
-
-      const restored = await getNovelByPath('/test/novel', 'test-plugin');
-      expect(restored?.name).toBe('Restored Novel');
     });
   });
 
@@ -987,6 +978,117 @@ describe('NovelQueries', () => {
 
       await expect(restore).rejects.toThrow();
       expect(await restoreTriggers()).toEqual(triggersBeforeRestore);
+    });
+
+    it('recomputes lastReadAt and preserves chapter reading progress when overwriting an existing novel', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, {
+        path: 'became-the-patron-of-villains',
+        pluginId: 'fenrir',
+        name: 'Raising Villains the Right Way',
+        inLibrary: true,
+      });
+      await insertTestChapter(testDb, novelId, {
+        path: '/old-ch-1',
+        readTime: '2026-11-01 00:00:00',
+      });
+
+      const chapters = [
+        backupChapter(229, {
+          path: 'became-the-patron-of-villains/229',
+          name: 'Chapter 229',
+          unread: false,
+          readTime: '2026-12-06 21:35:22',
+          progress: 100,
+          position: 228,
+        }),
+        backupChapter(230, {
+          path: 'became-the-patron-of-villains/230',
+          name: 'Chapter 230',
+          unread: false,
+          readTime: '2026-12-06 21:42:05',
+          progress: 100,
+          position: 229,
+        }),
+        backupChapter(231, {
+          path: 'became-the-patron-of-villains/231',
+          name: 'Chapter 231',
+          unread: true,
+          readTime: '2026-12-09 21:36:08',
+          progress: 22,
+          position: 230,
+        }),
+        backupChapter(232, {
+          path: 'became-the-patron-of-villains/232',
+          name: 'Chapter 232',
+          unread: true,
+          readTime: null,
+          progress: null,
+          position: 231,
+        }),
+      ];
+
+      await restoreOne(
+        backupNovel({
+          path: 'became-the-patron-of-villains',
+          pluginId: 'fenrir',
+          name: 'Raising Villains the Right Way',
+          lastReadAt: '2026-12-09 21:36:08',
+          chapters,
+        } as Partial<BackupNovel>),
+      );
+
+      const restoredNovel = await getNovelById(novelId);
+      expect(restoredNovel).toMatchObject({
+        totalChapters: 4,
+        chaptersUnread: 2,
+        lastReadAt: '2026-12-09 21:36:08',
+      });
+
+      const restoredChapters = await testDb.drizzleDb
+        .select()
+        .from(chapterSchema)
+        .where(eq(chapterSchema.novelId, novelId))
+        .orderBy(chapterSchema.position)
+        .all();
+      expect(
+        restoredChapters.map(c => ({
+          name: c.name,
+          unread: c.unread,
+          readTime: c.readTime,
+          progress: c.progress,
+          position: c.position,
+        })),
+      ).toEqual([
+        {
+          name: 'Chapter 229',
+          unread: false,
+          readTime: '2026-12-06 21:35:22',
+          progress: 100,
+          position: 228,
+        },
+        {
+          name: 'Chapter 230',
+          unread: false,
+          readTime: '2026-12-06 21:42:05',
+          progress: 100,
+          position: 229,
+        },
+        {
+          name: 'Chapter 231',
+          unread: true,
+          readTime: '2026-12-09 21:36:08',
+          progress: 22,
+          position: 230,
+        },
+        {
+          name: 'Chapter 232',
+          unread: true,
+          readTime: null,
+          progress: null,
+          position: 231,
+        },
+      ]);
     });
   });
 
