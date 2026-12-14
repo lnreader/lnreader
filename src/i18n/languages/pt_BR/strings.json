@@ -112,6 +112,7 @@
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Last automatically backed up: %{time}",
     "backupName": "Salvar nome",
+    "backupNameInvalidChar": "Backup name cannot contain \"?\" (not allowed in Windows folder names)",
     "backupCreated": "Backup criado com sucesso",
     "backupCreatedWithWarnings": "Backup created with warnings: %{warnings}",
     "backupRestored": "Backup restaurado com sucesso!",
@@ -626,6 +627,8 @@
     "incognitoModeDesc": "Interromper histórico de leitura"
   },
   "novelScreen": {
+    "coverDownloadError": "Could not save the cover image.",
+    "coverDownloadHttpError": "Could not download the cover image (HTTP %{status}).",
     "addToLibaray": "Adicionar à biblioteca",
     "bottomSheet": {
       "displays": {
