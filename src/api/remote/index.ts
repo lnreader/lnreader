@@ -9,13 +9,25 @@ const commonHeaders = {
   'Accept-Encoding': 'gzip, deflate, br',
 };
 
+/**
+ * The server uses the decoded folder name as a directory name, and Windows
+ * hosts reject "?" in one, so refuse it before the upload starts.
+ */
+export const isValidBackupName = (backupName: string) =>
+  !backupName.includes('?');
+
 export const upload = (
   host: string,
   backupFolder: string,
   filename: string,
   sourceDirPath: string,
 ) => {
-  const url = `${host}/upload/${backupFolder}${PATH_SEPARATOR}${filename}`;
+  if (!isValidBackupName(backupFolder)) {
+    return Promise.reject(
+      new Error(`Invalid backup folder name: ${backupFolder}`),
+    );
+  }
+  const url = `${host}/upload/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
   return NativeZipArchive.remoteZip(sourceDirPath, url, {});
 };
 
@@ -30,6 +42,6 @@ export const download = async (
   filename: string,
   distDirPath: string,
 ) => {
-  const url = `${host}/download/${backupFolder}${PATH_SEPARATOR}${filename}`;
+  const url = `${host}/download/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
   return NativeZipArchive.remoteUnzip(distDirPath, url, {});
 };

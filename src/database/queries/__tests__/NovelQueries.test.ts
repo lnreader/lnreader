@@ -1,3 +1,6 @@
+import { downloadFile } from '@plugins/helpers/fetch';
+import { getString } from '@i18n/translations';
+import { showToast } from '@utils/showToast';
 /**
  * Tests for NovelQueries
  *
@@ -39,7 +42,6 @@ import {
   removeNovelsFromLibrary,
   getCachedNovels,
   deleteCachedNovels,
-  restoreLibrary,
   updateNovelInfo,
   pickCustomNovelCover,
   updateNovelCategoryById,
@@ -182,6 +184,34 @@ describe('NovelQueries', () => {
       expect(novelId).toBeDefined();
       const novel = await getNovelById(novelId!);
       expect(novel?.name).toBe('Test Novel');
+    });
+
+    it('reports a cover download failure and still inserts the novel', async () => {
+      jest
+        .mocked(downloadFile)
+        .mockRejectedValueOnce(new Error('Failed to download: 403'));
+
+      const novelId = await insertNovelAndChapters('test-plugin', {
+        id: undefined,
+        path: '/test/novel',
+        name: 'Test Novel',
+        cover: 'https://example.com/cover.png',
+        chapters: [{ path: '/chapter/1', name: 'Chapter 1' }],
+      });
+
+      expect(novelId).toBeDefined();
+      expect(await getNovelById(novelId!)).toMatchObject({
+        name: 'Test Novel',
+      });
+      expect(getString).toHaveBeenCalledWith(
+        'novelScreen.coverDownloadHttpError',
+        {
+          status: '403',
+        },
+      );
+      expect(showToast).toHaveBeenCalledWith(
+        'novelScreen.coverDownloadHttpError',
+      );
     });
 
     it('should handle conflict (onConflictDoNothing)', async () => {
@@ -517,45 +547,6 @@ describe('NovelQueries', () => {
       expect(cached).toHaveLength(0);
       const all = await getAllNovels();
       expect(all.length).toBe(1); // Only library novel remains
-    });
-  });
-
-  describe('restoreLibrary', () => {
-    it('should restore novel from backup', async () => {
-      const novel = {
-        id: 999,
-        path: '/test/novel',
-        pluginId: 'test-plugin',
-        name: 'Restored Novel',
-        cover: null,
-        summary: null,
-        author: null,
-        artist: null,
-        status: 'Ongoing',
-        genres: null,
-        inLibrary: true,
-        isLocal: false,
-        totalPages: 1,
-        chaptersDownloaded: 0,
-        chaptersUnread: 0,
-        totalChapters: 0,
-        lastReadAt: null,
-        lastUpdatedAt: null,
-      };
-
-      // Mock fetchNovel to return a valid SourceNovel
-      const { fetchNovel } = require('@services/plugin/fetch');
-      jest.mocked(fetchNovel).mockResolvedValueOnce({
-        id: undefined,
-        path: '/test/novel',
-        name: 'Restored Novel',
-        chapters: [],
-      });
-
-      await restoreLibrary(novel);
-
-      const restored = await getNovelByPath('/test/novel', 'test-plugin');
-      expect(restored?.name).toBe('Restored Novel');
     });
   });
 

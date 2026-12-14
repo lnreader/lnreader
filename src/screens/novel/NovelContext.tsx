@@ -130,10 +130,6 @@ export function useNovelStore<T>(selector: (state: NovelStoreState) => T): T {
   return useStore(store, selector);
 }
 
-export function useNovelState<T>(selector: (state: NovelStoreData) => T): T {
-  return useNovelStore(state => selector(state));
-}
-
 export function useNovelValue<K extends keyof NovelStoreData>(
   key: K,
 ): NovelStoreData[K] {

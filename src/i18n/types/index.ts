@@ -105,6 +105,7 @@ export interface StringMap {
   'backupScreen.automaticBackupContentsDescription': 'string';
   'backupScreen.lastAutomaticBackup': 'string';
   'backupScreen.backupName': 'string';
+  'backupScreen.backupNameInvalidChar': 'string';
   'backupScreen.backupCreated': 'string';
   'backupScreen.backupCreatedWithWarnings': 'string';
   'backupScreen.backupRestored': 'string';
@@ -554,6 +555,8 @@ export interface StringMap {
   'moreScreen.downloadQueue': 'string';
   'moreScreen.incognitoMode': 'string';
   'moreScreen.incognitoModeDesc': 'string';
+  'novelScreen.coverDownloadError': 'string';
+  'novelScreen.coverDownloadHttpError': 'string';
   'novelScreen.addToLibaray': 'string';
   'novelScreen.bottomSheet.displays.chapterNumber': 'string';
   'novelScreen.bottomSheet.displays.sourceTitle': 'string';

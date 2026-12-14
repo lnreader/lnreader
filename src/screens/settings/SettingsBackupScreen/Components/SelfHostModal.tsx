@@ -1,4 +1,4 @@
-import { list } from '@api/remote';
+import { isValidBackupName, list } from '@api/remote';
 import { Button, Dialog, EmptyView } from '@components';
 import { useSelfHost } from '@hooks/persisted/useSelfHost';
 import { backgroundTasks } from '@services/backgroundTasks';
@@ -8,7 +8,7 @@ import { fetchTimeout } from '@utils/fetch/fetch';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
-import { TextInput } from 'react-native-paper';
+import { HelperText, TextInput } from 'react-native-paper';
 import {
   DEFAULT_BACKUP_OPTIONS,
   hasSelectedBackupOption,
@@ -41,6 +41,7 @@ function CreateBackup({
   closeModal: () => void;
 }) {
   const [backupName, setBackupName] = useState('');
+  const nameIsValid = isValidBackupName(backupName);
   const [options, setOptions] = useState<BackupOptions>({
     ...DEFAULT_BACKUP_OPTIONS,
   });
@@ -55,7 +56,13 @@ function CreateBackup({
         underlineColor={theme.outline}
         theme={{ colors: { ...theme } }}
         placeholderTextColor={theme.onSurfaceDisabled}
+        error={!nameIsValid}
       />
+      {!nameIsValid ? (
+        <HelperText type="error">
+          {getString('backupScreen.backupNameInvalidChar')}
+        </HelperText>
+      ) : null}
       <BackupOptionsList
         onChange={setOptions}
         options={options}
@@ -64,7 +71,9 @@ function CreateBackup({
       <View style={styles.footerContainer}>
         <Button
           disabled={
-            backupName.trim().length === 0 || !hasSelectedBackupOption(options)
+            backupName.trim().length === 0 ||
+            !nameIsValid ||
+            !hasSelectedBackupOption(options)
           }
           title={getString('common.ok')}
           onPress={() => {
@@ -73,7 +82,7 @@ function CreateBackup({
               name: 'SELF_HOST_BACKUP',
               data: {
                 host,
-                backupFolder: backupName + '.backup',
+                backupFolder: backupName.trim() + '.backup',
                 options,
               },
             });

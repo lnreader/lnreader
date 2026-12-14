@@ -20,7 +20,6 @@ jest.mock(
   '@screens/browse/loadingAnimation/SourceScreenSkeletonLoading',
   () => 'SourceScreenSkeletonLoading',
 );
-jest.mock('@hooks', () => ({ useDeviceOrientation: () => 'portrait' }));
 
 const novelItem: NovelItem = {
   id: undefined,

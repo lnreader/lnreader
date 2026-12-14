@@ -130,11 +130,11 @@ export const insertNovelAndChapters = async (
   if (novelId) {
     if (sourceNovel.cover) {
       const novelDir = NOVEL_STORAGE + '/' + pluginId + '/' + novelId;
-      await NativeFile.mkdir(novelDir);
       const novelCoverPath = novelDir + '/cover.png';
       const novelCoverUri = 'file://' + novelCoverPath;
 
       try {
+        await NativeFile.mkdir(novelDir);
         await downloadFile(
           sourceNovel.cover,
           novelCoverPath,
@@ -146,8 +146,18 @@ export const insertNovelAndChapters = async (
             .where(eq(novelSchema.id, novelId))
             .run();
         });
-      } catch {
-        // Silently fail cover download
+      } catch (error) {
+        const httpStatus =
+          error instanceof Error
+            ? /^Failed to download: ([1-5]\d{2})$/.exec(error.message)?.[1]
+            : undefined;
+        showToast(
+          httpStatus
+            ? getString('novelScreen.coverDownloadHttpError', {
+                status: httpStatus,
+              })
+            : getString('novelScreen.coverDownloadError'),
+        );
       }
     }
     await insertChapters(novelId, sourceNovel.chapters);
@@ -333,69 +343,6 @@ export const deleteCachedNovels = async () => {
     await tx.delete(novelSchema).where(eq(novelSchema.inLibrary, false)).run();
   });
   showToast(getString('advancedSettingsScreen.cachedNovelsDeletedToast'));
-};
-
-/**
- * Restore a novel from backup using Drizzle ORM.
- */
-export const restoreLibrary = async (novel: NovelInfo) => {
-  const sourceNovel = await fetchNovel(novel.pluginId, novel.path).catch(e => {
-    throw e;
-  });
-
-  const novelId = await dbManager.write(async tx => {
-    const row = await tx
-      .insert(novelSchema)
-      .values({
-        path: sourceNovel.path,
-        name: novel.name,
-        pluginId: novel.pluginId,
-        cover: novel.cover || '',
-        summary: novel.summary || '',
-        author: novel.author || '',
-        artist: novel.artist || '',
-        status: novel.status || '',
-        genres: novel.genres || '',
-        totalPages: sourceNovel.totalPages || 0,
-        inLibrary: true,
-      })
-      .onConflictDoUpdate({
-        target: [novelSchema.path, novelSchema.pluginId],
-        set: {
-          name: novel.name,
-          cover: novel.cover || '',
-          summary: novel.summary || '',
-          author: novel.author || '',
-          artist: novel.artist || '',
-          status: novel.status || '',
-          genres: novel.genres || '',
-          totalPages: sourceNovel.totalPages || 0,
-          inLibrary: true,
-        },
-      })
-      .returning()
-      .get();
-
-    if (row) {
-      const defaultCategory = await getCategoryForNewNovel(tx);
-
-      if (defaultCategory) {
-        await tx
-          .insert(novelCategorySchema)
-          .values({
-            novelId: row.id,
-            categoryId: defaultCategory.id,
-          })
-          .onConflictDoNothing()
-          .run();
-      }
-    }
-    return row?.id;
-  });
-
-  if (novelId && sourceNovel.chapters) {
-    await insertChapters(novelId, sourceNovel.chapters);
-  }
 };
 
 export const updateNovelInfo = async (info: NovelInfo) => {

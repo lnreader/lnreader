@@ -31,9 +31,6 @@ import {
 import { useBackgroundTasks } from '@hooks/persisted/useBackgroundTasks';
 import { driveSyncManager } from '@services/sync/driveSyncManager';
 
-const getAllDownloadsProgressKey = (tasks: QueuedBackgroundTask[]) =>
-  getDownloadProgressKey(tasks);
-
 const RESTORE_TASK_NAMES: (string | undefined)[] = [
   'LOCAL_RESTORE',
   'DRIVE_RESTORE',
@@ -334,7 +331,7 @@ export const useLibrary = (): UseLibraryReturnType => {
     }, [getLibrary]),
   );
 
-  const downloadProgressKey = useBackgroundTasks(getAllDownloadsProgressKey);
+  const downloadProgressKey = useBackgroundTasks(getDownloadProgressKey);
   const previousDownloadProgressKeyRef = useRef(downloadProgressKey);
   const hadDownloadTasksRef = useRef(downloadProgressKey.length > 0);
 
