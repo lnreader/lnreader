@@ -143,6 +143,15 @@ export const createBootstrapService = (
     previous.position !== next.position ||
     previous.page !== next.page;
 
+  const toTimestampMs = (time?: string | null): number => {
+    if (!time) return NaN;
+    const normalized =
+      time.includes(' ') && !time.includes('T')
+        ? `${time.replace(' ', 'T')}Z`
+        : time;
+    return new Date(normalized).getTime();
+  };
+
   const resolveLastRead = (
     novelId: number,
     currentLastRead: ChapterInfo | undefined,
@@ -155,6 +164,20 @@ export const createBootstrapService = (
         ? deps.getChapterByPathSync(novelId, currentLastRead.path)
         : undefined;
       if (matched) {
+        const fromHistory = deps.getLastReadChapterSync(novelId);
+        if (fromHistory && fromHistory.path !== matched.path) {
+          const historyMs = toTimestampMs(fromHistory.readTime);
+          const matchedMs = toTimestampMs(matched.readTime);
+          if (
+            !Number.isNaN(historyMs) &&
+            (Number.isNaN(matchedMs) || historyMs > matchedMs)
+          ) {
+            return {
+              lastRead: fromHistory,
+              lastReadChanged: true,
+            };
+          }
+        }
         return {
           lastRead: matched,
           lastReadChanged: hasLastReadChanged(currentLastRead, matched),

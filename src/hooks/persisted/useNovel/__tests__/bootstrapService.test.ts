@@ -807,4 +807,35 @@ describe('bootstrapService.reloadLoadedChapters', () => {
       totalChapters: 400,
     });
   });
+
+  it('prefers synced chapter with newer readTime over older cached lastRead', async () => {
+    setupDbFirstSuccess();
+    const olderLastRead = makeChapter(5, {
+      path: '/chapter/5',
+      readTime: '2026-12-01 10:00:00',
+    });
+    const newerSynced = makeChapter(10, {
+      path: '/chapter/10',
+      readTime: '2026-12-12T20:00:00.000Z',
+    });
+
+    mockGetChapterByPathSync.mockReturnValue(olderLastRead);
+    mockGetLastReadChapterSync.mockReturnValue(newerSynced);
+
+    const result = await createBootstrapService().bootstrapNovelAsync({
+      novel: mockNovel,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: [],
+      lastRead: olderLastRead,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      lastRead: newerSynced,
+      lastReadChanged: true,
+    });
+  });
 });
