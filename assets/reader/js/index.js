@@ -86,27 +86,27 @@ const ChapterEnding = () => {
     reader.chapterVersion.val >= 0 && reader.generalSettings.val.pageReader
       ? div()
       : reader.generalSettings.val.infiniteScroll
-      ? ContinuousScrollStatus()
-      : div(() =>
-          div(
-            div({ class: 'info-text' }, reader.strings.finished),
-            // Reading `adjacentVersion` subscribes this binding to the adjacent
-            // chapters (and the chapter's strings) being pushed in after the
-            // chapter itself was rendered.
-            reader.adjacentVersion.val >= 0 && reader.nextChapter
-              ? button(
-                  {
-                    class: 'next-button',
-                    onclick: e => {
-                      e.stopPropagation();
-                      reader.post({ type: 'next' });
+        ? ContinuousScrollStatus()
+        : div(() =>
+            div(
+              div({ class: 'info-text' }, reader.strings.finished),
+              // Reading `adjacentVersion` subscribes this binding to the adjacent
+              // chapters (and the chapter's strings) being pushed in after the
+              // chapter itself was rendered.
+              reader.adjacentVersion.val >= 0 && reader.nextChapter
+                ? button(
+                    {
+                      class: 'next-button',
+                      onclick: e => {
+                        e.stopPropagation();
+                        reader.post({ type: 'next' });
+                      },
                     },
-                  },
-                  reader.strings.nextChapter,
-                )
-              : div({ class: 'info-text' }, reader.strings.noNextChapter),
-          ),
-        );
+                    reader.strings.nextChapter,
+                  )
+                : div({ class: 'info-text' }, reader.strings.noNextChapter),
+            ),
+          );
 };
 
 const Scrollbar = () => {

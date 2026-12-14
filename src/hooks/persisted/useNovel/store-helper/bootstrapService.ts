@@ -27,6 +27,7 @@ import {
   fetchPage as defaultFetchPage,
 } from '@services/plugin/fetch';
 import { getString as defaultGetString } from '@i18n/translations';
+import { driveSyncManager } from '@services/sync/driveSyncManager';
 import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
@@ -144,6 +145,15 @@ export const createBootstrapService = (
     previous.position !== next.position ||
     previous.page !== next.page;
 
+  const toTimestampMs = (time?: string | null): number => {
+    if (!time) return NaN;
+    const normalized =
+      time.includes(' ') && !time.includes('T')
+        ? `${time.replace(' ', 'T')}Z`
+        : time;
+    return new Date(normalized).getTime();
+  };
+
   const resolveLastRead = (
     novelId: number,
     currentLastRead: ChapterInfo | undefined,
@@ -156,6 +166,20 @@ export const createBootstrapService = (
         ? deps.getChapterByPathSync(novelId, currentLastRead.path)
         : undefined;
       if (matched) {
+        const fromHistory = deps.getLastReadChapterSync(novelId);
+        if (fromHistory && fromHistory.path !== matched.path) {
+          const historyMs = toTimestampMs(fromHistory.readTime);
+          const matchedMs = toTimestampMs(matched.readTime);
+          if (
+            !Number.isNaN(historyMs) &&
+            (Number.isNaN(matchedMs) || historyMs > matchedMs)
+          ) {
+            return {
+              lastRead: fromHistory,
+              lastReadChanged: true,
+            };
+          }
+        }
         return {
           lastRead: matched,
           lastReadChanged: hasLastReadChanged(currentLastRead, matched),
@@ -231,7 +255,56 @@ export const createBootstrapService = (
       settingsFilter,
       excludedScanlators,
     );
-    if (chapterCount) {
+    const isPartialSync = driveSyncManager.isPartialSyncedNovel(
+      pluginId,
+      novelPath,
+    );
+
+    if (isPartialSync || (!chapterCount && settingsFilter.length === 0)) {
+      try {
+        const sourcePage = await deps.fetchPage(pluginId, novelPath, page);
+        const sourceChapters = sourcePage.chapters.map(ch => {
+          return {
+            ...ch,
+            page,
+          };
+        });
+        await deps.insertChapters(novel.id, sourceChapters);
+        if (isPartialSync) {
+          driveSyncManager.clearPartialSyncedNovel(pluginId, novelPath);
+        }
+        newChapters = await deps.getPageChapters(
+          novel.id,
+          settingsSort,
+          settingsFilter,
+          page,
+          undefined,
+          undefined,
+          excludedScanlators,
+        );
+        chapterCount = await deps.getChapterCount(
+          novel.id,
+          page,
+          settingsFilter,
+          excludedScanlators,
+        );
+      } catch (error) {
+        if (!chapterCount && (!isPartialSync || settingsFilter.length === 0)) {
+          throw error;
+        }
+        if (chapterCount) {
+          newChapters =
+            (await deps.getPageChaptersBatched(
+              novel.id,
+              settingsSort,
+              settingsFilter,
+              page,
+              0,
+              excludedScanlators,
+            )) || [];
+        }
+      }
+    } else if (chapterCount) {
       newChapters =
         (await deps.getPageChaptersBatched(
           novel.id,
@@ -241,30 +314,6 @@ export const createBootstrapService = (
           0,
           excludedScanlators,
         )) || [];
-    } else if (settingsFilter.length === 0) {
-      const sourcePage = await deps.fetchPage(pluginId, novelPath, page);
-      const sourceChapters = sourcePage.chapters.map(ch => {
-        return {
-          ...ch,
-          page,
-        };
-      });
-      await deps.insertChapters(novel.id, sourceChapters);
-      newChapters = await deps.getPageChapters(
-        novel.id,
-        settingsSort,
-        settingsFilter,
-        page,
-        undefined,
-        undefined,
-        excludedScanlators,
-      );
-      chapterCount = await deps.getChapterCount(
-        novel.id,
-        page,
-        settingsFilter,
-        excludedScanlators,
-      );
     }
 
     const batchInformation: BatchInfo = {

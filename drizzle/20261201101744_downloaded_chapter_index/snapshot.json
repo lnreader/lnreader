@@ -2,9 +2,7 @@
   "version": "7",
   "dialect": "sqlite",
   "id": "26e35c3c-93f0-43e3-a5e2-e6eec6622371",
-  "prevIds": [
-    "87f81d89-16ae-4d80-9a44-b8d891779019"
-  ],
+  "prevIds": ["87f81d89-16ae-4d80-9a44-b8d891779019"],
   "ddl": [
     {
       "name": "Category",
@@ -477,45 +475,35 @@
       "table": "Repository"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "Category_pk",
       "table": "Category",
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "Chapter_pk",
       "table": "Chapter",
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "NovelCategory_pk",
       "table": "NovelCategory",
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "Novel_pk",
       "table": "Novel",
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "Repository_pk",
       "table": "Repository",

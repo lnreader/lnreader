@@ -135,6 +135,13 @@ export interface AppSettings {
   inactivityTimeoutMs?: number;
 
   /**
+   * Cloud sync settings
+   */
+  driveSyncEnabled?: boolean;
+  driveSyncWifiOnly?: boolean;
+  driveSyncLastTime?: number;
+
+  /**
    * Security settings
    */
   /** Require device authentication (biometrics or screen lock) to open the app */
@@ -362,6 +369,12 @@ const initialAppSettings: AppSettings = {
    */
   timeTrackingEnabled: true,
   inactivityTimeoutMs: 5 * 60 * 1000, // 5 minutes
+
+  /**
+   * Cloud sync settings
+   */
+  driveSyncEnabled: false,
+  driveSyncWifiOnly: true,
 
   /**
    * Security settings

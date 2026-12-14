@@ -21,6 +21,7 @@ import {
 } from '@database/queries/NovelQueries';
 import { fetchNovel, fetchPage } from '@services/plugin/fetch';
 import { createBootstrapService } from '../store-helper/bootstrapService';
+import { driveSyncManager } from '@services/sync/driveSyncManager';
 
 const PLUGIN_ID = 'test-plugin';
 const NOVEL_PATH = '/novels/test';
@@ -61,6 +62,7 @@ const makeChapter = (
   position: id,
   scanlator: null,
   timeSpent: 0,
+  syncUpdatedAt: null,
   ...overrides,
   releaseTime: overrides.releaseTime ?? '2024-01-01',
 });
@@ -545,6 +547,36 @@ describe('bootstrapService', () => {
     );
   });
 
+  it('returns empty filtered list while keeping partial flag when offline for partial synced novel', async () => {
+    const isPartialSpy = jest
+      .spyOn(driveSyncManager, 'isPartialSyncedNovel')
+      .mockReturnValue(true);
+    const clearPartialSpy = jest.spyOn(
+      driveSyncManager,
+      'clearPartialSyncedNovel',
+    );
+    mockGetChapterCount.mockResolvedValue(0);
+    mockFetchPage.mockRejectedValue(new Error('Offline'));
+
+    const service = createBootstrapService();
+    const result = await service.getChaptersForPage({
+      novel: mockNovel,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pages: ['1'],
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: ['not-read'],
+    });
+
+    expect(result.chapters).toEqual([]);
+    expect(result.batchInformation.totalChapters).toBe(0);
+    expect(clearPartialSpy).not.toHaveBeenCalled();
+
+    isPartialSpy.mockRestore();
+    clearPartialSpy.mockRestore();
+  });
+
   it('reconciles stale lastRead id by path and marks lastReadChanged', async () => {
     setupDbFirstSuccess();
     const staleLastRead = makeChapter(24788, {
@@ -773,6 +805,37 @@ describe('bootstrapService.reloadLoadedChapters', () => {
       batch: 0,
       total: 0,
       totalChapters: 400,
+    });
+  });
+
+  it('prefers synced chapter with newer readTime over older cached lastRead', async () => {
+    setupDbFirstSuccess();
+    const olderLastRead = makeChapter(5, {
+      path: '/chapter/5',
+      readTime: '2026-12-01 10:00:00',
+    });
+    const newerSynced = makeChapter(10, {
+      path: '/chapter/10',
+      readTime: '2026-12-12T20:00:00.000Z',
+    });
+
+    mockGetChapterByPathSync.mockReturnValue(olderLastRead);
+    mockGetLastReadChapterSync.mockReturnValue(newerSynced);
+
+    const result = await createBootstrapService().bootstrapNovelAsync({
+      novel: mockNovel,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter: [],
+      lastRead: olderLastRead,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      lastRead: newerSynced,
+      lastReadChanged: true,
     });
   });
 });

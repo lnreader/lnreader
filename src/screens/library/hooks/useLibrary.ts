@@ -29,6 +29,7 @@ import {
   QueuedBackgroundTask,
 } from '@services/backgroundTasks';
 import { useBackgroundTasks } from '@hooks/persisted/useBackgroundTasks';
+import { driveSyncManager } from '@services/sync/driveSyncManager';
 
 const RESTORE_TASK_NAMES: (string | undefined)[] = [
   'LOCAL_RESTORE',
@@ -168,6 +169,12 @@ export const useLibrary = (): UseLibraryReturnType => {
     }
   }, []);
 
+  useEffect(() => {
+    return driveSyncManager.addDataMergedListener(() => {
+      void refreshCategories();
+    });
+  }, [refreshCategories]);
+
   const getLibrary = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
     if (!hasLoadedRef.current || hasErrorRef.current || searchText) {
@@ -228,6 +235,8 @@ export const useLibrary = (): UseLibraryReturnType => {
         pluginId,
         categoryIds,
       );
+
+      driveSyncManager.notifySyncDirty();
 
       // Important to get correct chapters count
       // Count is set by sql trigger

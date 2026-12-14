@@ -53,7 +53,6 @@ export default function GoogleDriveModal({
   const [preparing, setPreparing] = useState(false);
 
   useEffect(() => {
-    GoogleSignin.configure({ scopes: [DRIVE_SCOPE] });
     if (GoogleSignin.hasPreviousSignIn()) {
       const localUser = GoogleSignin.getCurrentUser();
       if (localUser?.scopes.includes(DRIVE_SCOPE)) {
