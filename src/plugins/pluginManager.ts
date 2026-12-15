@@ -161,6 +161,9 @@ const PLUGIN_DOWNLOAD_TIMEOUT_MS = 15 * 1000;
 
 const installPlugin = async (
   _plugin: PluginItem,
+  // Asked again once the download is done, because the user may have removed
+  // the plugin while it was still running.
+  isStillWanted: () => boolean = () => true,
 ): Promise<Plugin | undefined> => {
   // Without a limit, a stalled connection would hang this forever, and with it
   // the app's startup when a missing plugin is re-downloaded there.
@@ -179,7 +182,7 @@ const installPlugin = async (
     clearTimeout(timer);
   }
   const plugin = initPlugin(_plugin.id, rawCode);
-  if (!plugin) {
+  if (!plugin || !isStillWanted()) {
     return undefined;
   }
   let currentPlugin = plugins[plugin.id];
@@ -201,6 +204,12 @@ const installPlugin = async (
       await NativeFile.unlink(customCSSPath);
     }
     await NativeFile.writeFile(pluginPath, rawCode);
+    if (!isStillWanted()) {
+      if (await NativeFile.exists(pluginPath)) {
+        await NativeFile.unlink(pluginPath);
+      }
+      return undefined;
+    }
     plugins[plugin.id] = plugin;
     currentPlugin = plugin;
   }
@@ -343,7 +352,13 @@ const initializeInstalledPlugins = async () => {
 
       const installedPlugin = await loadPlugin(plugin.id);
       if (!installedPlugin) {
-        await installPlugin(plugin);
+        // Startup may stop waiting for this download, so the user can remove
+        // the plugin before it finishes. Keep it only if it is still installed.
+        await installPlugin(plugin, () =>
+          (getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS_KEY) || []).some(
+            item => item.id === plugin.id,
+          ),
+        );
       }
     }),
   );

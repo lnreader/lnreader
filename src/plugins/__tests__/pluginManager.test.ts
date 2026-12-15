@@ -225,7 +225,7 @@ describe('initializeInstalledPlugins', () => {
       name: 'Missing plugin',
       url: 'https://example.com/missing.js',
     } as PluginItem;
-    jest.mocked(getMMKVObject).mockReturnValueOnce([plugin]);
+    jest.mocked(getMMKVObject).mockReturnValue([plugin]);
     jest.mocked(NativeFile.exists).mockResolvedValue(false);
     jest
       .mocked(NativeFile.readFile)
@@ -241,6 +241,32 @@ describe('initializeInstalledPlugins', () => {
       pluginCode('missing'),
     );
     expect(getPlugin('missing')).toMatchObject({ id: 'missing' });
+  });
+
+  it('drops a replacement download when the plugin was removed meanwhile', async () => {
+    const plugin = {
+      id: 'removed',
+      name: 'Removed plugin',
+      url: 'https://example.com/removed.js',
+    } as PluginItem;
+    // Installed when startup begins, removed by the time the download ends.
+    jest
+      .mocked(getMMKVObject)
+      .mockReturnValueOnce([plugin])
+      .mockReturnValue([]);
+    jest.mocked(NativeFile.exists).mockResolvedValue(false);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockRejectedValue(new Error('Missing plugin bundle'));
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      text: async () => pluginCode('removed'),
+    } as Response);
+    jest.mocked(NativeFile.writeFile).mockClear();
+
+    await initializeInstalledPlugins();
+
+    expect(NativeFile.writeFile).not.toHaveBeenCalled();
+    expect(getPlugin('removed')).toBeUndefined();
   });
 });
 
