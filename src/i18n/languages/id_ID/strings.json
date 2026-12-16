@@ -27,7 +27,7 @@
     "dnsOverHttps": "DNS over HTTPS (DoH)",
     "dnsOverHttpsDescription": "Menggunakan resolver yang dipilih untuk permintaan dan unduhan aplikasi. Trafik WebView tidak terpengaruh.",
     "importEpub": "Impor EPUB",
-    "importFailed": "Proses impor EPUB gagal:",
+    "importFailed": "Error importing EPUB:",
     "importNovel": "Import Novel",
     "importStaticFiles": "Impor File Statis",
     "novelInsertFailed": "memasukkan novel gagal",
