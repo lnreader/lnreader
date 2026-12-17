@@ -20,6 +20,7 @@ interface Props {
   categoryId: number;
   categoryName: string;
   novels: NovelInfo[];
+  pinnedIds: ReadonlySet<number>;
   historyByNovelId: Map<number, History>;
   showContinueReadingButton: boolean;
   navigation: LibraryScreenProps['navigation'];
@@ -32,6 +33,7 @@ export const LibraryView: React.FC<Props> = ({
   pickAndImport,
   navigation,
   novels,
+  pinnedIds,
   historyByNovelId,
   showContinueReadingButton,
 }) => {
@@ -81,6 +83,7 @@ export const LibraryView: React.FC<Props> = ({
         item={item}
         theme={theme}
         isSelected={selectedIdsSet.has(item.id)}
+        isPinned={pinnedIds.has(item.id)}
         hasSelection={hasSelection}
         onSelect={toggleSelection}
         onNavigate={onNavigate}
@@ -93,6 +96,7 @@ export const LibraryView: React.FC<Props> = ({
     [
       theme,
       selectedIdsSet,
+      pinnedIds,
       hasSelection,
       toggleSelection,
       onNavigate,

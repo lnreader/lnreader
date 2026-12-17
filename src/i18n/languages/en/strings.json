@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "Badges",

@@ -47,7 +47,10 @@ const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>
   ).length;
 
 // type Library = Category & { novels: LibraryNovelInfo[] };
-export type ExtendedCategory = Category & { novelIds: number[] };
+export type ExtendedCategory = Category & {
+  novelIds: number[];
+  pinnedNovelIds: number[];
+};
 type CategoryRowWithNovelIds = Awaited<
   ReturnType<typeof getCategoriesFromDb>
 >[number];
@@ -59,6 +62,10 @@ const toExtendedCategories = (
     ...c,
     sort: c.sort ?? i,
     novelIds: (c.novelIds ?? '').split(',').map(Number),
+    pinnedNovelIds: (c.pinnedNovelIds ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(Number),
   }));
 
   return categories.filter(cat => {
