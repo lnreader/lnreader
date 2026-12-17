@@ -60,7 +60,7 @@ import { useLibraryContext } from '@components/Context/LibraryContext';
 import xor from 'lodash-es/xor';
 import { SelectionContext } from './SelectionContext';
 import { getLibraryCategoryIndex } from './constants/constants';
-import { pinnedFirst } from './utils/pinned';
+import { getPinTargets, pinnedFirst } from './utils/pinned';
 
 type State = NavigationState<{
   key: string;
@@ -478,22 +478,28 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   }, [selectedNovelIds, refetchLibrary]);
 
   const currentCategory = categories[index];
-  const allSelectedPinned = useMemo(() => {
-    if (!currentCategory || !selectedNovelIds.length) return false;
-    const pinned = new Set(currentCategory.pinnedNovelIds);
-    return selectedNovelIds.every(id => pinned.has(id));
-  }, [currentCategory, selectedNovelIds]);
+  // Selection survives tab changes, so only the selected novels that are in
+  // this tab decide between pin and unpin, and only they are written.
+  const { targets: pinTargets, allPinned: allSelectedPinned } = useMemo(
+    () =>
+      currentCategory
+        ? getPinTargets(
+            selectedNovelIds,
+            currentCategory.novelIds,
+            currentCategory.pinnedNovelIds,
+          )
+        : { targets: [], allPinned: false },
+    [currentCategory, selectedNovelIds],
+  );
 
   const togglePinSelected = useCallback(async () => {
-    if (!currentCategory) return;
+    if (!currentCategory || !pinTargets.length) return;
     const pin = !allSelectedPinned;
     try {
-      const inCategory = new Set(currentCategory.novelIds);
-      const targets = selectedNovelIds.filter(id => inCategory.has(id));
-      await setNovelsPinnedInCategory(targets, currentCategory.id, pin);
+      await setNovelsPinnedInCategory(pinTargets, currentCategory.id, pin);
       showToast(
         getString(pin ? 'libraryScreen.pinned' : 'libraryScreen.unpinned', {
-          count: targets.length,
+          count: pinTargets.length,
           category: currentCategory.name,
         }),
       );
@@ -501,7 +507,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     } catch (pinError) {
       showToast(getErrorMessage(pinError));
     }
-  }, [allSelectedPinned, currentCategory, selectedNovelIds]);
+  }, [allSelectedPinned, currentCategory, pinTargets]);
 
   const actionbarActions = useMemo(
     () => [
