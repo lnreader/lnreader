@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { ensureDefaultRepository } from '@plugins/defaultRepository';
 import { initializeInstalledPlugins } from '@plugins/pluginManager';
 import { backgroundTasks } from '@services/backgroundTasks';
 
@@ -12,7 +13,9 @@ let initializationPromise: Promise<void> | undefined;
 
 const initializeAppServices = (): Promise<void> => {
   if (!initializationPromise) {
-    initializationPromise = initializeInstalledPlugins()
+    initializationPromise = ensureDefaultRepository()
+      .catch(() => undefined)
+      .then(() => initializeInstalledPlugins())
       .then(async () => {
         await backgroundTasks.refresh();
       })
