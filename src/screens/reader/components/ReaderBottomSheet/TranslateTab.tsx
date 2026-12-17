@@ -4,14 +4,13 @@ import {
   StyleSheet,
   Text,
   ScrollView,
+  type ScrollViewInstance,
   TouchableOpacity,
 } from 'react-native';
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useTheme, useTranslateSettings } from '@hooks/persisted';
-import { List, Button } from '@components/index';
+import { List, Button, SwitchItem } from '@components/index';
 import { Portal, Modal } from 'react-native-paper';
 import { ToggleButton } from '@components/Common/ToggleButton';
-import ReaderSheetPreferenceItem from './ReaderSheetPreferenceItem';
 import {
   clearTranslationCache,
   clearChapterTranslationCache,
@@ -120,6 +119,7 @@ export const LanguagePickerModal: React.FC<LanguagePickerModalProps> = ({
 };
 
 interface TranslateTabProps {
+  scrollRef: React.Ref<ScrollViewInstance>;
   chapterId?: number;
   getChapter: () => void;
 }
@@ -127,6 +127,7 @@ interface TranslateTabProps {
 const TranslateTab: React.FC<TranslateTabProps> = ({
   chapterId,
   getChapter,
+  scrollRef,
 }) => {
   const theme = useTheme();
   const {
@@ -150,7 +151,8 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
 
   return (
     <>
-      <BottomSheetScrollView
+      <ScrollView
+        ref={scrollRef}
         style={styles.container}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.contentContainer}
@@ -160,7 +162,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
             {getString('translation.googleTranslate')}
           </List.SubHeader>
 
-          <ReaderSheetPreferenceItem
+          <SwitchItem
             label={getString('translation.enableTranslation')}
             value={translateEnabled}
             onPress={() =>
@@ -303,7 +305,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
                     {getString('translation.translationTypography')}
                   </List.SubHeader>
 
-                  <ReaderSheetPreferenceItem
+                  <SwitchItem
                     label={getString('translation.italicText')}
                     value={translateItalic}
                     onPress={() =>
@@ -314,7 +316,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
                     theme={theme}
                   />
 
-                  <ReaderSheetPreferenceItem
+                  <SwitchItem
                     label={getString('translation.underlinedText')}
                     value={translateUnderline}
                     onPress={() =>
@@ -412,7 +414,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
         </View>
 
         <View style={styles.bottomSpacing} />
-      </BottomSheetScrollView>
+      </ScrollView>
 
       <LanguagePickerModal
         visible={languageModalVisible}

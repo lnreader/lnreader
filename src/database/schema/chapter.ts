@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -35,6 +36,18 @@ export const chapter = sqliteTable(
       table.page,
       table.id,
     ),
+    index('chapterDownloadedNovelIndex')
+      .on(table.novelId)
+      .where(sql`"isDownloaded" = 1`),
+    // Serve the per-row novel stats trigger, history and updates as seeks
+    // instead of scans over a novel's (or every) chapter.
+    index('chapterNovelUnreadIndex').on(table.novelId, table.unread),
+    index('chapterNovelReadTimeIndex')
+      .on(table.novelId, table.readTime)
+      .where(sql`"readTime" IS NOT NULL`),
+    index('chapterNovelUpdatedTimeIndex')
+      .on(table.novelId, table.updatedTime)
+      .where(sql`"updatedTime" IS NOT NULL`),
   ],
 );
 

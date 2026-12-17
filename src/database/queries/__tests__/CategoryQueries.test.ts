@@ -24,6 +24,7 @@ import {
   deleteCategoryById,
   updateCategoryOrderInDb,
   getAllNovelCategories,
+  hasUserCategories,
   _restoreCategory,
 } from '../CategoryQueries';
 import { showToast } from '@utils/showToast';
@@ -57,6 +58,16 @@ describe('CategoryQueries', () => {
     });
   });
 
+  describe('hasUserCategories', () => {
+    it('ignores the built-in Default and Local categories', async () => {
+      expect(await hasUserCategories()).toBe(false);
+
+      await insertTestCategory(getTestDb(), { name: 'Reading' });
+
+      expect(await hasUserCategories()).toBe(true);
+    });
+  });
+
   describe('_restoreCategory', () => {
     it('preserves the default name and adds restored memberships', async () => {
       const testDb = getTestDb();
@@ -85,6 +96,30 @@ describe('CategoryQueries', () => {
           .filter(membership => membership.categoryId === 1)
           .map(membership => membership.novelId),
       ).toEqual(expect.arrayContaining([existingNovelId, restoredNovelId]));
+    });
+
+    it('adds every mapped membership once across insert batches', async () => {
+      const testDb = getTestDb();
+      const novelIds: number[] = [];
+      for (let i = 0; i < 520; i++) {
+        novelIds.push(await insertTestNovel(testDb, { inLibrary: true }));
+      }
+      const backupIds = novelIds.map(id => id + 10000);
+      const novelIdMap = new Map(backupIds.map((id, i) => [id, novelIds[i]]));
+      const categoryId = await insertTestCategory(testDb, { name: 'Big' });
+      await insertTestNovelCategory(testDb, novelIds[510], categoryId);
+
+      await _restoreCategory(
+        { id: 42, name: 'Big', sort: 3, novelIds: backupIds },
+        novelIdMap,
+      );
+
+      const memberships = (await getAllNovelCategories()).filter(
+        membership => membership.categoryId === categoryId,
+      );
+      expect(memberships.map(m => m.novelId).sort((a, b) => a - b)).toEqual(
+        novelIds,
+      );
     });
 
     it('does not overwrite a custom category with a colliding backup ID', async () => {
@@ -286,7 +321,7 @@ describe('CategoryQueries', () => {
         });
 
         // Should show toast and not delete
-        // eslint-disable-next-line jest/no-conditional-expect
+        // oxlint-disable-next-line jest/no-conditional-expect
         expect(showToast).toHaveBeenCalled();
       }
     });
@@ -331,7 +366,7 @@ describe('CategoryQueries', () => {
           .from(novelCategorySchema)
           .where(eq(novelCategorySchema.novelId, novelId))
           .all();
-        // eslint-disable-next-line jest/no-conditional-expect
+        // oxlint-disable-next-line jest/no-conditional-expect
         expect(
           associations.some(a => a.categoryId === defaultCategory.id),
         ).toBe(true);

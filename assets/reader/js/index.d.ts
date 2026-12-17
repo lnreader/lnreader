@@ -18,6 +18,8 @@ export interface Reader {
   batteryLevel: State<number>;
   /** Bumped whenever the app pushes newly resolved adjacent chapters. */
   adjacentVersion: State<number>;
+  /** Bumped whenever a new chapter is swapped into the loaded page. */
+  chapterVersion: State<number>;
 
   novel: NovelInfo;
   chapter: ChapterInfo;
@@ -29,6 +31,10 @@ export interface Reader {
     finished: string;
     nextChapter: string;
     noNextChapter: string;
+    removeText: string;
+    replaceText: string;
+    saveImage: string;
+    close: string;
   };
 
   setAdjacentChapters: (adjacent: {
@@ -44,6 +50,21 @@ export interface Reader {
   chapterHeight: number;
   chapterWidth: number;
 
+  /**
+   * Shows another chapter in the already loaded page. Posts
+   * `{ type: 'chapter-shown', chapterId }` once it is laid out and its reading
+   * position restored, or `{ type: 'chapter-swap-failed', chapterId }`.
+   * Dispatches `ln:chapter-change` on `document` for scripts that keep
+   * per-chapter state.
+   */
+  setChapter: (payload: {
+    chapter: ChapterInfo;
+    novel: NovelInfo;
+    html: string;
+    strings: Omit<Reader['strings'], 'nextChapter'>;
+    nextChapterScreenVisible: boolean;
+  }) => void;
+
   post: (obj: Record<string, any>) => void;
   refresh: () => void;
 }
@@ -52,6 +73,10 @@ interface PageReader {
   page: State<number>;
   totalPages: State<number>;
   movePage: (page: number) => void;
+  resetForChapter: (
+    chapterName: string,
+    nextChapterScreenVisible: boolean,
+  ) => void;
 }
 
 interface TTS {
@@ -60,6 +85,8 @@ interface TTS {
   start: (element?: HTMLElement) => void;
   resume: () => void;
   stop: () => void;
+  /** Clears the element cursor and highlight without stopping playback. */
+  reset: () => void;
   pause: () => void;
   readable: (element?: HTMLElement) => void;
 }

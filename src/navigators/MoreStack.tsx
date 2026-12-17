@@ -20,7 +20,7 @@ import StatsScreen from '@screens/StatsScreen/StatsScreen';
 import GenreTaxonomyScreen from '@screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen';
 import SettingsTranslateScreen from '../screens/settings/SettingsTranslateScreen';
 import { MoreStackParamList, SettingsStackParamList } from './types';
-import { useTheme } from '@hooks/persisted';
+import { useAppSettings, useTheme } from '@hooks/persisted';
 
 const Stack = createNativeStackNavigator<
   MoreStackParamList & SettingsStackParamList
@@ -28,12 +28,13 @@ const Stack = createNativeStackNavigator<
 
 const SettingsStack = () => {
   const theme = useTheme();
+  const { reduceAppAnimations = false } = useAppSettings();
 
   return (
     <Stack.Navigator
       id="SettingsStack"
       screenOptions={{
-        animation: 'none',
+        animation: reduceAppAnimations ? 'none' : undefined,
         contentStyle: { backgroundColor: theme.background },
         headerShown: false,
       }}

@@ -1,7 +1,14 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Pressable, View, StyleSheet, Text, ScrollView } from 'react-native';
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { Dialog, List, Slider } from '@components';
+import { compareStrings } from '@utils/compareStrings';
+import React, { Ref, useEffect, useState, useCallback, useMemo } from 'react';
+import {
+  Pressable,
+  View,
+  StyleSheet,
+  Text,
+  ScrollView,
+  type ScrollViewInstance,
+} from 'react-native';
+import { Dialog, List, Slider, SwitchItem } from '@components';
 import { getLocales } from 'expo-localization';
 import { Tts, TtsEngine, TtsVoice } from '@modules/nitro-tts';
 import {
@@ -11,7 +18,6 @@ import {
 } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { Chip } from 'react-native-paper';
-import ReaderSheetPreferenceItem from './ReaderSheetPreferenceItem';
 
 interface VoicePickerModalProps {
   visible: boolean;
@@ -46,7 +52,7 @@ const VoicePickerModal: React.FC<VoicePickerModalProps> = ({
       // System language first
       if (a === systemLocale) return -1;
       if (b === systemLocale) return 1;
-      return a.localeCompare(b);
+      return compareStrings(a, b);
     });
   }, [voices, systemLocale]);
 
@@ -289,7 +295,11 @@ const EnginePickerModal: React.FC<EnginePickerModalProps> = ({
   );
 };
 
-const TTSTab: React.FC = () => {
+interface TTSTabProps {
+  scrollRef?: Ref<ScrollViewInstance>;
+}
+
+const TTSTab = ({ scrollRef }: TTSTabProps) => {
   const theme = useTheme();
   const { TTSEnable = true, setChapterGeneralSettings } =
     useChapterGeneralSettings();
@@ -299,11 +309,13 @@ const TTSTab: React.FC = () => {
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [engineModalVisible, setEngineModalVisible] = useState(false);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
+  const [dragRate, setDragRate] = useState<number>();
+  const [dragPitch, setDragPitch] = useState<number>();
 
   // Android only; resolves empty on iOS, which hides the Engine row below.
   useEffect(() => {
     Tts.getEngines().then(res => {
-      setEngines([...res].sort((a, b) => a.label.localeCompare(b.label)));
+      setEngines([...res].sort((a, b) => compareStrings(a.label, b.label)));
     });
   }, []);
 
@@ -311,7 +323,7 @@ const TTSTab: React.FC = () => {
   const engineName = tts?.engine?.name;
   useEffect(() => {
     Tts.getVoices(engineName).then(res => {
-      setVoices([...res].sort((a, b) => a.name.localeCompare(b.name)));
+      setVoices([...res].sort((a, b) => compareStrings(a.name, b.name)));
     });
   }, [engineName]);
 
@@ -335,7 +347,8 @@ const TTSTab: React.FC = () => {
 
   return (
     <>
-      <BottomSheetScrollView
+      <ScrollView
+        ref={scrollRef}
         style={styles.container}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.contentContainer}
@@ -343,7 +356,7 @@ const TTSTab: React.FC = () => {
         <View style={styles.section}>
           <List.SubHeader theme={theme}>Text to Speech</List.SubHeader>
 
-          <ReaderSheetPreferenceItem
+          <SwitchItem
             label="Enable TTS"
             value={TTSEnable}
             onPress={() => setChapterGeneralSettings({ TTSEnable: !TTSEnable })}
@@ -372,41 +385,41 @@ const TTSTab: React.FC = () => {
 
               <View style={styles.sliderSection}>
                 <Text style={[styles.sliderLabel, { color: theme.onSurface }]}>
-                  Speed: {tts?.rate?.toFixed(1) || '1.0'}x
+                  Speed: {(dragRate ?? tts?.rate ?? 1).toFixed(1)}x
                 </Text>
                 <Slider
                   value={tts?.rate || 1}
                   min={0.1}
                   max={5}
                   step={0.1}
-                  showValueIndicator
-                  formatValue={value => `${value.toFixed(1)}x`}
                   accessibilityLabel="Text to speech speed"
-                  onSlidingComplete={value =>
-                    setChapterReaderSettings({ tts: { ...tts, rate: value } })
-                  }
+                  onValueChange={setDragRate}
+                  onSlidingComplete={value => {
+                    setDragRate(undefined);
+                    setChapterReaderSettings({ tts: { ...tts, rate: value } });
+                  }}
                 />
               </View>
 
               <View style={styles.sliderSection}>
                 <Text style={[styles.sliderLabel, { color: theme.onSurface }]}>
-                  Pitch: {tts?.pitch?.toFixed(1) || '1.0'}
+                  Pitch: {(dragPitch ?? tts?.pitch ?? 1).toFixed(1)}
                 </Text>
                 <Slider
                   value={tts?.pitch || 1}
                   min={0.1}
                   max={5}
                   step={0.1}
-                  showValueIndicator
-                  formatValue={value => value.toFixed(1)}
                   accessibilityLabel="Text to speech pitch"
-                  onSlidingComplete={value =>
-                    setChapterReaderSettings({ tts: { ...tts, pitch: value } })
-                  }
+                  onValueChange={setDragPitch}
+                  onSlidingComplete={value => {
+                    setDragPitch(undefined);
+                    setChapterReaderSettings({ tts: { ...tts, pitch: value } });
+                  }}
                 />
               </View>
 
-              <ReaderSheetPreferenceItem
+              <SwitchItem
                 description={getString(
                   'readerScreen.bottomSheet.ttsAutoPageAdvanceDescription',
                 )}
@@ -423,7 +436,7 @@ const TTSTab: React.FC = () => {
                 theme={theme}
               />
 
-              <ReaderSheetPreferenceItem
+              <SwitchItem
                 description={getString(
                   'readerScreen.bottomSheet.ttsScrollToTopDescription',
                 )}
@@ -441,7 +454,7 @@ const TTSTab: React.FC = () => {
         </View>
 
         <View style={styles.bottomSpacing} />
-      </BottomSheetScrollView>
+      </ScrollView>
 
       <EnginePickerModal
         visible={engineModalVisible}

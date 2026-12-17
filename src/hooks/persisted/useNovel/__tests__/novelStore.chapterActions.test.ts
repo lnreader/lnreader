@@ -38,7 +38,7 @@ jest.mock('../store/chapterActions', () => {
 
 type BootstrapServiceSlice = Pick<
   ReturnType<typeof createBootstrapService>,
-  'getNextChapterBatch' | 'loadUpToBatch'
+  'getNextChapterBatch' | 'loadUpToBatch' | 'reloadLoadedChapters'
 >;
 
 interface TestState {
@@ -133,6 +133,7 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
   const bootstrapService: jest.Mocked<BootstrapServiceSlice> = {
     getNextChapterBatch: jest.fn(),
     loadUpToBatch: jest.fn(),
+    reloadLoadedChapters: jest.fn(),
   };
   const chapterDeps = createDeps();
   const transformChapters = jest.fn((chs: ChapterInfo[]) =>
@@ -165,6 +166,13 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
     transformChapters,
   };
 };
+
+// Bulk writes are wrapped to reload afterwards; the rest are the harness's own.
+const expectChapterDeps = (harness: ReturnType<typeof createHarness>) =>
+  expect.objectContaining({
+    markChapterRead: harness.chapterDeps.markChapterRead,
+    markChaptersRead: expect.any(Function),
+  }) as ChapterActionsDependencies;
 
 describe('novelStore.chapterActions', () => {
   beforeEach(() => {
@@ -274,6 +282,153 @@ describe('novelStore.chapterActions', () => {
     expect(harness.getState().chapters.map(ch => ch.id)).toEqual([1, 2, 3]);
   });
 
+  describe('reload after bulk writes', () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    const setup = (overrides: Partial<TestState> = {}) => {
+      const harness = createHarness({
+        chapters: [makeChapter(1), makeChapter(2)],
+        batchInformation: { batch: 0, total: 1, totalChapters: 1500 },
+        ...overrides,
+      });
+      jest
+        .mocked(markChaptersReadAction)
+        .mockImplementation((ids, _mutate, deps) => {
+          void deps!.markChaptersRead(ids).catch(() => {});
+        });
+      return harness;
+    };
+
+    it('replaces the loaded chapters with the database state once the write settles', async () => {
+      const harness = setup();
+      let finishWrite!: () => void;
+      harness.chapterDeps.markChaptersRead.mockReturnValue(
+        new Promise<void>(resolve => {
+          finishWrite = resolve;
+        }),
+      );
+      harness.bootstrapService.reloadLoadedChapters.mockResolvedValue({
+        chapters: [
+          makeChapter(1, { unread: false }),
+          makeChapter(2, { unread: false }),
+        ],
+        batchInformation: { batch: 0, total: 0, totalChapters: 2 },
+      });
+
+      harness.actions.markChaptersRead([1, 2, 1500]);
+      await flush();
+      expect(
+        harness.bootstrapService.reloadLoadedChapters,
+      ).not.toHaveBeenCalled();
+
+      finishWrite();
+      await flush();
+
+      expect(
+        harness.bootstrapService.reloadLoadedChapters,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          novel: mockNovel,
+          pageIndex: 0,
+          settingsSort: 'positionAsc',
+          settingsFilter: [],
+          loadedBatch: 0,
+        }),
+      );
+      expect(harness.getState().chapters.map(ch => ch.unread)).toEqual([
+        false,
+        false,
+      ]);
+      expect(harness.getState().chapters[0].name).toBe('[tx] Chapter 1');
+      expect(harness.getState().batchInformation).toEqual({
+        batch: 0,
+        total: 0,
+        totalChapters: 2,
+      });
+      expect(harness.getState().fetching).toBe(false);
+    });
+
+    it('reloads after a failed write so the optimistic patch is undone', async () => {
+      const harness = setup();
+      harness.chapterDeps.markChaptersRead.mockRejectedValue(new Error('io'));
+      harness.bootstrapService.reloadLoadedChapters.mockResolvedValue({
+        chapters: [makeChapter(1), makeChapter(2)],
+        batchInformation: { batch: 0, total: 1, totalChapters: 1500 },
+      });
+
+      harness.actions.markChaptersRead([1]);
+      await flush();
+
+      expect(
+        harness.bootstrapService.reloadLoadedChapters,
+      ).toHaveBeenCalledTimes(1);
+      expect(harness.getState().chapters[0].unread).toBe(true);
+    });
+
+    it('coalesces writes that settle during a reload into one more reload', async () => {
+      const harness = setup();
+      let finishReload!: () => void;
+      harness.bootstrapService.reloadLoadedChapters
+        .mockReturnValueOnce(
+          new Promise(resolve => {
+            finishReload = () =>
+              resolve({
+                chapters: [],
+                batchInformation: { batch: 0, total: 0, totalChapters: 0 },
+              });
+          }),
+        )
+        .mockResolvedValue({
+          chapters: [makeChapter(1, { unread: false })],
+          batchInformation: { batch: 0, total: 0, totalChapters: 1 },
+        });
+
+      harness.actions.markChaptersRead([1]);
+      await flush();
+      harness.actions.markChaptersRead([2]);
+      harness.actions.markChaptersRead([3]);
+      await flush();
+      finishReload();
+      await flush();
+
+      expect(
+        harness.bootstrapService.reloadLoadedChapters,
+      ).toHaveBeenCalledTimes(2);
+      expect(harness.getState().chapters.map(ch => ch.id)).toEqual([1]);
+    });
+
+    it('drops a batch read that was in flight when the write settled', async () => {
+      const harness = setup();
+      let finishBatch!: () => void;
+      harness.bootstrapService.loadUpToBatch.mockImplementation(
+        params =>
+          new Promise<void>(resolve => {
+            finishBatch = () => {
+              params.onBatchLoaded(1, [makeChapter(1001)]);
+              resolve();
+            };
+          }),
+      );
+      harness.bootstrapService.reloadLoadedChapters.mockResolvedValue({
+        chapters: [
+          makeChapter(1, { unread: false }),
+          makeChapter(2, { unread: false }),
+        ],
+        batchInformation: { batch: 0, total: 1, totalChapters: 1500 },
+      });
+
+      const load = harness.actions.loadUpToBatch(1);
+      await flush();
+      harness.actions.markChaptersRead([1, 2, 1001]);
+      await flush();
+      finishBatch();
+      await load;
+
+      expect(harness.getState().chapters.map(ch => ch.id)).toEqual([1, 2]);
+      expect(harness.getState().batchInformation.batch).toBe(0);
+    });
+  });
+
   it('loadUpToBatch coalesces overlapping in-flight targets', async () => {
     const harness = createHarness();
     harness.bootstrapService.loadUpToBatch.mockImplementation(async params => {
@@ -380,7 +535,7 @@ describe('novelStore.chapterActions', () => {
     expect(bookmarkChaptersAction).toHaveBeenCalledWith(
       [1],
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(harness.getState().chapters[0].bookmark).toBe(false);
     expect(harness.set).not.toHaveBeenCalled();
@@ -401,7 +556,7 @@ describe('novelStore.chapterActions', () => {
     expect(markChapterReadAction).toHaveBeenCalledWith(
       1,
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(harness.getState().chapters[0].unread).toBe(false);
   });
@@ -413,6 +568,44 @@ describe('novelStore.chapterActions', () => {
 
     expect(harness.getState().actions.getChapters).toHaveBeenCalledTimes(1);
   });
+
+  it('syncDownloadedChapters patches flags in place on an unfiltered list', async () => {
+    const harness = createHarness({
+      chapters: [makeChapter(1, { isDownloaded: false })],
+    });
+    harness.chapterDeps.getDownloadedChapterIds = jest
+      .fn()
+      .mockResolvedValue([1]);
+
+    await harness.actions.syncDownloadedChapters();
+
+    expect(harness.getState().chapters[0].isDownloaded).toBe(true);
+    expect(harness.getState().actions.getChapters).not.toHaveBeenCalled();
+  });
+
+  it.each(['downloaded', 'not-downloaded'] as const)(
+    'syncDownloadedChapters reloads the list when filtered by %s',
+    async filterKey => {
+      const harness = createHarness({
+        novelSettings: { filter: [filterKey], showChapterTitles: true },
+      });
+      harness.chapterDeps.getDownloadedChapterIds = jest.fn();
+
+      harness.bootstrapService.reloadLoadedChapters.mockResolvedValue({
+        chapters: [],
+        batchInformation: { batch: 0, total: 0, totalChapters: 0 },
+      });
+
+      await harness.actions.syncDownloadedChapters();
+
+      expect(
+        harness.bootstrapService.reloadLoadedChapters,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        harness.chapterDeps.getDownloadedChapterIds,
+      ).not.toHaveBeenCalled();
+    },
+  );
 
   it('delegates remaining chapter action entry points to low-level helpers', () => {
     const harness = createHarness();
@@ -429,41 +622,41 @@ describe('novelStore.chapterActions', () => {
       3,
       mockNovel,
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(markChaptersReadAction).toHaveBeenCalledWith(
       [1],
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(markPreviousChaptersUnreadAction).toHaveBeenCalledWith(
       3,
       mockNovel,
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(markChaptersUnreadAction).toHaveBeenCalledWith(
       [1],
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(updateChapterProgressAction).toHaveBeenCalledWith(
       1,
       50,
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(deleteChapterAction).toHaveBeenCalledWith(
       expect.objectContaining({ id: 1 }),
       mockNovel,
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     expect(deleteChaptersAction).toHaveBeenCalledWith(
       [1],
       mockNovel,
       expect.any(Function),
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
   });
   it('increaseTimeSpent delegates to the low-level action with dependencies', () => {
@@ -475,7 +668,7 @@ describe('novelStore.chapterActions', () => {
     expect(increaseTimeSpentAction).toHaveBeenCalledWith(
       1,
       200,
-      harness.chapterDeps,
+      expectChapterDeps(harness),
     );
     // Persisted only: the chapter list is not rebuilt for reading time.
     expect(harness.getState().chapters).toBe(chaptersBefore);

@@ -9,7 +9,7 @@ import { setupTestDatabase, getTestDb, teardownTestDatabase } from './setup';
 import { insertTestRepository, clearAllTables } from './testData';
 
 import {
-  getRepositoriesFromDb,
+  getRepositoriesQuery,
   getEnabledRepositoriesFromDb,
   isRepoUrlDuplicated,
   createRepository,
@@ -28,7 +28,7 @@ describe('RepositoryQueries', () => {
     teardownTestDatabase();
   });
 
-  describe('getRepositoriesFromDb', () => {
+  describe('getRepositoriesQuery', () => {
     it('should return all repositories', async () => {
       const testDb = getTestDb();
 
@@ -42,7 +42,7 @@ describe('RepositoryQueries', () => {
         url: 'https://repo3.example.com',
       });
 
-      const result = await getRepositoriesFromDb();
+      const result = await getRepositoriesQuery().all();
 
       expect(result).toHaveLength(3);
       expect(result.map(r => r.url)).toEqual([
@@ -53,7 +53,7 @@ describe('RepositoryQueries', () => {
     });
 
     it('should return empty array when no repositories exist', async () => {
-      const result = await getRepositoriesFromDb();
+      const result = await getRepositoriesQuery().all();
 
       expect(result).toEqual([]);
     });
@@ -150,7 +150,7 @@ describe('RepositoryQueries', () => {
 
       await deleteRepositoryById(id);
 
-      const repositories = await getRepositoriesFromDb();
+      const repositories = await getRepositoriesQuery().all();
       expect(repositories).toHaveLength(0);
     });
 
@@ -169,7 +169,7 @@ describe('RepositoryQueries', () => {
 
       await updateRepository(id, 'https://new-url.example.com');
 
-      const repositories = await getRepositoriesFromDb();
+      const repositories = await getRepositoriesQuery().all();
       expect(repositories[0].url).toBe('https://new-url.example.com');
     });
 
@@ -185,7 +185,7 @@ describe('RepositoryQueries', () => {
 
       await updateRepository(id1, 'https://updated-repo1.example.com');
 
-      const repositories = await getRepositoriesFromDb();
+      const repositories = await getRepositoriesQuery().all();
       const repo1 = repositories.find(r => r.id === id1);
       const repo2 = repositories.find(r => r.id === id2);
 
@@ -208,7 +208,7 @@ describe('RepositoryQueries', () => {
 
       await setRepositoryEnabled(id, false);
 
-      const repositories = await getRepositoriesFromDb();
+      const repositories = await getRepositoriesQuery().all();
       expect(repositories).toEqual([
         expect.objectContaining({ id, url, enabled: false }),
       ]);

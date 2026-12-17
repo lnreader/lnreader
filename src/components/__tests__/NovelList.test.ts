@@ -10,10 +10,6 @@ jest.mock('@legendapp/list/react-native', () => ({
   LegendList: () => null,
 }));
 
-jest.mock('@hooks', () => ({
-  useDeviceOrientation: () => 'portrait',
-}));
-
 jest.mock('@hooks/persisted', () => ({
   useLibrarySettings: () => ({
     displayMode: 'comfortable',

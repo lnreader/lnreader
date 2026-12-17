@@ -1,10 +1,11 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Pressable, View, StyleSheet } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Badge, Text } from 'react-native-paper';
 import { ThemeColors } from '@theme/types';
 import Animated from 'react-native-reanimated';
 import Color from 'color';
+import { useAppSettings } from '@hooks/persisted/useSettings';
 
 interface CustomBottomTabBarProps extends BottomTabBarProps {
   theme: ThemeColors;
@@ -27,26 +28,11 @@ function CustomBottomTabBar({
   showLabelsInNav,
   renderIcon,
 }: CustomBottomTabBarProps) {
-  const transparentBg = Color(theme.primaryContainer).fade(1).rgb().toString();
-  const getLabelText = useCallback(
-    (route: any) => {
-      if (!showLabelsInNav && route.name !== state.routeNames[state.index]) {
-        return '';
-      }
-
-      const { options } = descriptors[route.key];
-      const label =
-        typeof options.tabBarLabel === 'string'
-          ? options.tabBarLabel
-          : typeof options.title === 'string'
-          ? options.title
-          : route.name;
-
-      return label;
-    },
-    [descriptors, showLabelsInNav, state.index, state.routeNames],
-  );
-
+  const { reduceAppAnimations = false } = useAppSettings();
+  const transparentBg = Color(theme.secondaryContainer)
+    .fade(1)
+    .rgb()
+    .toString();
   return (
     <View
       style={[
@@ -58,7 +44,11 @@ function CustomBottomTabBar({
       ]}
     >
       {state.routes.map((route, index) => {
-        const label = getLabelText(route);
+        const { options } = descriptors[route.key];
+        const label =
+          typeof options.tabBarLabel === 'string'
+            ? options.tabBarLabel
+            : (options.title ?? route.name);
         const isFocused = state.index === index;
         const showLabel = (showLabelsInNav || isFocused) && label;
 
@@ -82,34 +72,58 @@ function CustomBottomTabBar({
         };
 
         const iconColor = isFocused
-          ? theme.onPrimaryContainer
+          ? theme.onSecondaryContainer
           : theme.onSurfaceVariant;
 
         return (
           <Pressable
             key={route.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isFocused }}
+            accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
+            testID={options.tabBarButtonTestID}
             onPress={onPress}
             onLongPress={onLongPress}
             style={styles.pressable}
           >
             {/* Icon */}
-            <Animated.View
+            <View
               style={[
                 styles.iconContainer,
-                {
-                  transitionProperty: ['width', 'backgroundColor'],
-                  transitionDuration: 250,
-                  transitionTimingFunction: 'ease-in-out',
-                  marginBottom: showLabel ? 4 : 20,
-                  width: isFocused ? 64 : 32,
-                  backgroundColor: isFocused
-                    ? theme.primaryContainer
-                    : transparentBg,
-                },
+                { marginBottom: showLabel ? 4 : 20 },
               ]}
             >
+              {/* The indicator is absolutely positioned and animated with a
+                  transform so that growing it never re-runs layout, which
+                  would otherwise make the icon and label tremble sideways as
+                  their rounded pixel positions shift on every frame. */}
+              <Animated.View
+                style={[
+                  styles.indicator,
+                  {
+                    transitionProperty: ['transform', 'backgroundColor'],
+                    transitionDuration: reduceAppAnimations ? 0 : 250,
+                    transitionTimingFunction: 'ease-in-out',
+                    transform: [{ scaleX: isFocused ? 1 : 0.5 }],
+                    backgroundColor: isFocused
+                      ? theme.secondaryContainer
+                      : transparentBg,
+                  },
+                ]}
+              />
               {renderIcon({ color: iconColor, route })}
-            </Animated.View>
+              {options.tabBarBadge != null ? (
+                <Badge
+                  style={[
+                    styles.badge,
+                    { backgroundColor: theme.error, color: theme.onError },
+                    options.tabBarBadgeStyle,
+                  ]}
+                >
+                  {options.tabBarBadge}
+                </Badge>
+              ) : null}
+            </View>
 
             {/* Label */}
             {showLabel ? (
@@ -155,8 +169,21 @@ const styles = StyleSheet.create({
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
+    width: 64,
     height: 32,
+  },
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderRadius: 16,
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    end: 4,
   },
   label: {
     height: 16,

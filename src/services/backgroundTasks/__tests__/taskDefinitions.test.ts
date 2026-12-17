@@ -1,5 +1,5 @@
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
-import type { BackgroundTask } from '../contracts';
+import type { BackgroundTask, QueuedBackgroundTask } from '../contracts';
 import {
   allowsDuplicateTask,
   createBackgroundTaskMetadata,
@@ -79,6 +79,59 @@ describe('background task definitions', () => {
     );
   });
 
+  it('separates local and remote backup queues while reporting cross-queue waits accurately', () => {
+    const s3Backup: BackgroundTask = {
+      name: 'S3_BACKUP',
+      data: { backupName: 'a', configVersion: 1 },
+    };
+    const webDavBackup: BackgroundTask = {
+      name: 'WEBDAV_BACKUP',
+      data: { backupName: 'b', configVersion: 1 },
+    };
+    const localBackup: BackgroundTask = {
+      name: 'LOCAL_BACKUP',
+      data: { destinationUri: 'file://out.zip' },
+    };
+    const localRestore: BackgroundTask = {
+      name: 'LOCAL_RESTORE',
+      data: { sourceUri: 'file://in.zip' },
+    };
+    const s3Restore: BackgroundTask = {
+      name: 'S3_RESTORE',
+      data: { objectKey: 'LNReader/a.zip', configVersion: 1 },
+    };
+
+    const remoteQueue = getBackgroundTaskQueueName(s3Backup);
+    const localQueue = getBackgroundTaskQueueName(localBackup);
+    expect(remoteQueue).not.toBe(localQueue);
+    expect(getBackgroundTaskQueueName(webDavBackup)).toBe(remoteQueue);
+    expect(getBackgroundTaskQueueName(s3Restore)).toBe(remoteQueue);
+    expect(getBackgroundTaskQueueName(localRestore)).toBe(localQueue);
+
+    const queuedS3: QueuedBackgroundTask = {
+      id: 's3-1',
+      task: s3Backup,
+      state: 'queued',
+      meta: createBackgroundTaskMetadata(s3Backup, false),
+    };
+    const runningS3: QueuedBackgroundTask = {
+      id: 's3-1',
+      task: s3Backup,
+      state: 'running',
+      meta: createBackgroundTaskMetadata(s3Backup, true),
+    };
+
+    // Another remote job waits on the same queue.
+    expect(willTaskWaitInQueue(webDavBackup, [queuedS3])).toBe(true);
+    // A local backup can overtake a queued (e.g. offline) remote job,
+    // but waits if a remote job is actively running.
+    expect(willTaskWaitInQueue(localBackup, [queuedS3])).toBe(false);
+    expect(willTaskWaitInQueue(localBackup, [runningS3])).toBe(true);
+    // A local restore waits for any earlier backup/restore, even if queued.
+    expect(willTaskWaitInQueue(localRestore, [queuedS3])).toBe(true);
+    expect(willTaskWaitInQueue(localRestore, [runningS3])).toBe(true);
+  });
+
   it('only reports queueing when a lane or the global limit blocks a task', () => {
     const createDownload = (pluginId: string): BackgroundTask => ({
       name: 'DOWNLOAD_CHAPTER',
@@ -155,36 +208,49 @@ describe('background task definitions', () => {
     });
   });
 
-  it('derives progress keys only for the requested novel downloads', () => {
+  it('derives progress keys from task-level or chapter-level novel ids', () => {
     const createDownload = (
       id: string,
-      novelId: number,
+      taskNovelId?: number,
+      chapterNovelId?: number,
       progress?: number,
     ) => ({
       id,
       task: {
         name: 'DOWNLOAD_CHAPTER' as const,
         data: {
-          novelName: `Novel ${novelId}`,
-          novelId,
-          chapters: [{ chapterId: novelId, chapterName: 'Chapter 1' }],
+          novelName: `Novel ${taskNovelId ?? chapterNovelId}`,
+          ...(taskNovelId === undefined ? {} : { novelId: taskNovelId }),
+          chapters: [
+            {
+              chapterId: taskNovelId ?? chapterNovelId ?? 0,
+              chapterName: 'Chapter 1',
+              ...(chapterNovelId === undefined
+                ? {}
+                : { novelId: chapterNovelId }),
+            },
+          ],
         },
       },
       state: 'running' as const,
       meta: {
-        name: `Novel ${novelId}`,
+        name: `Novel ${taskNovelId ?? chapterNovelId}`,
         isRunning: true,
         progress,
         progressText: 'Chapter 1',
       },
     });
-    const tasks: (ReturnType<typeof createDownload> | BackgroundTask)[] = [
+    const tasks: (QueuedBackgroundTask | BackgroundTask)[] = [
       { name: 'UPDATE_LIBRARY' },
-      createDownload('first', 1, 0.5),
-      createDownload('second', 2),
+      createDownload('legacy', 1, undefined, 0.5),
+      createDownload('task-level', 2),
+      createDownload('chapter-level', undefined, 3),
     ];
 
-    expect(getDownloadProgressKey(tasks, 1)).toBe('first:running:0.5');
-    expect(getDownloadProgressKey(tasks, 2)).toBe('second:running:pending');
+    expect(getDownloadProgressKey(tasks, 1)).toBe('legacy:running:0.5');
+    expect(getDownloadProgressKey(tasks, 2)).toBe('task-level:running:pending');
+    expect(getDownloadProgressKey(tasks, 3)).toBe(
+      'chapter-level:running:pending',
+    );
   });
 });

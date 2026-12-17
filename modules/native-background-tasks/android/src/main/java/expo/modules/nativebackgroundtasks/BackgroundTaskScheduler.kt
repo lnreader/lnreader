@@ -3,6 +3,7 @@ package expo.modules.nativebackgroundtasks
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -11,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.await
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 object BackgroundTaskScheduler {
     const val TASK_ID = "taskId"
@@ -25,6 +27,9 @@ object BackgroundTaskScheduler {
             requestBuilder.setConstraints(
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
             )
+        }
+        if (task.queueName in BACKUP_QUEUES) {
+            requestBuilder.setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
         }
         val request = requestBuilder.build()
         BackgroundTaskDatabase.get(context).tasks()
@@ -42,9 +47,11 @@ object BackgroundTaskScheduler {
         // every task chained after it.
         if (!isRunning) return
 
-        WorkManager.getInstance(context).cancelAllWorkByTag(taskId).await()
         val dao = BackgroundTaskDatabase.get(context).tasks()
+        // The running worker may delete the row as it consumes cancellation.
+        // Capture the queue before cancelling that worker.
         val queueName = dao.get(taskId)?.queueName ?: return
+        WorkManager.getInstance(context).cancelAllWorkByTag(taskId).await()
         // Cancelling running work also cancels its dependents, so rebuild the
         // remaining queue after the worker has stopped.
         dao.getQueuedByQueueName(queueName).forEach { enqueue(context, it.id) }
@@ -123,7 +130,7 @@ object BackgroundTaskScheduler {
             payload = """{"name":"$LOCAL_BACKUP_TASK_TYPE","data":{"destinationUri":"$escapedDestination","automatic":true}}""",
             title = title,
             description = description,
-            queueName = "lnreader-background-task:task:$LOCAL_BACKUP_TASK_TYPE",
+            queueName = LOCAL_BACKUP_QUEUE,
             state = BackgroundTaskState.QUEUED,
             progress = null,
             progressText = null,
@@ -143,10 +150,18 @@ object BackgroundTaskScheduler {
         "DRIVE_RESTORE",
         "SELF_HOST_BACKUP",
         "SELF_HOST_RESTORE",
+        "WEBDAV_BACKUP",
+        "WEBDAV_RESTORE",
+        "S3_BACKUP",
+        "S3_RESTORE",
         "MIGRATE_NOVEL",
         "DOWNLOAD_CHAPTER",
     )
 
     private const val LIBRARY_UPDATE_TASK_TYPE = "UPDATE_LIBRARY"
     private const val LOCAL_BACKUP_TASK_TYPE = "LOCAL_BACKUP"
+
+    const val LOCAL_BACKUP_QUEUE = "lnreader-background-task:backup:local"
+    const val REMOTE_BACKUP_QUEUE = "lnreader-background-task:backup:remote"
+    val BACKUP_QUEUES = listOf(LOCAL_BACKUP_QUEUE, REMOTE_BACKUP_QUEUE)
 }

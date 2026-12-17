@@ -6,6 +6,7 @@ import { Appbar, EmptyView, SafeAreaView } from '@components';
 
 import {
   createRepository,
+  getRepositoriesQuery,
   isRepoUrlDuplicated,
   setRepositoryEnabled,
   updateRepository,
@@ -21,8 +22,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RespositorySettingsScreenProps } from '@navigators/types';
 import { showToast } from '@utils/showToast';
 import { useLiveQuery } from '@database/manager/liveQuery';
-import { repositorySchema } from '@database/schema';
-import { dbManager } from '@database/db';
 
 const SettingsBrowseScreen = ({
   route: { params },
@@ -32,7 +31,7 @@ const SettingsBrowseScreen = ({
   const { bottom, right } = useSafeAreaInsets();
   const { refreshPlugins } = usePluginActions();
 
-  const repositories = useLiveQuery(dbManager.select().from(repositorySchema), [
+  const repositories = useLiveQuery(getRepositoriesQuery(), [
     { table: 'Repository' },
   ]);
 
@@ -59,7 +58,10 @@ const SettingsBrowseScreen = ({
         } else {
           await createRepository(repositoryUrl);
         }
-        refreshPlugins();
+        const { failedRepositoryCount } = await refreshPlugins();
+        if (failedRepositoryCount) {
+          showToast(getString('browseScreen.repositoriesUnreachable'));
+        }
       }
     },
     [refreshPlugins],
@@ -69,9 +71,12 @@ const SettingsBrowseScreen = ({
     async (repository: Repository) => {
       try {
         await setRepositoryEnabled(repository.id, !repository.enabled);
-        await refreshPlugins({
+        const { failedRepositoryCount } = await refreshPlugins({
           clearUnavailableUpdates: repository.enabled,
         });
+        if (failedRepositoryCount) {
+          showToast(getString('browseScreen.repositoriesUnreachable'));
+        }
       } catch (error) {
         showToast(error instanceof Error ? error.message : String(error));
       }
@@ -82,7 +87,7 @@ const SettingsBrowseScreen = ({
   const renderRepository = useCallback(
     ({ item }: ListRenderItemInfo<Repository>) => (
       <RepositoryCard
-        repository={item}
+        repository={{ ...item, enabled: Boolean(item.enabled) }}
         refetchRepositories={refreshPlugins}
         toggleRepository={toggleRepository}
         upsertRepository={upsertRepository}
@@ -100,6 +105,7 @@ const SettingsBrowseScreen = ({
   return (
     <SafeAreaView excludeTop>
       <Appbar
+        mode="small"
         title={getString('browseScreen.repositories')}
         handleGoBack={() => {
           if (navigation.canGoBack()) {

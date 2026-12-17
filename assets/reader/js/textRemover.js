@@ -10,28 +10,11 @@ window.textRemover = new (function () {
     selectionUI = div(
       {
         id: 'text-selection-ui',
-        style: `
-          position: fixed;
-          background: color-mix(in srgb, var(--theme-surface), transparent 10%);
-          border-radius: 8px;
-          padding: 8px;
-          z-index: 100000;
-          opacity: 0;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-          transition: opacity 150ms
-          `,
+        role: 'group',
       },
       button(
         {
-          style: `
-            background: var(--theme-secondary);
-            color: var(--theme-onSecondary);
-            padding: 6px 12px;
-            margin: 2px;
-            border: 0;
-            border-radius: 4px;
-            font-size: 12px;
-            `,
+          type: 'button',
           onclick: e => {
             if (reader.hidden.val) {
               e.stopPropagation();
@@ -39,19 +22,11 @@ window.textRemover = new (function () {
             removeSelectedText();
           },
         },
-        'Remove',
+        reader.strings.removeText,
       ),
       button(
         {
-          style: `
-            background: var(--theme-secondary);
-            color: var(--theme-onSecondary);
-            padding: 6px 12px;
-            margin: 2px;
-            border: 0;
-            border-radius: 4px;
-            font-size: 12px;
-          `,
+          type: 'button',
           onclick: e => {
             if (reader.hidden.val) {
               e.stopPropagation();
@@ -59,7 +34,7 @@ window.textRemover = new (function () {
             replaceSelectedText();
           },
         },
-        'Replace',
+        reader.strings.replaceText,
       ),
     );
 
@@ -138,12 +113,14 @@ window.textRemover = new (function () {
     }
 
     ui.style.opacity = '1';
+    ui.style.pointerEvents = 'auto';
     isUIActive = true;
   }
 
   function hideSelectionUI() {
     if (selectionUI) {
       selectionUI.style.opacity = '0';
+      selectionUI.style.pointerEvents = 'none';
     }
     isUIActive = false;
   }
@@ -214,49 +191,45 @@ window.textRemover = new (function () {
   window.addEventListener('scroll', function () {
     hideSelectionUI();
   });
+
+  /** Drops any selection in the outgoing chapter before it is replaced. */
+  this.reset = function () {
+    hideSelectionUI();
+    window.getSelection()?.removeAllRanges();
+  };
 })();
 
 /**
- * Directly remove text from the chapter DOM without reloading the WebView.
- * Also updates reader.rawHTML so the text-options deriver (bionic reading,
- * paragraph spacing) doesn't re-introduce removed text on its next run.
+ * Directly replace text in every chapter in the DOM without reloading the
+ * WebView. Also updates each chapter's raw HTML so the text-options deriver
+ * (bionic reading, paragraph spacing) doesn't re-introduce the old text on its
+ * next run.
  */
-window.textRemover.performRemove = function (text) {
-  const el = document.querySelector('#LNReader-chapter');
-  if (!el) return;
-  const m = text.match(/^\/(.*)\/([gmiyuvsd]*)$/);
-  let result;
+window.textRemover.replaceInChapters = function (from, to) {
+  const m = from.match(/^\/(.*)\/([gmiyuvsd]*)$/);
+  let pattern;
   if (m) {
     try {
-      result = el.innerHTML.replace(new RegExp(m[1], m[2]), '');
+      pattern = new RegExp(m[1], m[2]);
     } catch (_e) {
       return;
     }
-  } else {
-    result = el.innerHTML.split(text).join('');
   }
-  el.innerHTML = result;
-  reader.rawHTML = result;
+  for (const segment of reader.segments) {
+    const html = segment.element.innerHTML;
+    const result = pattern
+      ? html.replace(pattern, to)
+      : html.split(from).join(to);
+    segment.element.innerHTML = result;
+    segment.rawHTML = result;
+    segment.appliedHTML = result;
+  }
 };
 
-/**
- * Directly replace text in the chapter DOM without reloading the WebView.
- * Also updates reader.rawHTML so the text-options deriver stays in sync.
- */
+window.textRemover.performRemove = function (text) {
+  window.textRemover.replaceInChapters(text, '');
+};
+
 window.textRemover.performReplace = function (from, to) {
-  const el = document.querySelector('#LNReader-chapter');
-  if (!el) return;
-  const m = from.match(/^\/(.*)\/([gmiyuvsd]*)$/);
-  let result;
-  if (m) {
-    try {
-      result = el.innerHTML.replace(new RegExp(m[1], m[2]), to);
-    } catch (_e) {
-      return;
-    }
-  } else {
-    result = el.innerHTML.split(from).join(to);
-  }
-  el.innerHTML = result;
-  reader.rawHTML = result;
+  window.textRemover.replaceInChapters(from, to);
 };

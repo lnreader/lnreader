@@ -140,18 +140,3 @@ export function buildGenreTree(
 
   return result;
 }
-
-export function getNovelsForGenre(
-  novels: NovelWithGenres[],
-  genreIds: Set<number>,
-): NovelWithGenres[] {
-  const novelMap = new Map<number, NovelWithGenres>();
-  for (const novel of novels) {
-    if (genreIds.has(novel.id)) {
-      novelMap.set(novel.id, novel);
-    }
-  }
-  return Array.from(novelMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-}

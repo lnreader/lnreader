@@ -58,7 +58,10 @@ const SourceRow = memo(
       <View pointerEvents="none" style={styles.sourceMainContent}>
         <Image
           source={{ uri: plugin.iconUrl }}
-          style={[styles.icon, { backgroundColor: theme.surfaceVariant }]}
+          style={[
+            styles.icon,
+            { backgroundColor: theme.surfaceContainerHigh ?? theme.surface },
+          ]}
         />
         <View style={styles.details}>
           <Text
@@ -163,11 +166,16 @@ export const SourcesTab = memo(
       ({ item }: LegendListRenderItemProps<SourceEntry>) => {
         if (item.type === 'header') {
           return (
-            <Text
-              style={[styles.sectionHeader, { color: theme.onSurfaceVariant }]}
-            >
-              {item.title}
-            </Text>
+            <View style={styles.headerRow}>
+              <Text
+                style={[
+                  styles.sectionHeader,
+                  { color: theme.onSurfaceVariant },
+                ]}
+              >
+                {item.title}
+              </Text>
+            </View>
           );
         }
 
@@ -251,6 +259,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginStart: 16,
   },
+  headerRow: {
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 16,
+  },
   icon: {
     borderRadius: 4,
     height: 44,
@@ -278,7 +291,6 @@ const styles = StyleSheet.create({
   sectionHeader: {
     fontSize: 14,
     fontWeight: '600',
-    paddingHorizontal: 16,
     paddingVertical: 10,
   },
   sourceRow: {

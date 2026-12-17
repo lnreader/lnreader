@@ -129,6 +129,25 @@ describe('novelPersistence bridge', () => {
     expect(storage.strings.has(lastReadKey)).toBe(false);
   });
 
+  it('rejects malformed lastRead chapters missing a non-empty path and supports clearLastRead', () => {
+    const storage = createStorage();
+    const bridge = createNovelPersistenceBridge(storage);
+    const lastReadKey = bridge.keys.lastRead(input);
+
+    storage.strings.set(lastReadKey, JSON.stringify({ id: 42 }));
+    expect(bridge.readLastRead(input)).toBeUndefined();
+    expect(storage.strings.has(lastReadKey)).toBe(false);
+
+    storage.strings.set(lastReadKey, JSON.stringify({ id: 42, path: '' }));
+    expect(bridge.readLastRead(input)).toBeUndefined();
+    expect(storage.strings.has(lastReadKey)).toBe(false);
+
+    bridge.writeLastRead(input, sampleChapter);
+    expect(storage.strings.has(lastReadKey)).toBe(true);
+    bridge.clearLastRead(input);
+    expect(storage.strings.has(lastReadKey)).toBe(false);
+  });
+
   it('copies settings and lastRead via stable bridge API', () => {
     const storage = createStorage();
     const bridge = createNovelPersistenceBridge(storage);

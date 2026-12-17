@@ -3,7 +3,7 @@ import { StyleSheet, View, Text, Pressable } from 'react-native';
 
 import color from 'color';
 import { ThemeColors } from '@theme/types';
-import { NovelItem } from '@plugins/types';
+import { type ImageRequestInit, NovelItem } from '@plugins/types';
 import { NovelInfo } from '@database/types';
 import NovelCoverImage from './NovelCoverImage';
 
@@ -16,6 +16,8 @@ interface ListViewProps {
   onPress: () => void;
   isSelected?: boolean;
   onLongPress?: () => void;
+  continueReadingButton?: React.ReactNode;
+  requestInit?: ImageRequestInit;
 }
 
 const ListView = ({
@@ -27,6 +29,8 @@ const ListView = ({
   onPress,
   isSelected,
   onLongPress,
+  continueReadingButton,
+  requestInit,
 }: ListViewProps) => {
   const fadedImage = { opacity: inLibraryBadge ? 0.5 : 1 };
   return (
@@ -43,6 +47,7 @@ const ListView = ({
     >
       <NovelCoverImage
         uri={item.cover}
+        requestInit={requestInit}
         theme={theme}
         iconSize={20}
         style={[styles.extensionIcon, fadedImage]}
@@ -58,6 +63,7 @@ const ListView = ({
         {unreadBadge}
         {inLibraryBadge}
       </View>
+      {continueReadingButton}
     </Pressable>
   );
 };

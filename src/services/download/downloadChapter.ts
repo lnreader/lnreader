@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { NOVEL_STORAGE } from '@utils/Storages';
-import { Plugin } from '@plugins/types';
+import { Plugin, PluginError } from '@plugins/types';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { getPlugin } from '@plugins/pluginManager';
 import { getString } from '@i18n/translations';
@@ -82,7 +82,7 @@ const downloadFiles = async (
 
 const downloadChapter = async (
   chapterId: number,
-  failures?: string[],
+  recordFailure: (error: unknown) => void,
   onStateChange?: (state: string) => void,
 ) => {
   const chapter = await getChapter(chapterId);
@@ -130,7 +130,13 @@ const downloadChapter = async (
           chapterText = await plugin.parseChapter(chapter.path);
           if (chapterText) break;
         } catch (e) {
-          if (attempt === 3) throw e;
+          // Rate limits are retried once by the batch, with its pause check and backoff.
+          const networkError =
+            e &&
+            typeof e === 'object' &&
+            'code' in e &&
+            e.code === PluginError.NetworkError;
+          if (attempt === 3 || isRateLimitError(e) || !networkError) throw e;
           await sleep(1000 * attempt);
         }
       }
@@ -210,8 +216,8 @@ const downloadChapter = async (
           }
         }
 
-        if (!success && failures) {
-          failures.push(
+        if (!success) {
+          recordFailure(
             `Translation failed for ${chapter.name}: ${
               lastError instanceof Error ? lastError.message : String(lastError)
             }`,
@@ -226,8 +232,20 @@ const downloadChapter = async (
   }
 };
 
+const isRateLimitError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const { code, status } = error as { code?: unknown; status?: unknown };
+  return code === PluginError.RateLimited || status === 429;
+};
+
+const formatErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 export const downloadChapters = async (
   {
+    novelName,
     chapters,
   }: {
     novelName: string;
@@ -246,6 +264,13 @@ export const downloadChapters = async (
 
   for (let index = checkpoint.nextIndex; index < chapters.length; index++) {
     const chapter = chapters[index];
+    let firstFailure: string | undefined;
+    const recordFailure = (error: unknown) => {
+      const failure = `${chapter.chapterName}: ${formatErrorMessage(error)}`;
+      if (failures.length === 0) firstFailure = failure;
+      failures.push(failure);
+    };
+
     setMeta(meta => ({
       ...meta,
       isRunning: true,
@@ -253,8 +278,8 @@ export const downloadChapters = async (
       progressText: `${index + 1}/${chapters.length} · ${chapter.chapterName}`,
     }));
 
-    try {
-      await downloadChapter(chapter.chapterId, failures, state => {
+    const runDownload = () =>
+      downloadChapter(chapter.chapterId, recordFailure, state => {
         setMeta(meta => ({
           ...meta,
           progressText: `${index + 1}/${chapters.length} · [${state}] ${
@@ -262,17 +287,38 @@ export const downloadChapters = async (
           }`,
         }));
       });
+    try {
+      await runDownload();
     } catch (error) {
-      failures.push(
-        `${chapter.chapterName}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+      if (isRateLimitError(error)) {
+        await sleep(Math.max(getChapterDownloadCooldownMs() * 2, 3500));
+        setMeta(meta => ({
+          ...meta,
+          isRunning: true,
+          progress: index / chapters.length,
+          progressText: `${index + 1}/${chapters.length} · ${
+            chapter.chapterName
+          }`,
+        }));
+        try {
+          await runDownload();
+        } catch (retryError) {
+          recordFailure(retryError);
+        }
+      } else {
+        recordFailure(error);
+      }
     }
 
     await context.updateCheckpoint(
       JSON.stringify({ nextIndex: index + 1, failures }),
     );
+    if (firstFailure !== undefined) {
+      await context.postWarning(
+        getString('notifications.chapterDownloadFailed', { novelName }),
+        firstFailure,
+      );
+    }
   }
 
   // Always reset the semaphore so no stale locks block future tasks

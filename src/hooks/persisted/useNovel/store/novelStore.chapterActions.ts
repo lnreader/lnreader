@@ -14,6 +14,7 @@ import {
   markChaptersUnreadAndResetProgressAction,
   markPreviouschaptersReadAction,
   markPreviousChaptersUnreadAction,
+  syncDownloadedChaptersAction,
   updateChapterProgressAction,
 } from './chapterActions';
 import { NovelSettings } from '../types';
@@ -30,7 +31,7 @@ interface CreateNovelStoreChapterActionsParams {
   get: GetState;
   bootstrapService: Pick<
     ReturnType<typeof createBootstrapService>,
-    'getNextChapterBatch' | 'loadUpToBatch'
+    'getNextChapterBatch' | 'loadUpToBatch' | 'reloadLoadedChapters'
   >;
   chapterActionsDependencies: ChapterActionsDependencies;
   chapterRequestCoordinator: ChapterRequestCoordinator;
@@ -42,7 +43,7 @@ export const createNovelStoreChapterActions = ({
   set,
   get,
   bootstrapService,
-  chapterActionsDependencies,
+  chapterActionsDependencies: baseChapterActionsDependencies,
   chapterRequestCoordinator,
   transformChapters,
   defaultChapterSort,
@@ -73,6 +74,101 @@ export const createNovelStoreChapterActions = ({
 
   const getSettingsFilter = (settings: NovelSettings): ChapterFilterKey[] =>
     settings.filter ?? [];
+
+  let inflightReload: Promise<void> | undefined;
+  let reloadQueued = false;
+
+  /**
+   * Replaces the loaded chapters with what the database now holds for the
+   * same range. Calls during a reload coalesce into one more pass after it.
+   */
+  const reloadLoadedChapters = (): Promise<void> => {
+    if (inflightReload) {
+      reloadQueued = true;
+      return inflightReload;
+    }
+    inflightReload = (async () => {
+      do {
+        reloadQueued = false;
+        const state = get();
+        if (!state.novel || state.pages.length === 0) {
+          return;
+        }
+        // Batch reads already in flight may predate the write: drop them.
+        const requestId = chapterRequestCoordinator.invalidate();
+        set({ fetching: true });
+        try {
+          const result = await bootstrapService.reloadLoadedChapters({
+            novel: state.novel,
+            pages: state.pages,
+            pageIndex: state.pageIndex,
+            settingsSort: getSettingsSort(state.novelSettings),
+            settingsFilter: getSettingsFilter(state.novelSettings),
+            loadedBatch: state.batchInformation.batch,
+            excludedScanlators: state.novelSettings.excludedScanlators,
+          });
+          if (requestId === chapterRequestCoordinator.current()) {
+            set({
+              chapters: transformChapters(result.chapters),
+              batchInformation: result.batchInformation,
+            });
+          }
+        } finally {
+          if (requestId === chapterRequestCoordinator.current()) {
+            set({ fetching: false });
+          }
+        }
+      } while (reloadQueued);
+    })().finally(() => {
+      inflightReload = undefined;
+    });
+    return inflightReload;
+  };
+
+  // Bulk writes patch only the loaded chapters right away. Once a write
+  // settles, the loaded range is re-read, so chapters beyond it and filtered
+  // batch offsets match the database again.
+  const reloadAfter =
+    <Args extends unknown[]>(write: (...args: Args) => Promise<void>) =>
+    (...args: Args) => {
+      const promise = write(...args);
+      const reload = () => {
+        reloadLoadedChapters().catch((error: unknown) =>
+          baseChapterActionsDependencies.showToast(
+            error instanceof Error ? error.message : String(error),
+          ),
+        );
+      };
+      promise.then(reload, reload);
+      return promise;
+    };
+  // Inherits rather than copies, so the other dependencies stay live.
+  const chapterActionsDependencies: ChapterActionsDependencies = Object.assign(
+    Object.create(baseChapterActionsDependencies),
+    {
+      bookmarkChapters: reloadAfter(
+        baseChapterActionsDependencies.bookmarkChapters,
+      ),
+      markChaptersRead: reloadAfter(
+        baseChapterActionsDependencies.markChaptersRead,
+      ),
+      markChaptersUnread: reloadAfter(
+        baseChapterActionsDependencies.markChaptersUnread,
+      ),
+      markPreviuschaptersRead: reloadAfter(
+        baseChapterActionsDependencies.markPreviuschaptersRead,
+      ),
+      markPreviousChaptersUnread: reloadAfter(
+        baseChapterActionsDependencies.markPreviousChaptersUnread,
+      ),
+      updateChapterProgressByIds: reloadAfter(
+        baseChapterActionsDependencies.updateChapterProgressByIds,
+      ),
+      deleteChapters: reloadAfter(
+        baseChapterActionsDependencies.deleteChapters,
+      ),
+    },
+  );
 
   const createChapterTextCache = (): ChapterTextCacheApi => {
     return {
@@ -347,6 +443,20 @@ export const createNovelStoreChapterActions = ({
 
     refreshChapters: () => {
       void get().actions.getChapters();
+    },
+
+    syncDownloadedChapters: () => {
+      // With a download filter, downloads change which chapters are in the
+      // list (and the batch offsets), so only a reload is correct.
+      const filter = getSettingsFilter(get().novelSettings);
+      if (filter.includes('downloaded') || filter.includes('not-downloaded')) {
+        return reloadLoadedChapters();
+      }
+      return syncDownloadedChaptersAction(
+        () => get().novel,
+        mutateChapters,
+        chapterActionsDependencies,
+      );
     },
 
     increaseTimeSpent: (chapterId, timeSpent) => {

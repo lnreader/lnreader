@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { TabView } from 'react-native-tab-view';
 
-import { useTheme } from '@hooks/persisted';
+import { useAppSettings, useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 
 import {
@@ -34,6 +34,7 @@ type StatsRoute = {
 
 const StatsScreen = () => {
   const theme = useTheme();
+  const { reduceAppAnimations = false } = useAppSettings();
   const navigation = useNavigation<any>();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -122,7 +123,7 @@ const StatsScreen = () => {
     () => [
       { key: 'overview', title: getString('generalSettings') },
       { key: 'plugins', title: getString('statsScreen.plugins') },
-      { key: 'time', title: getString('statsScreen.totalTimeSpent') },
+      { key: 'time', title: getString('statsScreen.readingTime') },
     ],
     [],
   );
@@ -137,7 +138,10 @@ const StatsScreen = () => {
     (props: any) => (
       <TopTabBar
         {...props}
-        indicatorStyle={styles.tabBarIndicator}
+        indicatorStyle={[
+          styles.tabBarIndicator,
+          { backgroundColor: theme.primary },
+        ]}
         style={[
           styles.tabBar,
           {
@@ -146,7 +150,7 @@ const StatsScreen = () => {
           },
         ]}
         tabStyle={styles.tabStyle}
-        gap={8}
+        gap={0}
         inactiveColor={theme.secondary}
         activeColor={theme.primary}
         android_ripple={{ color: theme.rippleColor }}
@@ -218,6 +222,7 @@ const StatsScreen = () => {
     <SafeAreaView excludeTop>
       {Header}
       <TabView
+        animationEnabled={!reduceAppAnimations}
         navigationState={navigationState}
         renderTabBar={renderTabBar}
         renderScene={renderScene}
@@ -237,7 +242,6 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   tabBarIndicator: {
-    backgroundColor: '#000',
     height: 3,
   },
   tabStyle: {

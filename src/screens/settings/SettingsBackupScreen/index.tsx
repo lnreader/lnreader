@@ -3,7 +3,11 @@ import { Appbar, List, SafeAreaView } from '@components';
 import { useBoolean } from '@hooks';
 import { BackupSettingsScreenProps } from '@navigators/types';
 import GoogleDriveModal from './Components/GoogleDriveModal';
+import S3Modal from './Components/S3Modal';
 import SelfHostModal from './Components/SelfHostModal';
+import WebDavModal from './Components/WebDavModal';
+import { useS3Backup } from '@hooks/persisted/useS3Backup';
+import { useWebDavBackup } from '@hooks/persisted/useWebDavBackup';
 import {
   backgroundTasks,
   configureAutomaticBackups,
@@ -18,6 +22,7 @@ import { useState } from 'react';
 import { Portal } from 'react-native-paper';
 import {
   DEFAULT_BACKUP_OPTIONS,
+  resolveBackupOptions,
   type BackupOptions,
 } from '@services/backup/options';
 import { BackupOptionsDialog } from './Components/BackupOptions';
@@ -32,12 +37,14 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     automaticBackupIntervalHours = 0,
     automaticBackupDirectoryName,
     automaticBackupDirectoryUri,
+    automaticBackupOptions,
     lastAutomaticBackupAt,
     setAppSettings,
   } = useAppSettings();
   const [backupOptions, setBackupOptions] = useState<BackupOptions>({
     ...DEFAULT_BACKUP_OPTIONS,
   });
+  const [editingAutomaticBackup, setEditingAutomaticBackup] = useState(false);
   const {
     value: backupOptionsVisible,
     setFalse: closeBackupOptions,
@@ -92,7 +99,19 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
 
   const createLocalBackup = () => {
     setBackupOptions({ ...DEFAULT_BACKUP_OPTIONS });
+    setEditingAutomaticBackup(false);
     openBackupOptions();
+  };
+
+  const editAutomaticBackupOptions = () => {
+    setBackupOptions(resolveBackupOptions(automaticBackupOptions));
+    setEditingAutomaticBackup(true);
+    openBackupOptions();
+  };
+
+  const saveAutomaticBackupOptions = () => {
+    setAppSettings({ automaticBackupOptions: backupOptions });
+    closeBackupOptions();
   };
 
   const chooseLocalBackupDestination = async () => {
@@ -131,10 +150,23 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     setFalse: closeSelfHostModal,
     setTrue: openSelfHostModal,
   } = useBoolean();
+  const {
+    value: webDavModalVisible,
+    setFalse: closeWebDavModal,
+    setTrue: openWebDavModal,
+  } = useBoolean();
+  const {
+    value: s3ModalVisible,
+    setFalse: closeS3Modal,
+    setTrue: openS3Modal,
+  } = useBoolean();
+  const { config: webDavConfig } = useWebDavBackup();
+  const { config: s3Config } = useS3Backup();
 
   return (
     <SafeAreaView excludeTop>
       <Appbar
+        mode="small"
         title={getString('common.backup')}
         handleGoBack={() => navigation.goBack()}
         theme={theme}
@@ -156,6 +188,22 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
             description={getString('backupScreen.googeDriveDesc')}
             theme={theme}
             onPress={openGoogleDriveModal}
+          />
+          <List.Item
+            title={getString('backupScreen.webdav.title')}
+            description={
+              webDavConfig?.url || getString('backupScreen.webdav.description')
+            }
+            theme={theme}
+            onPress={openWebDavModal}
+          />
+          <List.Item
+            title={getString('backupScreen.s3.title')}
+            description={
+              s3Config?.bucket || getString('backupScreen.s3.description')
+            }
+            theme={theme}
+            onPress={openS3Modal}
           />
           <List.SubHeader theme={theme}>
             {getString('backupScreen.localBackup')}
@@ -189,6 +237,11 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
             onPress={selectAutomaticBackupDirectory}
             theme={theme}
           />
+          <List.Item
+            title={getString('backupScreen.automaticBackupContents')}
+            onPress={editAutomaticBackupOptions}
+            theme={theme}
+          />
           {lastAutomaticBackupAt ? (
             <List.InfoItem
               title={getString('backupScreen.lastAutomaticBackup', {
@@ -209,10 +262,25 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
         visible={selfHostModalVisible}
         closeModal={closeSelfHostModal}
       />
+      <WebDavModal
+        theme={theme}
+        visible={webDavModalVisible}
+        closeModal={closeWebDavModal}
+      />
+      <S3Modal
+        theme={theme}
+        visible={s3ModalVisible}
+        closeModal={closeS3Modal}
+      />
       <BackupOptionsDialog
+        automatic={editingAutomaticBackup}
         onCancel={closeBackupOptions}
         onChange={setBackupOptions}
-        onConfirm={chooseLocalBackupDestination}
+        onConfirm={
+          editingAutomaticBackup
+            ? saveAutomaticBackupOptions
+            : chooseLocalBackupDestination
+        }
         options={backupOptions}
         theme={theme}
         visible={backupOptionsVisible}

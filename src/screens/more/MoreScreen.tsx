@@ -1,24 +1,20 @@
 import { useEffect } from 'react';
-import { StyleSheet, View, Pressable, Text, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { getString } from '@i18n/translations';
 
-import { List, SafeAreaView } from '@components';
+import { List, SafeAreaView, SwitchItem } from '@components';
 
 import { MoreHeader } from './components/MoreHeader';
 import { useLibrarySettings, useTheme } from '@hooks/persisted';
 import { MoreStackScreenProps } from '@navigators/types';
-import Switch from '@components/Switch/Switch';
-import { useMMKVObject } from 'react-native-mmkv';
-import {
-  BACKGROUND_TASKS_STORE_KEY,
-  QueuedBackgroundTask,
-} from '@services/backgroundTasks';
+import { QueuedBackgroundTask } from '@services/backgroundTasks';
+import { useBackgroundTasks } from '@hooks/persisted/useBackgroundTasks';
+
+const countTasks = (tasks: QueuedBackgroundTask[]) => tasks.length;
 
 const MoreScreen = ({ navigation }: MoreStackScreenProps) => {
   const theme = useTheme();
-  const [taskQueue] = useMMKVObject<QueuedBackgroundTask[]>(
-    BACKGROUND_TASKS_STORE_KEY,
-  );
+  const taskCount = useBackgroundTasks(countTasks);
   const {
     incognitoMode = false,
     downloadedOnlyMode = false,
@@ -58,77 +54,26 @@ const MoreScreen = ({ navigation }: MoreStackScreenProps) => {
           theme={theme}
         />
         <List.Section>
-          <Pressable
-            android_ripple={{ color: theme.rippleColor }}
-            style={styles.pressable}
+          <SwitchItem
+            icon="cloud-off-outline"
+            label={getString('moreScreen.downloadOnly')}
+            description={getString('moreScreen.downloadOnlyDesc')}
+            value={downloadedOnlyMode}
             onPress={enableDownloadedOnlyMode}
-          >
-            <View style={styles.row}>
-              <List.Icon theme={theme} icon="cloud-off-outline" />
-              <View style={styles.marginLeft16}>
-                <Text
-                  style={[
-                    {
-                      color: theme.onSurface,
-                    },
-                    styles.fontSize16,
-                  ]}
-                >
-                  {getString('moreScreen.downloadOnly')}
-                </Text>
-                <Text
-                  style={[
-                    styles.description,
-                    { color: theme.onSurfaceVariant },
-                  ]}
-                >
-                  {getString('moreScreen.downloadOnlyDesc')}
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={downloadedOnlyMode}
-              onValueChange={enableDownloadedOnlyMode}
-            />
-          </Pressable>
-          <Pressable
-            android_ripple={{ color: theme.rippleColor }}
-            style={styles.pressable}
+            theme={theme}
+          />
+          <SwitchItem
+            icon="glasses"
+            label={getString('moreScreen.incognitoMode')}
+            description={getString('moreScreen.incognitoModeDesc')}
+            value={incognitoMode}
             onPress={enableIncognitoMode}
-          >
-            <View style={styles.row}>
-              <List.Icon theme={theme} icon="glasses" />
-              <View style={styles.marginLeft16}>
-                <Text
-                  style={[
-                    {
-                      color: theme.onSurface,
-                    },
-                    styles.fontSize16,
-                  ]}
-                >
-                  {getString('moreScreen.incognitoMode')}
-                </Text>
-                <Text
-                  style={[
-                    styles.description,
-                    { color: theme.onSurfaceVariant },
-                  ]}
-                >
-                  {getString('moreScreen.incognitoModeDesc')}
-                </Text>
-              </View>
-            </View>
-            <Switch value={incognitoMode} onValueChange={enableIncognitoMode} />
-          </Pressable>
+            theme={theme}
+          />
           <List.Divider theme={theme} />
           <List.Item
             title={'Task Queue'}
-            description={
-              taskQueue && taskQueue.length > 0
-                ? taskQueue.length + ' remaining'
-                : ''
-            }
+            description={taskCount > 0 ? taskCount + ' remaining' : ''}
             icon="progress-download"
             onPress={() =>
               navigation.navigate('MoreStack', {
@@ -198,20 +143,3 @@ const MoreScreen = ({ navigation }: MoreStackScreenProps) => {
 };
 
 export default MoreScreen;
-
-const styles = StyleSheet.create({
-  description: {
-    fontSize: 12,
-    lineHeight: 20,
-  },
-  pressable: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  row: { flexDirection: 'row' },
-  fontSize16: { fontSize: 16 },
-  marginLeft16: { marginLeft: 16 },
-});

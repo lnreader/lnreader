@@ -43,7 +43,7 @@ export function useLiveQuery<T extends ExecutableSelect>(
       },
     });
     return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [sqlString, paramsKey, fireOnKey]);
 
   return data;
