@@ -138,6 +138,7 @@ export interface RestoredNovelMapping {
 
 export interface BackupCategory extends Category {
   novelIds: number[];
+  pinnedNovelIds?: number[];
 }
 
 export interface Repository {

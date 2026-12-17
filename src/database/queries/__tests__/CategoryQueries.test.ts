@@ -500,5 +500,46 @@ describe('CategoryQueries', () => {
       const links = await getAllNovelCategories();
       expect(links.find(l => l.novelId === novelId)?.categoryId).toBe(1);
     });
+
+    it('restores pins for new and existing links and never unpins', async () => {
+      const testDb = getTestDb();
+      const reading = await insertTestCategory(testDb, { name: 'Reading' });
+      const existingPinned = await insertTestNovel(testDb, { inLibrary: true });
+      const existingKept = await insertTestNovel(testDb, { inLibrary: true });
+      const fresh = await insertTestNovel(testDb, { inLibrary: true });
+      const freshPlain = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestNovelCategory(testDb, existingPinned, reading);
+      await insertTestNovelCategory(testDb, existingKept, reading);
+      await setNovelsPinnedInCategory([existingKept], reading, true);
+
+      await _restoreCategory({
+        id: 99,
+        name: 'Reading',
+        sort: 3,
+        novelIds: [existingPinned, existingKept, fresh, freshPlain],
+        pinnedNovelIds: [existingPinned, fresh],
+      });
+
+      expect(pinnedIdsOf(reading)).toEqual(
+        [existingPinned, existingKept, fresh].sort((a, b) => a - b),
+      );
+    });
+
+    it('restores a backup without pinnedNovelIds as unpinned', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+
+      const categoryId = await _restoreCategory({
+        id: 99,
+        name: 'Old backup',
+        sort: 3,
+        novelIds: [novelId],
+      });
+
+      expect(pinnedIdsOf(categoryId)).toEqual([]);
+      expect(
+        (await getAllNovelCategories()).some(l => l.novelId === novelId),
+      ).toBe(true);
+    });
   });
 });

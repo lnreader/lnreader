@@ -325,18 +325,38 @@ export const _restoreCategory = async (
 
     // Insert novel-category associations
     const novelIds = category.novelIds ?? [];
+    const pinnedBackupIds = new Set(category.pinnedNovelIds ?? []);
+    const pinnedNovelIds: number[] = [];
     for (let i = 0; i < novelIds.length; i += NOVEL_CATEGORY_BATCH_SIZE) {
+      const rows = novelIds
+        .slice(i, i + NOVEL_CATEGORY_BATCH_SIZE)
+        .map(backupNovelId => {
+          const novelId = novelIdMap?.get(backupNovelId) ?? backupNovelId;
+          const pinned = pinnedBackupIds.has(backupNovelId);
+          if (pinned) pinnedNovelIds.push(novelId);
+          return { categoryId, novelId, pinned };
+        });
       await tx
         .insert(novelCategorySchema)
-        .values(
-          novelIds
-            .slice(i, i + NOVEL_CATEGORY_BATCH_SIZE)
-            .map(backupNovelId => ({
-              categoryId,
-              novelId: novelIdMap?.get(backupNovelId) ?? backupNovelId,
-            })),
-        )
+        .values(rows)
         .onConflictDoNothing()
+        .run();
+    }
+
+    // Links that already existed were skipped above: pin them, never unpin.
+    for (let i = 0; i < pinnedNovelIds.length; i += NOVEL_CATEGORY_BATCH_SIZE) {
+      await tx
+        .update(novelCategorySchema)
+        .set({ pinned: true })
+        .where(
+          and(
+            eq(novelCategorySchema.categoryId, categoryId),
+            inArray(
+              novelCategorySchema.novelId,
+              pinnedNovelIds.slice(i, i + NOVEL_CATEGORY_BATCH_SIZE),
+            ),
+          ),
+        )
         .run();
     }
 
