@@ -1,5 +1,7 @@
 import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
+import { getString } from '@i18n/translations';
 import { NovelSettings } from '../types';
+import { BootstrapFailureResult } from '../store-helper/bootstrapService';
 import {
   GetState,
   NovelStoreDependencies,
@@ -13,6 +15,17 @@ interface CreateNovelStoreActionsParams {
   deps: NovelStoreDependencies;
   defaultChapterSort: ChapterOrderKey;
 }
+
+const resolveBootstrapError = (result: BootstrapFailureResult): string => {
+  if (result.reason === 'missing-chapters') {
+    return getString('updatesScreen.unableToGetNovel');
+  }
+  if (result.reason === 'error') {
+    // A real fetch/parse failure — don't claim the novel is missing.
+    return getString('novelScreen.loadFailed');
+  }
+  return getString('novelScreen.notFound');
+};
 
 export const createNovelStoreActions = ({
   set,
@@ -28,14 +41,21 @@ export const createNovelStoreActions = ({
   const getSettingsFilter = (settings: NovelSettings): ChapterFilterKey[] =>
     settings.filter ?? [];
 
+  const persistResolvedPageIndex = (pageIndex: number) => {
+    if (get().pageIndex !== pageIndex) {
+      deps.persistPageIndex?.(pageIndex);
+    }
+  };
+
   return {
     bootstrapNovel: async () => {
       if (inflightBootstrap) {
         return inflightBootstrap;
       }
 
+      const requestId = deps.chapterRequestCoordinator.invalidate();
       inflightBootstrap = (async () => {
-        set({ loading: true, fetching: true });
+        set({ loading: true, fetching: true, error: undefined });
 
         const state = get();
         const result = await deps.bootstrapService.bootstrapNovelAsync({
@@ -45,24 +65,33 @@ export const createNovelStoreActions = ({
           pageIndex: state.pageIndex,
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
+          excludedScanlators: state.novelSettings.excludedScanlators,
         });
+
+        if (requestId !== deps.chapterRequestCoordinator.current()) {
+          return false;
+        }
 
         if (!result.ok) {
           set({
             loading: false,
             fetching: false,
+            error: resolveBootstrapError(result),
           });
           return false;
         }
 
+        persistResolvedPageIndex(result.pageIndex);
         set({
           loading: false,
           fetching: false,
           novel: result.novel,
           pages: result.pages,
+          pageIndex: result.pageIndex,
           chapters: deps.transformChapters(result.chapters),
           batchInformation: result.batchInformation,
           firstUnreadChapter: result.firstUnreadChapter,
+          scanlators: result.scanlators,
         });
 
         return true;
@@ -73,6 +102,7 @@ export const createNovelStoreActions = ({
       return inflightBootstrap;
     },
     bootstrapNovelSync: () => {
+      deps.chapterRequestCoordinator.invalidate();
       const state = get();
       const result = deps.bootstrapService.bootstrapNovelSync({
         novel: state.novel,
@@ -81,20 +111,24 @@ export const createNovelStoreActions = ({
         pageIndex: state.pageIndex,
         settingsSort: getSettingsSort(state.novelSettings),
         settingsFilter: getSettingsFilter(state.novelSettings),
+        excludedScanlators: state.novelSettings.excludedScanlators,
       });
 
       if (!result.ok) {
         return false;
       }
 
+      persistResolvedPageIndex(result.pageIndex);
       set({
         loading: false,
         fetching: false,
         novel: result.novel,
         pages: result.pages,
+        pageIndex: result.pageIndex,
         chapters: deps.transformChapters(result.chapters),
         batchInformation: result.batchInformation,
         firstUnreadChapter: result.firstUnreadChapter,
+        scanlators: result.scanlators,
       });
 
       return true;
@@ -106,17 +140,31 @@ export const createNovelStoreActions = ({
         return;
       }
 
-      set({ fetching: true });
+      const requestId = deps.chapterRequestCoordinator.invalidate();
+      const pageIndex = Math.min(
+        Math.max(state.pageIndex, 0),
+        state.pages.length - 1,
+      );
+      persistResolvedPageIndex(pageIndex);
+      if (pageIndex !== state.pageIndex) {
+        set({ pageIndex });
+      }
+      set({ loading: false, fetching: true });
       try {
         const result = await deps.bootstrapService.getChaptersForPage({
           novel: state.novel,
           novelPath: state.novelPath,
           pluginId: state.pluginId,
           pages: state.pages,
-          pageIndex: state.pageIndex,
+          pageIndex,
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
+          excludedScanlators: state.novelSettings.excludedScanlators,
         });
+
+        if (requestId !== deps.chapterRequestCoordinator.current()) {
+          return;
+        }
 
         set({
           chapters: deps.transformChapters(result.chapters),
@@ -124,11 +172,14 @@ export const createNovelStoreActions = ({
           firstUnreadChapter: result.firstUnreadChapter,
         });
       } finally {
-        set({ fetching: false });
+        if (requestId === deps.chapterRequestCoordinator.current()) {
+          set({ fetching: false });
+        }
       }
     },
 
     refreshNovel: async () => {
+      const requestId = deps.chapterRequestCoordinator.invalidate();
       set({ loading: true, fetching: true });
       try {
         const state = get();
@@ -139,21 +190,31 @@ export const createNovelStoreActions = ({
           pageIndex: state.pageIndex,
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
+          excludedScanlators: state.novelSettings.excludedScanlators,
         });
 
         if (!refreshed.ok) {
           return;
         }
 
+        if (requestId !== deps.chapterRequestCoordinator.current()) {
+          return;
+        }
+
+        persistResolvedPageIndex(refreshed.pageIndex);
         set({
           novel: refreshed.novel,
           pages: refreshed.pages,
+          pageIndex: refreshed.pageIndex,
           chapters: deps.transformChapters(refreshed.chapters),
           batchInformation: refreshed.batchInformation,
           firstUnreadChapter: refreshed.firstUnreadChapter,
+          scanlators: refreshed.scanlators,
         });
       } finally {
-        set({ loading: false, fetching: false });
+        if (requestId === deps.chapterRequestCoordinator.current()) {
+          set({ loading: false, fetching: false });
+        }
       }
     },
 
@@ -164,8 +225,21 @@ export const createNovelStoreActions = ({
       deps.persistPageIndex?.(index);
     },
     openPage: async index => {
-      set({ pageIndex: index });
-      deps.persistPageIndex?.(index);
+      const state = get();
+      if (state.pages.length === 0) {
+        return;
+      }
+      const resolvedIndex = Math.min(
+        Math.max(index, 0),
+        state.pages.length - 1,
+      );
+      // Callers open the page a chapter belongs to without knowing whether it
+      // is already open; re-querying it would rebuild the whole chapter list.
+      if (resolvedIndex === state.pageIndex && state.chapters.length > 0) {
+        return;
+      }
+      set({ pageIndex: resolvedIndex });
+      deps.persistPageIndex?.(resolvedIndex);
       await get().actions.getChapters();
     },
     setNovelSettings: settings => {
@@ -174,7 +248,7 @@ export const createNovelStoreActions = ({
 
       const state = get();
       if (state.novel && state.pages.length > 0) {
-        state.actions.getChapters();
+        void state.actions.getChapters();
       }
     },
     setLastRead: chapter => {
@@ -188,7 +262,11 @@ export const createNovelStoreActions = ({
         return;
       }
 
-      await deps.switchNovelToLibrary(state.novelPath, state.pluginId);
+      const completed = await deps.switchNovelToLibrary(
+        state.novelPath,
+        state.pluginId,
+      );
+      if (!completed) return;
       set(inner => {
         if (!inner.novel) {
           return {};

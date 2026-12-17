@@ -6,12 +6,14 @@ import { NovelInfo } from '@database/types';
 import { useNavigation } from '@react-navigation/native';
 import { useBoolean } from '@hooks';
 import { ThemeColors } from '@theme/types';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import SetCategoryModal from '../SetCategoriesModal';
 import { NovelScreenProps } from '@navigators/types';
 import { useTrackedNovel, useTracker } from '@hooks/persisted';
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { MaterialDesignIconName } from '@type/icon';
+import { useNovelAction } from '@screens/novel/NovelContext';
+import { useLibraryContext } from '@components/Context/LibraryContext';
 
 const NButton = ({
   onPress,
@@ -72,6 +74,8 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
   const { navigate } = useNavigation<NovelScreenProps['navigation']>();
   const { tracker } = useTracker();
   const { trackedNovel } = useTrackedNovel(novel.id);
+  const setNovel = useNovelAction('setNovel');
+  const { refetchLibrary } = useLibraryContext();
 
   const followButtonColor = inLibrary ? theme.primary : theme.outline;
   const trackerButtonColor = trackedNovel ? theme.primary : theme.outline;
@@ -89,6 +93,12 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
     navigate('MigrateNovel', {
       novel: novel,
     });
+  const handleCategoriesUpdated = async () => {
+    if (!novel.inLibrary && novel.id !== 'NO_ID') {
+      setNovel({ ...novel, inLibrary: true });
+    }
+    await refetchLibrary();
+  };
 
   const {
     value: setCategoryModalVisible,
@@ -140,13 +150,14 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
           />
         ) : null}
       </View>
-      {novel.id !== 'NO_ID' && (
+      {novel.id !== 'NO_ID' && setCategoryModalVisible ? (
         <SetCategoryModal
           novelIds={[novel.id]}
           closeModal={closeSetCategoryModal}
-          visible={setCategoryModalVisible}
+          onSuccess={handleCategoriesUpdated}
+          visible
         />
-      )}
+      ) : null}
     </>
   );
 };

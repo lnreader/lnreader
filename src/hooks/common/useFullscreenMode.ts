@@ -7,9 +7,8 @@ import {
   useTheme,
 } from '../persisted';
 import Color from 'color';
-import * as NavigationBar from 'expo-navigation-bar';
 import {
-  changeNavigationBarColor,
+  setNavigationBarTransparent,
   setStatusBarColor,
 } from '@theme/utils/setBarColor';
 import { SystemBars } from 'react-native-edge-to-edge';
@@ -26,10 +25,7 @@ const useFullscreenMode = () => {
       SystemBars.setHidden(true);
     } else {
       setStatusBarColor(Color(backgroundColor));
-      changeNavigationBarColor(
-        backgroundColor,
-        Color(backgroundColor).isDark(),
-      );
+      setNavigationBarTransparent(Color(backgroundColor).isDark());
     }
   }, [backgroundColor, fullScreenMode]);
 
@@ -42,18 +38,11 @@ const useFullscreenMode = () => {
        * This is overlay of reader footer and should be transparent.
        * But in hexa, ##xxxxxx00 could be another color
        */
-      changeNavigationBarColor(
-        Color(theme.surface).alpha(0.01).hexa(),
-        theme.isDark,
-      );
+
       setStatusBarColor(theme);
-    } else {
-      changeNavigationBarColor(
-        backgroundColor,
-        Color(backgroundColor).isDark(),
-      );
+      setNavigationBarTransparent(theme.isDark);
     }
-  }, [backgroundColor, fullScreenMode, theme]);
+  }, [fullScreenMode, theme]);
 
   useEffect(() => {
     setImmersiveMode();
@@ -66,9 +55,9 @@ const useFullscreenMode = () => {
   useEffect(() => {
     const unsubscribe = addListener('beforeRemove', () => {
       StatusBar.setHidden(false);
-      NavigationBar.setVisibilityAsync('visible');
+      SystemBars.setHidden(false);
       setStatusBarColor(theme);
-      changeNavigationBarColor(Color(theme.surface2).hex(), theme.isDark);
+      setNavigationBarTransparent(theme.isDark);
     });
 
     return unsubscribe;

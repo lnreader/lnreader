@@ -52,8 +52,7 @@ async function callMicrosoft(
       err?.error?.message ?? `Microsoft Translator error ${res.status}`,
     );
   }
-  const data: Array<{ translations: Array<{ text: string }> }> =
-    await res.json();
+  const data: { translations: { text: string }[] }[] = await res.json();
   return data.map((r, idx) => r?.translations?.[0]?.text ?? texts[idx] ?? '');
 }
 

@@ -17,11 +17,13 @@ export interface ChapterSliceState {
   firstUnreadChapter: ChapterInfo | undefined;
   batchInformation: BatchInfo;
   chapterTextCache: Record<number, ChapterTextValue>;
+  scanlators: string[];
 }
 
 export interface NovelStoreData extends ChapterSliceState {
   loading: boolean;
   fetching: boolean;
+  error: string | undefined;
 
   pluginId: string;
   novelPath: string;
@@ -41,16 +43,20 @@ export interface NovelStoreChapterActions {
   updateChapter: (index: number, update: Partial<ChapterInfo>) => void;
   setChapters: (chs: ChapterInfo[]) => void;
   extendChapters: (chs: ChapterInfo[]) => void;
-  bookmarkChapters: (chapters: ChapterInfo[]) => void;
+  bookmarkChapters: (chapterIds: number[]) => void;
   markPreviouschaptersRead: (chapterId: number) => void;
   markChapterRead: (chapterId: number) => void;
-  markChaptersRead: (chapters: ChapterInfo[]) => void;
+  markChaptersRead: (chapterIds: number[]) => void;
   markPreviousChaptersUnread: (chapterId: number) => void;
-  markChaptersUnread: (chapters: ChapterInfo[]) => void;
+  markChaptersUnread: (chapterIds: number[]) => void;
+  markChaptersUnreadAndResetProgress: (
+    chapterIds: number[],
+  ) => Promise<boolean>;
   updateChapterProgress: (chapterId: number, progress: number) => void;
   deleteChapter: (chapter: ChapterInfo) => void;
-  deleteChapters: (chapters: ChapterInfo[]) => void;
+  deleteChapters: (chapterIds: number[]) => void;
   refreshChapters: () => void;
+  increaseTimeSpent: (chapterId: number, timeSpent: number) => void;
 }
 
 export interface NovelStoreNovelActions {
@@ -77,14 +83,23 @@ export interface NovelStoreState extends NovelStoreData {
 
 export type NovelStoreApi = StoreApi<NovelStoreState>;
 
+export interface ChapterRequestCoordinator {
+  current: () => number;
+  invalidate: () => number;
+}
+
 export interface NovelStoreDependencies {
   bootstrapService: ReturnType<typeof createBootstrapService>;
   chapterActionsDependencies: ChapterActionsDependencies;
+  chapterRequestCoordinator: ChapterRequestCoordinator;
   transformChapters: (chs: ChapterInfo[]) => ChapterInfo[];
   persistPageIndex?: (value: number) => void;
   persistNovelSettings?: (value: NovelSettings) => void;
   persistLastRead?: (value: ChapterInfo) => void;
-  switchNovelToLibrary?: (novelPath: string, pluginId: string) => Promise<void>;
+  switchNovelToLibrary?: (
+    novelPath: string,
+    pluginId: string,
+  ) => Promise<boolean>;
 }
 
 export type SetState = {

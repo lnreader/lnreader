@@ -19,21 +19,39 @@ export const GtxProvider: TranslationProvider = {
     const results: string[] = new Array(texts.length).fill('');
     const chunks = buildChunks(texts, MAX_CHARS_PER_BATCH);
 
-    for (const chunk of chunks) {
+    const processChunk = async (
+      chunk: { items: ChunkItem[] },
+      chunkIndex: number,
+    ) => {
+      if (chunkIndex > 0) {
+        await new Promise(resolve =>
+          setTimeout(resolve, (chunkIndex % 3) * 300),
+        );
+      }
+
       const combined = chunk.items.map(i => i.text).join(SEPARATOR);
 
       let translatedText: string | null = null;
-      try {
-        translatedText = await callGtx(combined, targetLang);
-      } catch {}
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          translatedText = await callGtx(combined, targetLang);
+          if (translatedText?.trim().length) break;
+        } catch {
+          if (attempt < 2) {
+            await new Promise(resolve =>
+              setTimeout(resolve, (attempt + 1) * 1500),
+            );
+          }
+        }
+      }
 
       if (translatedText) {
         const parts = splitResponse(translatedText, chunk.items.length);
-        if (parts) {
+        if (parts && parts.length === chunk.items.length) {
           for (let i = 0; i < chunk.items.length; i++) {
             results[chunk.items[i].index] = parts[i].trim();
           }
-          continue;
+          return;
         }
       }
 
@@ -43,11 +61,21 @@ export const GtxProvider: TranslationProvider = {
           const single = await callGtx(item.text, targetLang);
           if (single) {
             results[item.index] = single.trim();
+          } else {
+            results[item.index] = item.text;
           }
         } catch {
           results[item.index] = item.text; // return original on failure
         }
       }
+    };
+
+    const CONCURRENCY_LIMIT = 3;
+    for (let i = 0; i < chunks.length; i += CONCURRENCY_LIMIT) {
+      const batch = chunks.slice(i, i + CONCURRENCY_LIMIT);
+      await Promise.all(
+        batch.map((chunk, idx) => processChunk(chunk, i + idx)),
+      );
     }
 
     return results;
@@ -58,11 +86,15 @@ async function callGtx(
   text: string,
   targetLang: string,
 ): Promise<string | null> {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(
-    text,
-  )}`;
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t`;
 
-  const res = await fetch(url, { method: 'GET' });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
+    },
+    body: `q=${encodeURIComponent(text)}`,
+  });
 
   if (!res.ok) {
     throw new Error(`GTX API error ${res.status}`);
@@ -87,7 +119,7 @@ function splitResponse(result: string, expectedCount: number): string[] | null {
     const parts = result.split(delim);
     if (parts.length === expectedCount) return parts;
   }
-  const partsRegex = result.split(/\s*\|\|\|\|\s*/);
+  const partsRegex = result.split(/\s*(?:\|\s*){3,}\|?\s*/);
   if (partsRegex.length === expectedCount) return partsRegex;
   return null;
 }

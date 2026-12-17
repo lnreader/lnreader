@@ -18,8 +18,8 @@ import {
   createNovelTriggerQueryUpdate,
 } from '@database/queryStrings/triggers';
 
-// SQL migration from drizzle/0000_past_mandrill.sql
-// SQLite uses double quotes or no quotes for identifiers, not backticks
+// Initial SQL migration
+// // SQLite uses double quotes or no quotes for identifiers, not backticks
 const MIGRATION_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS Category (
 	id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -42,7 +42,9 @@ const MIGRATION_STATEMENTS = [
 	chapterNumber real,
 	page text DEFAULT '1',
 	position integer DEFAULT 0,
-	progress integer
+	progress integer,
+	scanlator text,
+	timeSpent integer DEFAULT 0
 )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS chapter_novel_path_unique ON Chapter (novelId, path)`,
   `CREATE INDEX IF NOT EXISTS chapterNovelIdIndex ON Chapter (novelId, position, page, id)`,
@@ -76,7 +78,8 @@ const MIGRATION_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS novel_category_unique ON NovelCategory (novelId, categoryId)`,
   `CREATE TABLE IF NOT EXISTS Repository (
 	id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	url text NOT NULL
+	url text NOT NULL,
+	enabled integer DEFAULT true NOT NULL
 )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS repository_url_unique ON Repository (url)`,
 ];

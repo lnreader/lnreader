@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, View, Text, StyleSheet } from 'react-native';
 import {
   FAB,
@@ -10,10 +10,21 @@ import {
 import { useTheme } from '@hooks/persisted';
 
 import { showToast } from '../../utils/showToast';
-import { getString } from '@strings/translations';
-import { Appbar, EmptyView, Menu, SafeAreaView } from '@components';
+import { getString } from '@i18n/translations';
+import {
+  Appbar,
+  ConfirmationDialog,
+  EmptyView,
+  IconButtonV2,
+  Menu,
+  SafeAreaView,
+} from '@components';
 import { TaskQueueScreenProps } from '@navigators/types';
-import ServiceManager, { QueuedBackgroundTask } from '@services/ServiceManager';
+import {
+  BACKGROUND_TASKS_STORE_KEY,
+  backgroundTasks,
+  QueuedBackgroundTask,
+} from '@services/backgroundTasks';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMMKVObject } from 'react-native-mmkv';
 
@@ -21,19 +32,19 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
   const theme = useTheme();
   const { bottom, right } = useSafeAreaInsets();
   const [taskQueue] = useMMKVObject<QueuedBackgroundTask[]>(
-    ServiceManager.manager.STORE_KEY,
+    BACKGROUND_TASKS_STORE_KEY,
   );
-  const [isRunning, setIsRunning] = useState(ServiceManager.manager.isRunning);
+  const [isRunning, setIsRunning] = useState(backgroundTasks.isRunning);
   const [visible, setVisible] = useState(false);
+  const [taskToCancel, setTaskToCancel] = useState<QueuedBackgroundTask>();
   const openMenu = () => setVisible(true);
   const closeMenu = () => setVisible(false);
   useEffect(() => {
     if (taskQueue?.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsRunning(false);
     }
   }, [taskQueue]);
-
-  //TODO: there should probably be a way to cancel a specific task from this screen
 
   return (
     <SafeAreaView excludeTop>
@@ -58,7 +69,7 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
         >
           <Menu.Item
             onPress={() => {
-              ServiceManager.manager.stop();
+              backgroundTasks.cancelAll();
               setIsRunning(false);
               showToast(getString('downloadScreen.cancelled'));
               closeMenu();
@@ -71,24 +82,39 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
 
       <FlatList
         contentContainerStyle={styles.paddingBottom}
-        keyExtractor={(item, index) => 'task_' + index}
+        keyExtractor={item => item.id}
         data={taskQueue || []}
         renderItem={({ item }) => (
           <View style={styles.padding}>
-            <Text style={{ color: theme.onSurface }}>{item.meta.name}</Text>
-            {item.meta.progressText ? (
-              <Text style={{ color: theme.onSurfaceVariant }}>
-                {item.meta.progressText}
-              </Text>
-            ) : null}
-            <ProgressBar
-              indeterminate={
-                item.meta.isRunning && item.meta.progress === undefined
-              }
-              progress={item.meta.progress}
-              color={theme.primary}
-              style={[{ backgroundColor: theme.surface2 }, styles.marginTop]}
-            />
+            <View style={styles.taskRow}>
+              <View style={styles.taskDetails}>
+                <Text style={{ color: theme.onSurface }}>{item.meta.name}</Text>
+                {item.meta.progressText ? (
+                  <Text style={{ color: theme.onSurfaceVariant }}>
+                    {item.meta.progressText}
+                  </Text>
+                ) : null}
+                <ProgressBar
+                  indeterminate={
+                    item.meta.isRunning && item.meta.progress === undefined
+                  }
+                  progress={item.meta.progress}
+                  color={theme.primary}
+                  style={[
+                    { backgroundColor: theme.surface2 },
+                    styles.marginTop,
+                  ]}
+                />
+              </View>
+              <IconButtonV2
+                accessibilityLabel={`${getString('common.cancel')} ${
+                  item.meta.name
+                }`}
+                name="close"
+                onPress={() => setTaskToCancel(item)}
+                theme={theme}
+              />
+            </View>
           </View>
         )}
         ListEmptyComponent={
@@ -113,15 +139,28 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
           icon={isRunning ? 'pause' : 'play'}
           onPress={() => {
             if (isRunning) {
-              ServiceManager.manager.pause();
+              backgroundTasks.pauseAll();
               setIsRunning(false);
             } else {
-              ServiceManager.manager.resume();
+              backgroundTasks.resumeAll();
               setIsRunning(true);
             }
           }}
         />
       ) : null}
+      <ConfirmationDialog
+        title={getString('taskQueue.cancelTaskTitle')}
+        message={getString('taskQueue.cancelTaskConfirmation', {
+          task: taskToCancel?.meta.name ?? '',
+        })}
+        visible={taskToCancel !== undefined}
+        confirmLabel={getString('taskQueue.cancelTaskAction')}
+        cancelLabel={getString('taskQueue.keepTaskAction')}
+        onDismiss={() => setTaskToCancel(undefined)}
+        onConfirm={() =>
+          taskToCancel ? backgroundTasks.cancel(taskToCancel.id) : undefined
+        }
+      />
     </SafeAreaView>
   );
 };
@@ -138,4 +177,6 @@ const styles = StyleSheet.create({
   marginTop: { marginTop: 8 },
   paddingBottom: { paddingBottom: 100, flexGrow: 1 },
   padding: { padding: 16 },
+  taskDetails: { flex: 1 },
+  taskRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
 });

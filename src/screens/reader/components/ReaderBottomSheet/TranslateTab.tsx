@@ -16,7 +16,7 @@ import {
   clearTranslationCache,
   clearChapterTranslationCache,
 } from '@utils/translate';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { showToast } from '@utils/showToast';
 
 export const LANGUAGES = [
@@ -40,7 +40,7 @@ export const LANGUAGES = [
   ].sort((a, b) => a.label.localeCompare(b.label)),
 ];
 
-const COLOR_PRESETS = [
+export const COLOR_PRESETS = [
   'inherit', // Origin / Inherit color
   '#6b7280', // Default Gray
   '#4b5563', // Dark Gray
@@ -381,8 +381,8 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
               !chapterId && styles.settingItemDisabled,
             ]}
             disabled={!chapterId}
-            onPress={() => {
-              clearChapterTranslationCache(chapterId!);
+            onPress={async () => {
+              await clearChapterTranslationCache(chapterId!);
               getChapter();
               showToast(getString('translation.clearChapterTranslation'));
             }}
@@ -396,8 +396,9 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.settingItem}
-            onPress={() => {
-              clearTranslationCache();
+            onPress={async () => {
+              await clearTranslationCache();
+              getChapter();
               showToast(getString('translation.clearTranslationCache'));
             }}
           >

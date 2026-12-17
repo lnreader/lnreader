@@ -7,6 +7,8 @@
 import './mockDb';
 import { setupTestDatabase, getTestDb, teardownTestDatabase } from './setup';
 import { insertTestNovel, insertTestChapter, clearAllTables } from './testData';
+import { chapterSchema } from '@database/schema';
+import { eq } from 'drizzle-orm';
 
 import {
   markChapterRead,
@@ -16,13 +18,16 @@ import {
   markAllChaptersRead,
   markAllChaptersUnread,
   getNovelChapters,
+  getAllNovelChaptersForBackup,
   getUnreadNovelChapters,
   getAllUndownloadedChapters,
   getAllUndownloadedAndUnreadChapters,
   getChapter,
   getCustomPages,
   getPageChapters,
+  getPageChapterIds,
   getChapterCount,
+  getChapterCountSync,
   getPageChaptersBatched,
   getPrevChapter,
   getNextChapter,
@@ -32,6 +37,7 @@ import {
   getDetailedUpdatesFromDb,
   isChapterDownloaded,
   bookmarkChapter,
+  bookmarkChapters,
   insertChapters,
   deleteChapter,
   deleteChapters,
@@ -42,6 +48,10 @@ import {
   markPreviuschaptersRead,
   markPreviousChaptersUnread,
   clearUpdates,
+  getFirstUnreadChapter,
+  getNovelScanlators,
+  getNovelScanlatorsSync,
+  increaseTimeSpent,
 } from '../ChapterQueries';
 
 describe('ChapterQueries', () => {
@@ -105,6 +115,25 @@ describe('ChapterQueries', () => {
     });
   });
 
+  describe('bookmarkChapters', () => {
+    it('should toggle multiple chapters by id', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId1 = await insertTestChapter(testDb, novelId, {
+        bookmark: false,
+      });
+      const chapterId2 = await insertTestChapter(testDb, novelId, {
+        bookmark: true,
+      });
+
+      await bookmarkChapters([chapterId1, chapterId2]);
+
+      const chapters = await getNovelChapters(novelId);
+      expect(chapters.find(c => c.id === chapterId1)?.bookmark).toBe(true);
+      expect(chapters.find(c => c.id === chapterId2)?.bookmark).toBe(false);
+    });
+  });
+
   describe('getNovelChapters', () => {
     it('should return all chapters for a novel', async () => {
       const testDb = getTestDb();
@@ -118,6 +147,43 @@ describe('ChapterQueries', () => {
       expect(result).toHaveLength(2);
       expect(result.map(c => c.name)).toContain('Chapter 1');
       expect(result.map(c => c.name)).toContain('Chapter 2');
+    });
+  });
+
+  describe('getAllNovelChaptersForBackup', () => {
+    it('returns chapters beyond the 1000-row UI query limit', async () => {
+      const testDb = getTestDb();
+      // No Novel row is needed for this selector test. Keeping the id orphaned
+      // also avoids running aggregate-stat triggers 1001 times during setup.
+      const novelId = 123456;
+
+      const values = Array.from(
+        { length: 1001 },
+        (_, position) =>
+          `(${novelId}, '/chapter/${position + 1}', ` +
+          `'Chapter ${position + 1}', ${position + 1}, '1', ${position})`,
+      ).join(',');
+      testDb.sqlite.executeSync(
+        `INSERT INTO Chapter
+          (novelId, path, name, chapterNumber, page, position)
+         VALUES ${values}`,
+      );
+
+      expect(await getNovelChapters(novelId)).toHaveLength(1000);
+
+      const chapterIds = await getPageChapterIds(novelId, [], '1');
+      expect(chapterIds).toHaveLength(1001);
+
+      await markChaptersRead(chapterIds);
+      expect(
+        (await getPageChapters(novelId, undefined, [], '1')).every(
+          chapter => !chapter.unread,
+        ),
+      ).toBe(true);
+
+      const backupChapters = await getAllNovelChaptersForBackup(novelId);
+      expect(backupChapters).toHaveLength(1001);
+      expect(backupChapters.at(-1)?.name).toBe('Chapter 1001');
     });
   });
 
@@ -253,6 +319,29 @@ describe('ChapterQueries', () => {
       expect(chapters).toHaveLength(1);
       expect(chapters[0].name).toBe('Chapter 1');
       expect(chapters[0].position).toBe(0);
+    });
+
+    it('should insert scanlator string and array correctly', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+
+      await insertChapters(novelId, [
+        {
+          path: '/chapter/1',
+          name: 'Chapter 1',
+          scanlator: 'Translator Team A',
+        },
+        {
+          path: '/chapter/2',
+          name: 'Chapter 2',
+          scanlator: ['Group X', 'Group Y', ''],
+        },
+      ]);
+
+      const chapters = await getNovelChapters(novelId);
+      expect(chapters).toHaveLength(2);
+      expect(chapters[0].scanlator).toBe('Translator Team A');
+      expect(chapters[1].scanlator).toBe('Group X, Group Y');
     });
 
     it('should insert multiple chapters', async () => {
@@ -451,10 +540,7 @@ describe('ChapterQueries', () => {
       const chapter2b = chapters.find(c => c.id === chapterId2);
       expect(chapter1b?.isDownloaded).toBe(true);
       expect(chapter2b?.isDownloaded).toBe(true);
-      await deleteChapters('test-plugin', novelId, [
-        { id: chapterId1 } as any,
-        { id: chapterId2 } as any,
-      ]);
+      await deleteChapters('test-plugin', novelId, [chapterId1, chapterId2]);
 
       const updatedChapters = await getNovelChapters(novelId);
       const chapter1a = updatedChapters.find(c => c.id === chapterId1);
@@ -481,9 +567,14 @@ describe('ChapterQueries', () => {
       await insertTestChapter(testDb, novelId, {
         isDownloaded: true,
       });
+      const untouchedChapterId = await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+      });
 
       const chapters = await getNovelChapters(novelId);
-      const downloadedChapters = chapters.filter(c => c.isDownloaded);
+      const downloadedChapters = chapters.filter(
+        c => c.isDownloaded && c.id !== untouchedChapterId,
+      );
       await deleteDownloads(
         downloadedChapters.map(c => ({
           id: c.id,
@@ -493,7 +584,14 @@ describe('ChapterQueries', () => {
       );
 
       const updatedChapters = await getNovelChapters(novelId);
-      expect(updatedChapters.every(c => c.isDownloaded === false)).toBe(true);
+      expect(
+        updatedChapters
+          .filter(c => c.id !== untouchedChapterId)
+          .every(c => c.isDownloaded === false),
+      ).toBe(true);
+      expect(
+        updatedChapters.find(c => c.id === untouchedChapterId)?.isDownloaded,
+      ).toBe(true);
     });
   });
 
@@ -621,10 +719,10 @@ describe('ChapterQueries', () => {
   });
 
   describe('clearUpdates', () => {
-    it('should clear all update timestamps', async () => {
+    it('should clear update timestamps and preserve the update trigger', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });
-      await insertTestChapter(testDb, novelId, {
+      const chapterId = await insertTestChapter(testDb, novelId, {
         updatedTime: '2024-01-01',
       });
       await insertTestChapter(testDb, novelId, {
@@ -635,6 +733,25 @@ describe('ChapterQueries', () => {
 
       const chapters = await getNovelChapters(novelId);
       expect(chapters.every(c => c.updatedTime === null)).toBe(true);
+      expect(
+        testDb.sqlite.executeSync(
+          'SELECT lastUpdatedAt FROM Novel WHERE id = ?',
+          [novelId],
+        ).rows[0]?.lastUpdatedAt,
+      ).toBeNull();
+
+      await testDb.drizzleDb
+        .update(chapterSchema)
+        .set({ updatedTime: '2024-02-01' })
+        .where(eq(chapterSchema.id, chapterId))
+        .run();
+
+      expect(
+        testDb.sqlite.executeSync(
+          'SELECT lastUpdatedAt FROM Novel WHERE id = ?',
+          [novelId],
+        ).rows[0]?.lastUpdatedAt,
+      ).toBe('2024-02-01');
     });
   });
 
@@ -701,6 +818,18 @@ describe('ChapterQueries', () => {
       expect(result).toHaveLength(2);
       expect(result.every(c => c.isDownloaded === false)).toBe(true);
     });
+
+    it('returns chapters in reading order', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, { position: 3 });
+      await insertTestChapter(testDb, novelId, { position: 1 });
+      await insertTestChapter(testDb, novelId, { position: 2 });
+
+      const result = await getAllUndownloadedChapters(novelId);
+
+      expect(result.map(chapter => chapter.position)).toEqual([1, 2, 3]);
+    });
   });
 
   describe('getAllUndownloadedAndUnreadChapters', () => {
@@ -726,6 +855,17 @@ describe('ChapterQueries', () => {
       expect(result[0].isDownloaded).toBe(false);
       expect(result[0].unread).toBe(true);
     });
+
+    it('returns unread chapters in reading order', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, { position: 5, unread: true });
+      await insertTestChapter(testDb, novelId, { position: 2, unread: true });
+
+      const result = await getAllUndownloadedAndUnreadChapters(novelId);
+
+      expect(result.map(chapter => chapter.position)).toEqual([2, 5]);
+    });
   });
 
   describe('getChapter', () => {
@@ -750,6 +890,41 @@ describe('ChapterQueries', () => {
   });
 
   describe('getPageChapters', () => {
+    it('keeps numeric page order and filters when pagination is disabled', async () => {
+      const db = getTestDb();
+      const novelId = await insertTestNovel(db);
+      const last = await insertTestChapter(db, novelId, {
+        page: '10',
+        position: 0,
+      });
+      const middle = await insertTestChapter(db, novelId, {
+        page: '2',
+        position: 1,
+      });
+      const first = await insertTestChapter(db, novelId, {
+        page: '1',
+        position: 2,
+        unread: false,
+      });
+
+      const chapters = await getPageChapters(novelId, 'positionAsc', [], '');
+      expect(chapters.map(ch => ch.id)).toEqual([first, middle, last]);
+      const reversed = await getPageChaptersBatched(
+        novelId,
+        'positionDesc',
+        [],
+        '',
+      );
+      expect(reversed.map(ch => ch.id)).toEqual([last, middle, first]);
+      expect(await getChapterCount(novelId, '')).toBe(3);
+      expect(getChapterCountSync(novelId, '', ['not-read'])).toBe(2);
+      expect(getFirstUnreadChapter(novelId, [], '')?.id).toBe(middle);
+      expect(await getPageChapterIds(novelId, ['not-read'], '')).toEqual(
+        expect.arrayContaining([middle, last]),
+      );
+      expect(await getPageChapterIds(novelId)).toEqual([first]);
+    });
+
     it('should return chapters for a specific page', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });
@@ -924,6 +1099,41 @@ describe('ChapterQueries', () => {
 
       expect(result?.id).toBe(chapterId2);
     });
+
+    it('should exclude chapters with scanlators in excludedScanlators list', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId1 = await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 0,
+        scanlator: 'Scan A',
+      });
+      const chapterId2 = await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 1,
+        scanlator: 'Scan B',
+      });
+      await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 2,
+        scanlator: 'Scan C',
+      });
+
+      // From chapter 3, previous should be chapter 2 (Scan B) if nothing excluded
+      const resultNormal = await getPrevChapter(novelId, 2, '1');
+      expect(resultNormal?.id).toBe(chapterId2);
+
+      // From chapter 3, previous should be chapter 1 (Scan A) if Scan B is excluded
+      const resultExcludeB = await getPrevChapter(novelId, 2, '1', ['Scan B']);
+      expect(resultExcludeB?.id).toBe(chapterId1);
+
+      // From chapter 3, previous should be undefined if both Scan B and Scan A are excluded
+      const resultExcludeBoth = await getPrevChapter(novelId, 2, '1', [
+        'Scan B',
+        'Scan A',
+      ]);
+      expect(resultExcludeBoth).toBeUndefined();
+    });
   });
 
   describe('getNextChapter', () => {
@@ -1001,6 +1211,65 @@ describe('ChapterQueries', () => {
 
       expect(result?.id).toBe(chapterId2);
     });
+
+    it('should exclude chapters with scanlators in excludedScanlators list', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 0,
+        scanlator: 'Scan A',
+      });
+      const chapterId2 = await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 1,
+        scanlator: 'Scan B',
+      });
+      const chapterId3 = await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 2,
+        scanlator: 'Scan C',
+      });
+
+      // From chapter 1, next should be chapter 2 (Scan B) if nothing excluded
+      const resultNormal = await getNextChapter(novelId, 0, '1');
+      expect(resultNormal?.id).toBe(chapterId2);
+
+      // From chapter 1, next should be chapter 3 (Scan C) if Scan B is excluded
+      const resultExcludeB = await getNextChapter(novelId, 0, '1', ['Scan B']);
+      expect(resultExcludeB?.id).toBe(chapterId3);
+
+      // From chapter 1, next should be undefined if both Scan B and Scan C are excluded
+      const resultExcludeBoth = await getNextChapter(novelId, 0, '1', [
+        'Scan B',
+        'Scan C',
+      ]);
+      expect(resultExcludeBoth).toBeUndefined();
+    });
+
+    it('should cross page boundaries when the first chapter of the next page is excluded', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        page: '1',
+        position: 0,
+      });
+      // Page 2, position 0 is excluded scanlator
+      await insertTestChapter(testDb, novelId, {
+        page: '2',
+        position: 0,
+        scanlator: 'Scan A',
+      });
+      // Page 2, position 1 is not excluded
+      const nextPageChapter1 = await insertTestChapter(testDb, novelId, {
+        page: '2',
+        position: 1,
+        scanlator: 'Scan B',
+      });
+
+      const result = await getNextChapter(novelId, 0, '1', ['Scan A']);
+      expect(result?.id).toBe(nextPageChapter1);
+    });
   });
 
   describe('getDownloadedChapters', () => {
@@ -1023,43 +1292,79 @@ describe('ChapterQueries', () => {
   });
 
   describe('getNovelDownloadedChapters', () => {
-    it('should return downloaded chapters for a novel', async () => {
+    it('should return downloaded chapters in page and position order', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });
       await insertTestChapter(testDb, novelId, {
         isDownloaded: true,
+        page: '10',
+        position: 1,
+      });
+      await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+        page: '2',
+        position: 1,
+      });
+      await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+        page: '1',
+        position: 1,
+      });
+      await insertTestChapter(testDb, novelId, {
+        isDownloaded: true,
+        page: '2',
         position: 0,
       });
       await insertTestChapter(testDb, novelId, {
         isDownloaded: false,
-        position: 1,
+        page: '1',
+        position: 0,
       });
 
       const result = await getNovelDownloadedChapters(novelId);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].isDownloaded).toBe(true);
+      expect(result.map(chapter => [chapter.page, chapter.position])).toEqual([
+        ['1', 1],
+        ['2', 0],
+        ['2', 1],
+        ['10', 1],
+      ]);
     });
 
-    it('should filter by position range', async () => {
+    it('should apply a range to the ordered downloaded chapters', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });
       await insertTestChapter(testDb, novelId, {
+        name: 'Chapter 1',
         isDownloaded: true,
+        page: '1',
         position: 0,
       });
       await insertTestChapter(testDb, novelId, {
+        name: 'Chapter 2',
         isDownloaded: true,
+        page: '1',
         position: 1,
       });
       await insertTestChapter(testDb, novelId, {
+        name: 'Chapter 3',
         isDownloaded: true,
-        position: 2,
+        page: '2',
+        position: 0,
+      });
+      await insertTestChapter(testDb, novelId, {
+        name: 'Chapter 4',
+        isDownloaded: true,
+        page: '2',
+        position: 1,
       });
 
-      const result = await getNovelDownloadedChapters(novelId, 0, 1);
+      const result = await getNovelDownloadedChapters(novelId, 2, 3);
 
-      expect(result.length).toBeLessThanOrEqual(2);
+      expect(result.map(chapter => chapter.name)).toEqual([
+        'Chapter 2',
+        'Chapter 3',
+      ]);
     });
   });
 
@@ -1077,6 +1382,7 @@ describe('ChapterQueries', () => {
       const result = await getUpdatedOverviewFromDb();
 
       expect(result.length).toBeGreaterThanOrEqual(1);
+      expect(result[0]?.inLibrary).toBe(true);
     });
   });
 
@@ -1109,6 +1415,47 @@ describe('ChapterQueries', () => {
 
       expect(result.every(c => c.isDownloaded === true)).toBe(true);
     });
+
+    it('should filter updates by their overview date', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        updatedTime: '2024-01-01 10:00:00',
+      });
+      await insertTestChapter(testDb, novelId, {
+        updatedTime: '2024-01-02 10:00:00',
+      });
+
+      const result = await getDetailedUpdatesFromDb(
+        novelId,
+        false,
+        '2024-01-01',
+      );
+
+      expect(result).toHaveLength(1);
+      expect(result[0]?.updatedTime).toBe('2024-01-01 10:00:00');
+    });
+
+    it('should limit detailed updates to the newest results', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        updatedTime: '2024-01-01 10:00:00',
+      });
+      await insertTestChapter(testDb, novelId, {
+        updatedTime: '2024-01-01 11:00:00',
+      });
+
+      const result = await getDetailedUpdatesFromDb(
+        novelId,
+        false,
+        '2024-01-01',
+        1,
+      );
+
+      expect(result).toHaveLength(1);
+      expect(result[0]?.updatedTime).toBe('2024-01-01 11:00:00');
+    });
   });
 
   describe('isChapterDownloaded', () => {
@@ -1132,6 +1479,194 @@ describe('ChapterQueries', () => {
 
       const result = isChapterDownloaded(chapterId);
       expect(result).toBe(false);
+    });
+  });
+
+  describe('getFirstUnreadChapter', () => {
+    it('should return first unread chapter', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, { unread: false, position: 0 });
+      const chapterId = await insertTestChapter(testDb, novelId, {
+        unread: true,
+        position: 1,
+      });
+      await insertTestChapter(testDb, novelId, { unread: true, position: 2 });
+
+      const result = getFirstUnreadChapter(novelId);
+      expect(result).toBeDefined();
+      expect(result?.id).toBe(chapterId);
+    });
+
+    it('should filter out excluded scanlators', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        unread: true,
+        position: 0,
+        scanlator: 'Scan A',
+      });
+      const chapterId = await insertTestChapter(testDb, novelId, {
+        unread: true,
+        position: 1,
+        scanlator: 'Scan B',
+      });
+
+      const result = getFirstUnreadChapter(novelId, undefined, undefined, [
+        'Scan A',
+      ]);
+      expect(result).toBeDefined();
+      expect(result?.id).toBe(chapterId);
+    });
+  });
+
+  describe('getChapterCount and getChapterCountSync with excluded scanlators', () => {
+    it('should exclude chapters with scanlators in excludedScanlators list', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, {
+        scanlator: 'Scan A',
+        position: 0,
+      });
+      await insertTestChapter(testDb, novelId, {
+        scanlator: 'Scan B',
+        position: 1,
+      });
+      await insertTestChapter(testDb, novelId, {
+        scanlator: null,
+        position: 2,
+      });
+      await insertTestChapter(testDb, novelId, { scanlator: '', position: 3 });
+
+      // Count without exclusions should be 4
+      const countAll = await getChapterCount(novelId);
+      expect(countAll).toBe(4);
+      const countAllSync = getChapterCountSync(novelId);
+      expect(countAllSync).toBe(4);
+
+      // Exclude 'Scan A' -> count should be 3 (Scan B, null, '')
+      const countExcludeA = await getChapterCount(novelId, '1', undefined, [
+        'Scan A',
+      ]);
+      expect(countExcludeA).toBe(3);
+      const countExcludeASync = getChapterCountSync(novelId, '1', undefined, [
+        'Scan A',
+      ]);
+      expect(countExcludeASync).toBe(3);
+
+      // Exclude 'Scan A' and 'Scan B' -> count should be 2 (null, '')
+      const countExcludeBoth = await getChapterCount(novelId, '1', undefined, [
+        'Scan A',
+        'Scan B',
+      ]);
+      expect(countExcludeBoth).toBe(2);
+      const countExcludeBothSync = getChapterCountSync(
+        novelId,
+        '1',
+        undefined,
+        ['Scan A', 'Scan B'],
+      );
+      expect(countExcludeBothSync).toBe(2);
+    });
+  });
+
+  describe('getNovelScanlators', () => {
+    it('should return unique scanlators', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestChapter(testDb, novelId, { scanlator: 'Scan A' });
+      await insertTestChapter(testDb, novelId, { scanlator: 'Scan B' });
+      await insertTestChapter(testDb, novelId, { scanlator: 'Scan A' }); // Duplicate
+      await insertTestChapter(testDb, novelId, { scanlator: '' }); // Empty
+      await insertTestChapter(testDb, novelId, { scanlator: null }); // Null
+
+      const scanlators = await getNovelScanlators(novelId);
+      expect(scanlators).toHaveLength(2);
+      expect(scanlators).toContain('Scan A');
+      expect(scanlators).toContain('Scan B');
+
+      const scanlatorsSync = getNovelScanlatorsSync(novelId);
+      expect(scanlatorsSync).toHaveLength(2);
+      expect(scanlatorsSync).toContain('Scan A');
+      expect(scanlatorsSync).toContain('Scan B');
+    });
+  });
+  describe('increaseTimeSpent', () => {
+    it('should increase timeSpent from default 0', async () => {
+      const testDb = getTestDb();
+
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId = await insertTestChapter(testDb, novelId, {});
+
+      await increaseTimeSpent(chapterId, 500);
+
+      const chapters = await getNovelChapters(novelId);
+      const chapter = chapters.find(c => c.id === chapterId);
+      expect(chapter?.timeSpent).toBe(500);
+    });
+
+    it('should accumulate timeSpent across multiple calls', async () => {
+      const testDb = getTestDb();
+
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId = await insertTestChapter(testDb, novelId, {});
+
+      await increaseTimeSpent(chapterId, 300);
+      await increaseTimeSpent(chapterId, 200);
+
+      const chapters = await getNovelChapters(novelId);
+      const chapter = chapters.find(c => c.id === chapterId);
+      expect(chapter?.timeSpent).toBe(500);
+    });
+
+    it('should add to a pre-existing non-zero timeSpent', async () => {
+      const testDb = getTestDb();
+
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId = await insertTestChapter(testDb, novelId, {
+        timeSpent: 1000,
+      });
+
+      await increaseTimeSpent(chapterId, 250);
+
+      const chapters = await getNovelChapters(novelId);
+      const chapter = chapters.find(c => c.id === chapterId);
+      expect(chapter?.timeSpent).toBe(1250);
+    });
+
+    it('should only update the targeted chapter', async () => {
+      const testDb = getTestDb();
+
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId1 = await insertTestChapter(testDb, novelId, {});
+      const chapterId2 = await insertTestChapter(testDb, novelId, {});
+
+      await increaseTimeSpent(chapterId1, 400);
+
+      const chapters = await getNovelChapters(novelId);
+      const chapter1 = chapters.find(c => c.id === chapterId1);
+      const chapter2 = chapters.find(c => c.id === chapterId2);
+      expect(chapter1?.timeSpent).toBe(400);
+      expect(chapter2?.timeSpent).toBe(0);
+    });
+
+    it('should be a no-op for a non-existent chapterId', async () => {
+      await expect(increaseTimeSpent(999999, 100)).resolves.not.toThrow();
+    });
+
+    it('should handle a timeSpent value of 0', async () => {
+      const testDb = getTestDb();
+
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapterId = await insertTestChapter(testDb, novelId, {
+        timeSpent: 750,
+      });
+
+      await increaseTimeSpent(chapterId, 0);
+
+      const chapters = await getNovelChapters(novelId);
+      const chapter = chapters.find(c => c.id === chapterId);
+      expect(chapter?.timeSpent).toBe(750);
     });
   });
 });

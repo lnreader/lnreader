@@ -1,10 +1,13 @@
 import { NOVEL_STORAGE } from '@utils/Storages';
 import { getPlugin } from '@plugins/pluginManager';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { getChapter } from '@database/queries/ChapterQueries';
 import { getNovelById } from '@database/queries/NovelQueries';
-import { BackgroundTaskMetadata } from '@services/ServiceManager';
-import NativeFile from '@specs/NativeFile';
+import type {
+  BackgroundTaskExecutionContext,
+  TaskProgressUpdater,
+} from '@services/backgroundTasks/contracts';
+import NativeFile from '@modules/native-file';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
 import {
   TRANSLATE_SETTINGS,
@@ -17,13 +20,17 @@ import {
   saveTranslationToCache,
   getCachedTranslation,
   TranslateProviderConfig,
+  chapterTranslationSemaphore,
 } from '@utils/translate';
 
 export const translateNovel = async (
-  { novelId, chapterIds }: { novelId: number; chapterIds: number[] },
-  setMeta: (
-    transformer: (meta: BackgroundTaskMetadata) => BackgroundTaskMetadata,
-  ) => void,
+  {
+    novelId,
+    novelName,
+    chapterIds,
+  }: { novelId: number; novelName: string; chapterIds: number[] },
+  setMeta: TaskProgressUpdater,
+  _context: BackgroundTaskExecutionContext,
 ) => {
   setMeta(meta => ({
     ...meta,
@@ -55,147 +62,133 @@ export const translateNovel = async (
   }
   const providerConfig: TranslateProviderConfig = { providerId, apiKey, extra };
 
+  // GTX (free) needs sequential processing to avoid rate-limiting.
+  // Paid providers can handle moderate concurrency.
+  const isFreeTier = providerId === 'gtx';
+  chapterTranslationSemaphore.setMax(isFreeTier ? 1 : 4);
+
   let completedCount = 0;
   const total = chapterIds.length;
+  const failures: string[] = [];
 
-  const updateProgress = () => {
+  const updateProgress = (chapterName?: string) => {
     completedCount++;
     setMeta(meta => ({
       ...meta,
       progress: completedCount / total,
-      progressText: getString('notifications.TRANSLATE_NOVEL_PROGRESS', {
-        current: completedCount,
-        total,
-      }),
+      progressText:
+        getString('notifications.TRANSLATE_NOVEL_PROGRESS', {
+          current: completedCount,
+          total,
+        }) + (chapterName ? ` · ${chapterName}` : ''),
     }));
   };
 
-  const CONCURRENCY = 8;
-  for (let c = 0; c < total; c += CONCURRENCY) {
-    const batch = chapterIds.slice(c, c + CONCURRENCY);
+  await Promise.allSettled(
+    chapterIds.map(async chapterId => {
+      const chapter = await getChapter(chapterId);
+      if (!chapter) {
+        updateProgress();
+        return;
+      }
 
-    const results = await Promise.allSettled(
-      batch.map(async (chapterId, batchIdx) => {
-        const i = c + batchIdx;
+      // Check if the translation is already cached
+      const cached = await getCachedTranslation(
+        chapter.id,
+        translateSettings.translateTargetLanguage,
+      );
 
-        const chapter = await getChapter(chapterId);
-        if (!chapter) {
-          updateProgress();
-          return;
-        }
+      if (cached) {
+        updateProgress(chapter.name);
+        return;
+      }
 
-        const modes: ('dual' | 'translated')[] = ['dual', 'translated'];
-
-        let allCached = true;
-        for (const mode of modes) {
-          const cached = getCachedTranslation(
-            chapter.id,
-            translateSettings.translateTargetLanguage,
-            mode,
-            translateSettings.translateColor,
-            translateSettings.translateItalic,
-            translateSettings.translateUnderline,
-            translateSettings.translateTextAlign || 'origin',
-          );
-          if (!cached) {
-            allCached = false;
-            break;
-          }
-        }
-
-        if (allCached) {
-          updateProgress();
-          return;
-        }
-
+      const release = await chapterTranslationSemaphore.lock();
+      try {
+        // Load chapter text
         let chapterText = '';
         if (novel.pluginId === 'local') {
           const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
-          if (NativeFile.exists(filePath)) {
-            chapterText = NativeFile.readFile(filePath);
+          if (await NativeFile.exists(filePath)) {
+            chapterText = await NativeFile.readFile(filePath);
           }
         } else {
           if (!chapter.isDownloaded) {
-            updateProgress();
+            updateProgress(chapter.name);
+            release();
             return;
           }
           const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
-          if (NativeFile.exists(filePath)) {
-            chapterText = NativeFile.readFile(filePath);
+          if (await NativeFile.exists(filePath)) {
+            chapterText = await NativeFile.readFile(filePath);
           } else if (plugin) {
             chapterText = await plugin.parseChapter(chapter.path);
           }
         }
 
         if (!chapterText || chapterText.length === 0) {
-          updateProgress();
+          updateProgress(chapter.name);
+          release();
           return;
         }
+        let success = false;
+        let lastError = null;
 
-        try {
-          for (const mode of modes) {
-            if (
-              getCachedTranslation(
-                chapter.id,
-                translateSettings.translateTargetLanguage,
-                mode,
-                translateSettings.translateColor,
-                translateSettings.translateItalic,
-                translateSettings.translateUnderline,
-                translateSettings.translateTextAlign || 'origin',
-              )
-            ) {
-              continue;
-            }
-
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
             const translatedHtml = await translateHtml(
               chapterText,
               translateSettings.translateTargetLanguage,
-              mode,
-              {
-                color: translateSettings.translateColor,
-                italic: translateSettings.translateItalic,
-                underline: translateSettings.translateUnderline,
-                textAlign: translateSettings.translateTextAlign || 'origin',
-              },
               providerConfig,
             );
 
-            saveTranslationToCache(
+            await saveTranslationToCache(
               chapter.id,
               translateSettings.translateTargetLanguage,
-              mode,
-              translateSettings.translateColor,
-              translateSettings.translateItalic,
-              translateSettings.translateUnderline,
-              translateSettings.translateTextAlign || 'origin',
               translatedHtml,
             );
+            success = true;
+            break;
+          } catch (err) {
+            lastError = err;
+            if (attempt < 3) {
+              await new Promise(res => setTimeout(res, 1000 * attempt));
+            }
           }
-        } catch (err) {
-          throw new Error(
-            `Translation stopped at chapter ${i + 1} due to error: ${
-              err instanceof Error ? err.message : String(err)
-            }`,
-          );
-        } finally {
-          updateProgress();
         }
-      }),
-    );
 
-    const rejections = results.filter(
-      (r): r is PromiseRejectedResult => r.status === 'rejected',
-    );
-    if (rejections.length > 0) {
-      throw rejections[0].reason;
-    }
-  }
+        if (!success) {
+          throw lastError;
+        }
+      } catch (err) {
+        // Log failure but continue translating remaining chapters
+        failures.push(
+          `${chapter.name}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      } finally {
+        release();
+        updateProgress(chapter.name);
+      }
+    }),
+  );
+
+  // Always reset the semaphore so no stale locks block future tasks
+  chapterTranslationSemaphore.reset();
+
+  const completionText =
+    failures.length > 0
+      ? `${completedCount - failures.length}/${total} translated, ${
+          failures.length
+        } failed`
+      : undefined;
 
   setMeta(meta => ({
     ...meta,
     progress: 1,
     progressText: getString('notifications.TRANSLATE_NOVEL_COMPLETE'),
+    completionText,
     isRunning: false,
   }));
 };

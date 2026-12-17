@@ -3,40 +3,34 @@ import { NOVEL_STORAGE } from '@utils/Storages';
 import { Plugin } from '@plugins/types';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { getPlugin } from '@plugins/pluginManager';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { getChapter } from '@database/queries/ChapterQueries';
 import { sleep } from '@utils/sleep';
+import { getChapterDownloadCooldownMs } from '@hooks/persisted/useSettings';
 import { getNovelById } from '@database/queries/NovelQueries';
 import { dbManager } from '@database/db';
 import { chapterSchema } from '@database/schema';
-import { BackgroundTaskMetadata } from '@services/ServiceManager';
-import NativeFile from '@specs/NativeFile';
+import type {
+  BackgroundTaskExecutionContext,
+  TaskProgressUpdater,
+} from '@services/backgroundTasks/contracts';
+import NativeFile from '@modules/native-file';
 import { eq } from 'drizzle-orm';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
+import { parseDownloadCheckpoint } from './downloadCheckpoint';
 import {
   TRANSLATE_SETTINGS,
   TranslateSettings,
   initialTranslateSettings,
   getProviderApiKey,
 } from '@hooks/persisted/useTranslateSettings';
-import { AppSettings, APP_SETTINGS } from '@hooks/persisted/useSettings';
 import {
   translateHtml,
   saveTranslationToCache,
+  getCachedTranslation,
   TranslateProviderConfig,
+  chapterTranslationSemaphore,
 } from '@utils/translate';
-
-class Mutex {
-  private mutex = Promise.resolve();
-  lock(): Promise<() => void> {
-    let begin: (unlock: () => void) => void = () => {};
-    this.mutex = this.mutex.then(() => new Promise(begin));
-    return new Promise(res => {
-      begin = res;
-    });
-  }
-}
-const translationMutex = new Mutex();
 
 const createChapterFolder = async (
   path: string,
@@ -48,10 +42,9 @@ const createChapterFolder = async (
 ): Promise<string> => {
   const { pluginId, novelId, chapterId } = data;
   const chapterFolder = `${path}/${pluginId}/${novelId}/${chapterId}`;
-  NativeFile.mkdir(chapterFolder);
+  await NativeFile.mkdir(chapterFolder);
   const nomediaPath = chapterFolder + '/.nomedia';
-  NativeFile.writeFile(nomediaPath, ',');
-  await sleep(10); // Yield to JS thread after sync I/O
+  await NativeFile.writeFile(nomediaPath, ',');
   return chapterFolder;
 };
 
@@ -66,7 +59,6 @@ const downloadFiles = async (
     novelId,
     chapterId,
   });
-  await sleep(10); // Yield to JS thread before heavy parsing
   const loadedCheerio = cheerio.load(html);
   const imgs = loadedCheerio('img').toArray();
   for (let i = 0; i < imgs.length; i++) {
@@ -83,29 +75,34 @@ const downloadFiles = async (
       }
     }
   }
-  await sleep(10); // Yield to JS thread before heavy serialization
   const offlineHtml = loadedCheerio.html();
-  NativeFile.writeFile(folder + '/index.html', offlineHtml);
-  await sleep(10); // Yield to JS thread after sync I/O
+  await NativeFile.writeFile(folder + '/index.html', offlineHtml);
   return offlineHtml;
 };
 
-export const downloadChapter = async (
-  { chapterId }: { chapterId: number },
-  setMeta: (
-    transformer: (meta: BackgroundTaskMetadata) => BackgroundTaskMetadata,
-  ) => void,
+const downloadChapter = async (
+  chapterId: number,
+  failures?: string[],
+  onStateChange?: (state: string) => void,
 ) => {
-  setMeta(meta => ({
-    ...meta,
-    isRunning: true,
-  }));
-
   const chapter = await getChapter(chapterId);
   if (!chapter) {
     throw new Error('Chapter not found with id: ' + chapterId);
   }
-  if (chapter.isDownloaded) {
+  const translateSettings =
+    getMMKVObject<TranslateSettings>(TRANSLATE_SETTINGS) ??
+    initialTranslateSettings;
+
+  let needsTranslation = false;
+  if (translateSettings.translateEnabled) {
+    const cached = await getCachedTranslation(
+      chapter.id,
+      translateSettings.translateTargetLanguage,
+    );
+    needsTranslation = !cached;
+  }
+
+  if (chapter.isDownloaded && !needsTranslation) {
     return;
   }
   const novel = await getNovelById(chapter.novelId);
@@ -115,43 +112,63 @@ export const downloadChapter = async (
   const plugin = getPlugin(novel.pluginId);
 
   let chapterText = '';
-  if (novel.pluginId === 'local') {
-    const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
-    if (NativeFile.exists(filePath)) {
-      chapterText = NativeFile.readFile(filePath);
+
+  // Download Chapter HTML (if not already downloaded)
+  if (!chapter.isDownloaded) {
+    if (onStateChange) onStateChange('Downloading');
+    if (novel.pluginId === 'local') {
+      const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
+      if (await NativeFile.exists(filePath)) {
+        chapterText = await NativeFile.readFile(filePath);
+      }
+    } else {
+      if (!plugin) {
+        throw new Error(getString('downloadScreen.pluginNotFound'));
+      }
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          chapterText = await plugin.parseChapter(chapter.path);
+          if (chapterText) break;
+        } catch (e) {
+          if (attempt === 3) throw e;
+          await sleep(1000 * attempt);
+        }
+      }
+    }
+
+    if (chapterText && chapterText.length) {
+      if (plugin) {
+        await downloadFiles(chapterText, plugin, novel.id, chapter.id);
+      }
+
+      await dbManager.write(async tx => {
+        tx.update(chapterSchema)
+          .set({ isDownloaded: true })
+          .where(eq(chapterSchema.id, chapter.id))
+          .run();
+      });
+    } else {
+      throw new Error(getString('downloadScreen.chapterEmptyOrScrapeError'));
     }
   } else {
-    if (!plugin) {
-      throw new Error(getString('downloadScreen.pluginNotFound'));
+    // Already downloaded but needs translation
+    const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
+    if (await NativeFile.exists(filePath)) {
+      chapterText = await NativeFile.readFile(filePath);
     }
-    chapterText = await plugin.parseChapter(chapter.path);
   }
 
+  // Translation phase
   if (chapterText && chapterText.length) {
-    const translateSettings =
-      getMMKVObject<TranslateSettings>(TRANSLATE_SETTINGS) ??
-      initialTranslateSettings;
+    if (needsTranslation) {
+      const providerId = translateSettings.translateProvider ?? 'gtx';
 
-    let offlineHtml = chapterText;
-    if (plugin) {
-      offlineHtml = await downloadFiles(
-        chapterText,
-        plugin,
-        novel.id,
-        chapter.id,
-      );
-    }
+      const isFreeTier = providerId === 'gtx';
+      chapterTranslationSemaphore.setMax(isFreeTier ? 1 : 4);
 
-    // Use a Mutex to serialize translation requests across concurrent fast-downloads.
-    // This allows up to 5 concurrent chapter text downloads but strictly sequential
-    // API calls to GTX, completely avoiding HTTP 429 rate-limiting.
-    const appSettings = (getMMKVObject<AppSettings>(APP_SETTINGS) ||
-      {}) as Partial<AppSettings>;
-    if (translateSettings.translateEnabled) {
-      const release = await translationMutex.lock();
+      if (onStateChange) onStateChange('Translating');
+      const release = await chapterTranslationSemaphore.lock();
       try {
-        // Build provider config
-        const providerId = translateSettings.translateProvider ?? 'gtx';
         const apiKey = getProviderApiKey(providerId);
         const extra: Record<string, string> = {};
         if (providerId === 'deepl') {
@@ -168,54 +185,110 @@ export const downloadChapter = async (
           extra,
         };
 
-        const modes: ('dual' | 'translated')[] = ['dual', 'translated'];
-        for (const mode of modes) {
-          const translatedHtml = await translateHtml(
-            offlineHtml,
-            translateSettings.translateTargetLanguage,
-            mode,
-            {
-              color: translateSettings.translateColor,
-              italic: translateSettings.translateItalic,
-              underline: translateSettings.translateUnderline,
-              textAlign: translateSettings.translateTextAlign || 'origin',
-            },
-            providerConfig,
-          );
-          saveTranslationToCache(
-            chapter.id,
-            translateSettings.translateTargetLanguage,
-            mode,
-            translateSettings.translateColor,
-            translateSettings.translateItalic,
-            translateSettings.translateUnderline,
-            translateSettings.translateTextAlign || 'origin',
-            translatedHtml,
+        let success = false;
+        let lastError = null;
+
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const translatedHtml = await translateHtml(
+              chapterText,
+              translateSettings.translateTargetLanguage,
+              providerConfig,
+            );
+            await saveTranslationToCache(
+              chapter.id,
+              translateSettings.translateTargetLanguage,
+              translatedHtml,
+            );
+            success = true;
+            break;
+          } catch (err) {
+            lastError = err;
+            if (attempt < 3) {
+              await sleep(1000 * attempt);
+            }
+          }
+        }
+
+        if (!success && failures) {
+          failures.push(
+            `Translation failed for ${chapter.name}: ${
+              lastError instanceof Error ? lastError.message : String(lastError)
+            }`,
           );
         }
-      } catch {
       } finally {
         release();
       }
     }
 
-    await dbManager.write(async tx => {
-      tx.update(chapterSchema)
-        .set({ isDownloaded: true })
-        .where(eq(chapterSchema.id, chapter.id))
-        .run();
-    });
-
-    if (!appSettings.fastDownload) {
-      await sleep(1000);
-    }
-  } else {
-    throw new Error(getString('downloadScreen.chapterEmptyOrScrapeError'));
+    await sleep(getChapterDownloadCooldownMs());
   }
+};
+
+export const downloadChapters = async (
+  {
+    chapters,
+  }: {
+    novelName: string;
+    chapters: { chapterId: number; chapterName: string }[];
+  },
+  setMeta: TaskProgressUpdater,
+  context: BackgroundTaskExecutionContext,
+) => {
+  if (!chapters.length) return;
+
+  const checkpoint = parseDownloadCheckpoint(
+    context.checkpoint,
+    chapters.length,
+  );
+  const failures = [...checkpoint.failures];
+
+  for (let index = checkpoint.nextIndex; index < chapters.length; index++) {
+    const chapter = chapters[index];
+    setMeta(meta => ({
+      ...meta,
+      isRunning: true,
+      progress: index / chapters.length,
+      progressText: `${index + 1}/${chapters.length} · ${chapter.chapterName}`,
+    }));
+
+    try {
+      await downloadChapter(chapter.chapterId, failures, state => {
+        setMeta(meta => ({
+          ...meta,
+          progressText: `${index + 1}/${chapters.length} · [${state}] ${
+            chapter.chapterName
+          }`,
+        }));
+      });
+    } catch (error) {
+      failures.push(
+        `${chapter.chapterName}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
+    await context.updateCheckpoint(
+      JSON.stringify({ nextIndex: index + 1, failures }),
+    );
+  }
+
+  // Always reset the semaphore so no stale locks block future tasks
+  chapterTranslationSemaphore.reset();
 
   setMeta(meta => ({
     ...meta,
     progress: 1,
     isRunning: false,
   }));
+
+  if (failures.length) {
+    throw new Error(
+      `${failures.length} of ${
+        chapters.length
+      } chapters failed: ${failures.join('; ')}`,
+    );
+  }
 };

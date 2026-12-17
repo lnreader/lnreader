@@ -1,6 +1,6 @@
 import { eq, sql, isNotNull, desc, getColumns } from 'drizzle-orm';
 import { showToast } from '@utils/showToast';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { dbManager } from '@database/db';
 import { chapterSchema, novelSchema } from '@database/schema';
 
@@ -12,6 +12,7 @@ export const getHistoryFromDb = async () => {
   return dbManager
     .select({
       ...getColumns(chapterSchema),
+      inLibrary: novelSchema.inLibrary,
       pluginId: novelSchema.pluginId,
       novelName: novelSchema.name,
       novelPath: novelSchema.path,
@@ -53,6 +54,19 @@ export const deleteChapterHistory = async (
       .update(chapterSchema)
       .set({ readTime: null })
       .where(eq(chapterSchema.id, chapterId))
+      .run();
+  });
+};
+
+/**
+ * Clear the reading history for every chapter belonging to a novel.
+ */
+export const deleteNovelHistory = async (novelId: number): Promise<void> => {
+  await dbManager.write(async tx => {
+    await tx
+      .update(chapterSchema)
+      .set({ readTime: null })
+      .where(eq(chapterSchema.novelId, novelId))
       .run();
   });
 };

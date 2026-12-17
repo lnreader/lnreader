@@ -5,7 +5,7 @@ const ReactCompilerConfig = {
 export default function (api) {
   api.cache(true);
   return {
-    presets: ['module:@react-native/babel-preset'],
+    presets: ['babel-preset-expo'],
     plugins: [
       'module:@babel/plugin-transform-export-namespace-from',
       ['babel-plugin-react-compiler', ReactCompilerConfig],
@@ -17,7 +17,7 @@ export default function (api) {
             '@database': './src/database',
             '@hooks': './src/hooks',
             '@screens': './src/screens',
-            '@strings': './strings',
+            '@i18n': './src/i18n',
             '@services': './src/services',
             '@plugins': './src/plugins',
             '@utils': './src/utils',
@@ -26,8 +26,11 @@ export default function (api) {
             '@api': './src/api',
             '@type': './src/type',
             '@specs': './specs',
-            '@test-utils': './__tests-modules__/test-utils',
+            '@test-utils': './test/test-utils',
             '@env': './src/generated/build-info',
+            '@modules/nitro-epub': './modules/nitro-epub/src/index',
+            '@modules/nitro-tts': './modules/nitro-tts/src/index',
+            '@modules': './modules',
             'react-native-vector-icons/MaterialCommunityIcons':
               '@react-native-vector-icons/material-design-icons',
           },

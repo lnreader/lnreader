@@ -1,10 +1,9 @@
 import React from 'react';
 import { FlatList, StyleSheet } from 'react-native';
-import { Button, Dialog } from 'react-native-paper';
 
-import { RadioButton } from '@components';
+import { Dialog, RadioButton } from '@components';
 
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { useTheme } from '@hooks/persisted';
 
 import { Category } from '@database/types';
@@ -13,8 +12,10 @@ interface DefaultCategoryDialogProps {
   visible: boolean;
   hideDialog: () => void;
   categories: Category[];
-  defaultCategoryId: number;
-  setDefaultCategory: (categoryId: number) => void;
+  defaultCategoryId?: number;
+  promptForCategoryOnAdd: boolean;
+  setPromptForCategoryOnAdd: () => void;
+  setDefaultCategory: (categoryId: number) => void | Promise<void>;
 }
 
 const DefaultCategoryDialog: React.FC<DefaultCategoryDialogProps> = ({
@@ -22,41 +23,43 @@ const DefaultCategoryDialog: React.FC<DefaultCategoryDialogProps> = ({
   defaultCategoryId,
   hideDialog,
   visible,
+  promptForCategoryOnAdd,
+  setPromptForCategoryOnAdd,
   setDefaultCategory,
 }) => {
   const theme = useTheme();
 
   return (
-    <Dialog
-      visible={visible}
-      onDismiss={hideDialog}
-      style={{ backgroundColor: theme.overlay3 }}
-    >
-      <Dialog.Title style={{ color: theme.onSurface }}>
-        {getString('categories.defaultCategory')}
-      </Dialog.Title>
-      <FlatList
-        style={styles.scrollArea}
-        initialNumToRender={10}
-        data={categories}
-        renderItem={({ item }) => (
-          <RadioButton
-            status={item.id === defaultCategoryId}
-            label={item.name}
-            onPress={() => setDefaultCategory(item.id)}
-            theme={theme}
-          />
-        )}
-      />
+    <Dialog.Root visible={visible} onDismiss={hideDialog}>
+      <Dialog.Title>{getString('categories.defaultCategory')}</Dialog.Title>
+      <Dialog.ScrollArea>
+        <RadioButton
+          status={promptForCategoryOnAdd}
+          label={getString('categories.alwaysAsk')}
+          onPress={setPromptForCategoryOnAdd}
+          theme={theme}
+        />
+        <FlatList
+          style={styles.scrollArea}
+          initialNumToRender={10}
+          data={categories}
+          keyExtractor={category => category.id.toString()}
+          renderItem={({ item }) => (
+            <RadioButton
+              status={!promptForCategoryOnAdd && item.id === defaultCategoryId}
+              label={item.name}
+              onPress={() => setDefaultCategory(item.id)}
+              theme={theme}
+            />
+          )}
+        />
+      </Dialog.ScrollArea>
       <Dialog.Actions>
-        <Button
-          theme={{ colors: { primary: theme.primary } }}
-          onPress={hideDialog}
-        >
+        <Dialog.Action onPress={hideDialog}>
           {getString('common.cancel')}
-        </Button>
+        </Dialog.Action>
       </Dialog.Actions>
-    </Dialog>
+    </Dialog.Root>
   );
 };
 

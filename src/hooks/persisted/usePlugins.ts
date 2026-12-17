@@ -1,217 +1,271 @@
+import { useCallback, useEffect, useMemo } from 'react';
 import { getLocales } from 'expo-localization';
-import { languagesMapping } from '@utils/constants/languages';
-import { orderBy } from 'lodash-es';
 import { useMMKVObject } from 'react-native-mmkv';
-import { PluginItem } from '@plugins/types';
+
 import {
   fetchPlugins,
-  installPlugin as _install,
-  uninstallPlugin as _uninstall,
-  updatePlugin as _update,
+  installPlugin as installPluginSource,
+  uninstallPlugin as uninstallPluginSource,
+  updatePlugin as updatePluginSource,
+  INSTALLED_PLUGINS_KEY,
 } from '@plugins/pluginManager';
-import { newer } from '@utils/compareVersion';
+import { PluginItem } from '@plugins/types';
+import { getString } from '@i18n/translations';
+import { languagesMapping } from '@utils/constants/languages';
 import { MMKVStorage, getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
-import { useCallback } from 'react';
-import { getString } from '@strings/translations';
+import {
+  filterAvailablePlugins,
+  filterInstalledPlugins,
+  getLastUsedPluginId,
+  reconcileInstalledPluginUpdates,
+} from './pluginSelectors';
 
 export const AVAILABLE_PLUGINS = 'AVAILABLE_PLUGINS';
-export const INSTALLED_PLUGINS = 'INSTALL_PLUGINS';
+export const INSTALLED_PLUGINS = INSTALLED_PLUGINS_KEY;
 export const LANGUAGES_FILTER = 'LANGUAGES_FILTER';
 export const LAST_USED_PLUGIN = 'LAST_USED_PLUGIN';
 export const PINNED_PLUGINS = 'PINNED_PLUGINS';
-export const FILTERED_AVAILABLE_PLUGINS = 'FILTERED_AVAILABLE_PLUGINS';
-export const FILTERED_INSTALLED_PLUGINS = 'FILTERED_INSTALLED_PLUGINS';
 
-export default function usePlugins() {
-  const defaultLang =
-    languagesMapping[getLocales()[0]?.languageCode ?? 'en'] ?? 'English';
+const legacyFilteredPluginKeys = [
+  'FILTERED_AVAILABLE_PLUGINS',
+  'FILTERED_INSTALLED_PLUGINS',
+];
+const defaultLanguage =
+  languagesMapping[getLocales()[0]?.languageCode ?? 'en'] ?? 'English';
+const defaultLanguagesFilter = [defaultLanguage];
+const emptyPluginList: PluginItem[] = [];
+const emptyStringList: string[] = [];
 
-  const [lastUsedPlugin, setLastUsedPlugin] =
-    useMMKVObject<PluginItem>(LAST_USED_PLUGIN);
-  const [pinnedPlugins = [], setPinnedPlugins] =
-    useMMKVObject<string[]>(PINNED_PLUGINS);
-  const [languagesFilter = [defaultLang], setLanguagesFilter] =
+const readPluginList = (key: string) =>
+  getMMKVObject<PluginItem[]>(key) ?? emptyPluginList;
+
+interface RefreshPluginsOptions {
+  clearUnavailableUpdates?: boolean;
+}
+
+export const useInstalledPlugins = () => {
+  const [installedPlugins = emptyPluginList] =
+    useMMKVObject<PluginItem[]>(INSTALLED_PLUGINS);
+
+  return installedPlugins;
+};
+
+export const useAvailablePlugins = () => {
+  const [availablePlugins = emptyPluginList] =
+    useMMKVObject<PluginItem[]>(AVAILABLE_PLUGINS);
+
+  return availablePlugins;
+};
+
+export const useLanguagesFilter = () => {
+  const [languagesFilter = defaultLanguagesFilter] =
     useMMKVObject<string[]>(LANGUAGES_FILTER);
-  const [filteredAvailablePlugins = [], setFilteredAvailablePlugins] =
-    useMMKVObject<PluginItem[]>(FILTERED_AVAILABLE_PLUGINS);
-  const [filteredInstalledPlugins = [], setFilteredInstalledPlugins] =
-    useMMKVObject<PluginItem[]>(FILTERED_INSTALLED_PLUGINS);
-  /**
-   * @param filter
-   * We cant use the languagesFilter directly because it is updated only after component's lifecycle end.
-   * And toggleLanguagFilter triggers filterPlugins before lifecycle end.
-   */
-  const filterPlugins = useCallback(
-    (filter: string[]) => {
-      const installedPlugins =
-        getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS) || [];
-      const availablePlugins =
-        getMMKVObject<PluginItem[]>(AVAILABLE_PLUGINS) || [];
-      setFilteredInstalledPlugins(
-        installedPlugins.filter(plg => filter.includes(plg.lang)),
+
+  return languagesFilter;
+};
+
+export const usePinnedPlugins = () => {
+  const [pinnedPlugins = emptyStringList] =
+    useMMKVObject<string[]>(PINNED_PLUGINS);
+
+  return pinnedPlugins;
+};
+
+export const useLastUsedPluginId = () => {
+  const [storedLastUsedPlugin] = useMMKVObject<string | PluginItem>(
+    LAST_USED_PLUGIN,
+  );
+  const lastUsedPluginId = getLastUsedPluginId(storedLastUsedPlugin);
+
+  useEffect(() => {
+    if (lastUsedPluginId && typeof storedLastUsedPlugin !== 'string') {
+      setMMKVObject(LAST_USED_PLUGIN, lastUsedPluginId);
+    }
+  }, [lastUsedPluginId, storedLastUsedPlugin]);
+
+  return lastUsedPluginId;
+};
+
+export const useFilteredInstalledPlugins = () => {
+  const installedPlugins = useInstalledPlugins();
+  const languagesFilter = useLanguagesFilter();
+
+  return useMemo(
+    () => filterInstalledPlugins(installedPlugins, languagesFilter),
+    [installedPlugins, languagesFilter],
+  );
+};
+
+export const useFilteredAvailablePlugins = () => {
+  const availablePlugins = useAvailablePlugins();
+  const installedPlugins = useInstalledPlugins();
+  const languagesFilter = useLanguagesFilter();
+
+  return useMemo(
+    () =>
+      filterAvailablePlugins(
+        availablePlugins,
+        installedPlugins,
+        languagesFilter,
+      ),
+    [availablePlugins, installedPlugins, languagesFilter],
+  );
+};
+
+export const usePluginActions = () => {
+  const setLastUsedPluginId = useCallback((pluginId: string) => {
+    setMMKVObject(LAST_USED_PLUGIN, pluginId);
+  }, []);
+
+  const refreshPlugins = useCallback(
+    async ({ clearUnavailableUpdates = false }: RefreshPluginsOptions = {}) => {
+      legacyFilteredPluginKeys.forEach(key => MMKVStorage.remove(key));
+
+      const installedPlugins = readPluginList(INSTALLED_PLUGINS);
+      const storedLastUsedPlugin = getMMKVObject<unknown>(LAST_USED_PLUGIN);
+      const lastUsedPluginId = getLastUsedPluginId(storedLastUsedPlugin);
+      if (lastUsedPluginId && typeof storedLastUsedPlugin !== 'string') {
+        setMMKVObject(LAST_USED_PLUGIN, lastUsedPluginId);
+      }
+      const fetchedPlugins = await fetchPlugins();
+      const updatedInstalledPlugins = reconcileInstalledPluginUpdates(
+        installedPlugins,
+        fetchedPlugins,
+        clearUnavailableUpdates,
       );
-      setFilteredAvailablePlugins(
-        orderBy(
-          availablePlugins
-            .filter(
-              avalilablePlugin =>
-                !installedPlugins.some(
-                  installedPlugin => installedPlugin.id === avalilablePlugin.id,
-                ),
-            )
-            .filter(plg => filter.includes(plg.lang)),
-          'name',
-        ),
-      );
+
+      if (
+        updatedInstalledPlugins.some(
+          (plugin, index) => plugin !== installedPlugins[index],
+        )
+      ) {
+        setMMKVObject(INSTALLED_PLUGINS, updatedInstalledPlugins);
+      }
+      setMMKVObject(AVAILABLE_PLUGINS, fetchedPlugins);
     },
-    [setFilteredAvailablePlugins, setFilteredInstalledPlugins],
+    [],
   );
 
-  const refreshPlugins = useCallback(() => {
-    const installedPlugins =
-      getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS) || [];
-    return fetchPlugins().then(fetchedPlugins => {
-      fetchedPlugins.filter(plg => {
-        const finded = installedPlugins.find(v => v.id === plg.id);
-        if (finded) {
-          if (newer(plg.version, finded.version)) {
-            finded.hasUpdate = true;
-            finded.iconUrl = plg.iconUrl;
-            finded.url = plg.url;
-            if (finded.id === lastUsedPlugin?.id) {
-              setLastUsedPlugin(finded);
-            }
-          }
-          return false;
-        }
-        return true;
-      });
-      setMMKVObject(INSTALLED_PLUGINS, installedPlugins);
-      setMMKVObject(AVAILABLE_PLUGINS, fetchedPlugins);
-      filterPlugins(languagesFilter);
-    });
-  }, [filterPlugins, languagesFilter, lastUsedPlugin?.id, setLastUsedPlugin]);
+  const toggleLanguageFilter = useCallback((language: string) => {
+    const languagesFilter =
+      getMMKVObject<string[]>(LANGUAGES_FILTER) ?? defaultLanguagesFilter;
+    const updatedFilter = languagesFilter.includes(language)
+      ? languagesFilter.filter(item => item !== language)
+      : [language, ...languagesFilter];
 
-  const toggleLanguageFilter = (lang: string) => {
-    const newFilter = languagesFilter.includes(lang)
-      ? languagesFilter.filter(l => l !== lang)
-      : [lang, ...languagesFilter];
-    setLanguagesFilter(newFilter);
-    filterPlugins(newFilter);
-  };
+    setMMKVObject(LANGUAGES_FILTER, updatedFilter);
+  }, []);
 
-  /**
-   * Variable scope naming
-   * plugin: parameter
-   * _plg: value returned by pluginManager functions
-   * plg: parameter in JS class method callback (.map, .reducer, ...)
-   */
+  const installPlugin = useCallback(async (plugin: PluginItem) => {
+    const installedSource = await installPluginSource(plugin);
 
-  const installPlugin = (plugin: PluginItem) => {
-    return _install(plugin).then(_plg => {
-      if (_plg) {
-        const installedPlugins =
-          getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS) || [];
-        const actualPlugin: PluginItem = {
-          ...plugin,
-          version: _plg.version,
-          hasSettings: !!_plg.pluginSettings,
-        };
-        // safe
-        if (!installedPlugins.some(plg => plg.id === plugin.id)) {
-          setMMKVObject(INSTALLED_PLUGINS, [...installedPlugins, actualPlugin]);
-        }
-        filterPlugins(languagesFilter);
-      } else {
-        throw new Error(
-          getString('browseScreen.installFailed', { name: plugin.name }),
-        );
-      }
-    });
-  };
+    if (!installedSource) {
+      throw new Error(
+        getString('browseScreen.installFailed', { name: plugin.name }),
+      );
+    }
 
-  const uninstallPlugin = (plugin: PluginItem) => {
-    if (lastUsedPlugin?.id === plugin.id) {
+    const installedPlugins = readPluginList(INSTALLED_PLUGINS);
+    if (installedPlugins.some(item => item.id === plugin.id)) {
+      return;
+    }
+
+    const installedPlugin: PluginItem = {
+      ...plugin,
+      version: installedSource.version,
+      hasUpdate: false,
+      hasSettings: !!installedSource.pluginSettings,
+    };
+
+    setMMKVObject(INSTALLED_PLUGINS, [...installedPlugins, installedPlugin]);
+  }, []);
+
+  const uninstallPlugin = useCallback(async (plugin: PluginItem) => {
+    const uninstallPromise = uninstallPluginSource(plugin);
+    const lastUsedPluginId = getLastUsedPluginId(
+      getMMKVObject<unknown>(LAST_USED_PLUGIN),
+    );
+    const pinnedPlugins =
+      getMMKVObject<string[]>(PINNED_PLUGINS) ?? emptyStringList;
+    const installedPlugins = readPluginList(INSTALLED_PLUGINS);
+
+    if (lastUsedPluginId === plugin.id) {
       MMKVStorage.remove(LAST_USED_PLUGIN);
     }
     if (pinnedPlugins.includes(plugin.id)) {
-      setPinnedPlugins(pinnedPlugins.filter(id => id !== plugin.id));
+      setMMKVObject(
+        PINNED_PLUGINS,
+        pinnedPlugins.filter(id => id !== plugin.id),
+      );
     }
-    const installedPlugins =
-      getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS) || [];
     setMMKVObject(
       INSTALLED_PLUGINS,
-      installedPlugins.filter(plg => plg.id !== plugin.id),
+      installedPlugins.filter(item => item.id !== plugin.id),
     );
-    filterPlugins(languagesFilter);
-    return _uninstall(plugin).then(() => {});
-  };
 
-  const updatePlugin = (plugin: PluginItem) => {
-    return _update(plugin).then(_plg => {
-      if (plugin.version === _plg?.version && !__DEV__) {
-        throw new Error('No update found!');
-      }
-      if (_plg) {
-        const installedPlugins =
-          getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS) || [];
-        setMMKVObject<PluginItem[]>(
-          INSTALLED_PLUGINS,
-          installedPlugins.map(plg => {
-            if (plugin.id !== plg.id) {
-              return plg;
-            }
-            const newPlugin: PluginItem = {
-              ...plugin,
-              site: _plg.site,
-              name: _plg.name,
-              version: _plg.version,
-              hasUpdate: false,
-              hasSettings: !!_plg.pluginSettings,
-            };
-            if (newPlugin.id === lastUsedPlugin?.id) {
-              setLastUsedPlugin(newPlugin);
-            }
-            return newPlugin;
-          }),
-        );
-        filterPlugins(languagesFilter);
-        return _plg.version;
-      } else {
-        throw Error(getString('browseScreen.updateFailed'));
-      }
-    });
-  };
+    await uninstallPromise;
+  }, []);
 
-  const togglePinPlugin = useCallback(
-    (pluginId: string) => {
-      if (pinnedPlugins.includes(pluginId)) {
-        setPinnedPlugins(pinnedPlugins.filter(id => id !== pluginId));
-      } else {
-        setPinnedPlugins([...pinnedPlugins, pluginId]);
-      }
-    },
-    [pinnedPlugins, setPinnedPlugins],
+  const updatePlugin = useCallback(async (plugin: PluginItem) => {
+    const updatedSource = await updatePluginSource(plugin);
+
+    if (plugin.version === updatedSource?.version && !__DEV__) {
+      throw new Error('No update found!');
+    }
+    if (!updatedSource) {
+      throw new Error(getString('browseScreen.updateFailed'));
+    }
+
+    const installedPlugins = readPluginList(INSTALLED_PLUGINS);
+    const updatedPlugin: PluginItem = {
+      ...plugin,
+      site: updatedSource.site,
+      name: updatedSource.name,
+      version: updatedSource.version,
+      hasUpdate: false,
+      hasSettings: !!updatedSource.pluginSettings,
+    };
+
+    setMMKVObject(
+      INSTALLED_PLUGINS,
+      installedPlugins.map(item =>
+        item.id === plugin.id ? updatedPlugin : item,
+      ),
+    );
+
+    return updatedSource.version;
+  }, []);
+
+  const togglePinPlugin = useCallback((pluginId: string) => {
+    const pinnedPlugins =
+      getMMKVObject<string[]>(PINNED_PLUGINS) ?? emptyStringList;
+    const updatedPinnedPlugins = pinnedPlugins.includes(pluginId)
+      ? pinnedPlugins.filter(id => id !== pluginId)
+      : [...pinnedPlugins, pluginId];
+
+    setMMKVObject(PINNED_PLUGINS, updatedPinnedPlugins);
+  }, []);
+
+  return useMemo(
+    () => ({
+      setLastUsedPluginId,
+      refreshPlugins,
+      toggleLanguageFilter,
+      installPlugin,
+      uninstallPlugin,
+      updatePlugin,
+      togglePinPlugin,
+    }),
+    [
+      installPlugin,
+      refreshPlugins,
+      setLastUsedPluginId,
+      toggleLanguageFilter,
+      togglePinPlugin,
+      uninstallPlugin,
+      updatePlugin,
+    ],
   );
+};
 
-  const isPinned = useCallback(
-    (pluginId: string) => pinnedPlugins.includes(pluginId),
-    [pinnedPlugins],
-  );
-
-  return {
-    filteredAvailablePlugins,
-    filteredInstalledPlugins,
-    lastUsedPlugin,
-    pinnedPlugins,
-    languagesFilter,
-    setLastUsedPlugin,
-    refreshPlugins,
-    toggleLanguageFilter,
-    installPlugin,
-    uninstallPlugin,
-    updatePlugin,
-    togglePinPlugin,
-    isPinned,
-  };
-}
+export type PluginActions = ReturnType<typeof usePluginActions>;

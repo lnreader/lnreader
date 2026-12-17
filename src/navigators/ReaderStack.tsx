@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -12,26 +12,38 @@ import {
   ReaderStackParamList,
 } from './types';
 import { NovelContextProvider } from '@screens/novel/NovelContext';
+import { useChapterReaderSettings, useTheme } from '@hooks/persisted';
 
 const Stack = createNativeStackNavigator<ReaderStackParamList>();
-
-const stackNavigatorConfig = { headerShown: false };
 
 // @ts-ignore
 const ReaderStack = ({ route }) => {
   const params = useRef(route?.params);
+  const theme = useTheme();
+  // The reader has a background of its own, so the screen is given the same one
+  // to keep the app background from showing while the chapter is pushed.
+  const { theme: readerBackground } = useChapterReaderSettings();
+  // eslint-disable-next-line react-hooks/refs
+  const routeParams = route?.params ?? params.current;
 
   return (
     <NovelContextProvider
       route={
-        (route?.params ?? params.current) as
-          | NovelScreenProps['route']
-          | ChapterScreenProps['route']
+        routeParams as NovelScreenProps['route'] | ChapterScreenProps['route']
       }
     >
-      <Stack.Navigator screenOptions={stackNavigatorConfig}>
+      <Stack.Navigator
+        screenOptions={{
+          contentStyle: { backgroundColor: theme.background },
+          headerShown: false,
+        }}
+      >
         <Stack.Screen name="Novel" component={Novel} />
-        <Stack.Screen name="Chapter" component={Reader} />
+        <Stack.Screen
+          name="Chapter"
+          component={Reader}
+          options={{ contentStyle: { backgroundColor: readerBackground } }}
+        />
       </Stack.Navigator>
     </NovelContextProvider>
   );

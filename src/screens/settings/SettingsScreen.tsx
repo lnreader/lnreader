@@ -1,10 +1,9 @@
-import React from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { Appbar, List, SafeAreaView } from '@components';
 import { useTheme } from '@hooks/persisted';
 
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { SettingsScreenProps } from '@navigators/types';
 
 const SettingsScreen = ({ navigation }: SettingsScreenProps) => {
@@ -39,21 +38,21 @@ const SettingsScreen = ({ navigation }: SettingsScreenProps) => {
           theme={theme}
         />
         <List.Item
-          title={getString('readerSettings.title')}
-          icon="book-open-outline"
+          title={getString('library')}
+          icon="bookshelf"
           onPress={() =>
             navigation.navigate('SettingsStack', {
-              screen: 'ReaderSettings',
+              screen: 'LibrarySettings',
             })
           }
           theme={theme}
         />
         <List.Item
-          title="Translation"
-          icon="translate"
+          title={getString('readerSettings.title')}
+          icon="book-open-outline"
           onPress={() =>
             navigation.navigate('SettingsStack', {
-              screen: 'TranslateSettings',
+              screen: 'ReaderSettings',
             })
           }
           theme={theme}
@@ -66,6 +65,12 @@ const SettingsScreen = ({ navigation }: SettingsScreenProps) => {
               screen: 'RespositorySettings',
             })
           }
+          theme={theme}
+        />
+        <List.Item
+          title="Custom Code"
+          icon="code-braces"
+          onPress={() => navigation.navigate('CustomCode')}
           theme={theme}
         />
         <List.Item
@@ -89,11 +94,31 @@ const SettingsScreen = ({ navigation }: SettingsScreenProps) => {
           theme={theme}
         />
         <List.Item
+          title={getString('translation.settings')}
+          icon="translate"
+          onPress={() =>
+            navigation.navigate('SettingsStack', {
+              screen: 'TranslateSettings',
+            })
+          }
+          theme={theme}
+        />
+        <List.Item
           title={getString('advancedSettings')}
           icon="code-tags"
           onPress={() =>
             navigation.navigate('SettingsStack', {
               screen: 'AdvancedSettings',
+            })
+          }
+          theme={theme}
+        />
+        <List.Item
+          title={getString('genreStats.taxonomyTitle')}
+          icon="tag-multiple-outline"
+          onPress={() =>
+            navigation.navigate('SettingsStack', {
+              screen: 'GenreTaxonomy',
             })
           }
           theme={theme}

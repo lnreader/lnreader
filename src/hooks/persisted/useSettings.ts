@@ -4,10 +4,39 @@ import {
   LibraryFilter,
   LibrarySortOrder,
 } from '@screens/library/constants/constants';
-import { Voice } from 'expo-speech';
+import { TtsEngine, TtsVoice } from '@modules/nitro-tts';
 import { useMMKVObject } from 'react-native-mmkv';
+import { useEffect, useMemo } from 'react';
+import { getMMKVObject } from '@utils/mmkv/mmkv';
+import type { DateFormat } from '@utils/dateFormat';
+import type {
+  AutomaticBackupInterval,
+  AutomaticLibraryUpdateInterval,
+} from '@services/backgroundTasks';
 
 export const APP_SETTINGS = 'APP_SETTINGS';
+
+/**
+ * Cooldown applied between sequential chapter downloads when no override
+ * is configured. Matches the historical hard-coded sleep so installs
+ * upgrading from earlier builds keep the same behaviour.
+ */
+export const DEFAULT_CHAPTER_DOWNLOAD_COOLDOWN_MS = 1000;
+
+/**
+ * Resolve the cooldown without subscribing to changes. Safe to call from
+ * background services and the headless task runner.
+ */
+export const getChapterDownloadCooldownMs = (): number => {
+  const settings = getMMKVObject<AppSettings>(APP_SETTINGS);
+  if (settings?.fastDownload) {
+    return 0;
+  }
+  const ms = settings?.chapterDownloadCooldownMs;
+  return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0
+    ? ms
+    : DEFAULT_CHAPTER_DOWNLOAD_COOLDOWN_MS;
+};
 export const BROWSE_SETTINGS = 'BROWSE_SETTINGS';
 export const LIBRARY_SETTINGS = 'LIBRARY_SETTINGS';
 export const CHAPTER_GENERAL_SETTINGS = 'CHAPTER_GENERAL_SETTINGS';
@@ -30,6 +59,8 @@ export interface AppSettings {
   showLabelsInNav: boolean;
   useFabForContinueReading: boolean;
   disableLoadingAnimations: boolean;
+  dateFormat?: DateFormat;
+  relativeTimestamps?: boolean;
 
   /**
    * Library settings
@@ -42,12 +73,28 @@ export interface AppSettings {
    * Update settings
    */
 
-  onlyUpdateOngoingNovels: boolean;
+  smartUpdateSkipCompleted: boolean;
+  smartUpdateSkipUnstarted: boolean;
+  smartUpdateSkipWithUnread: boolean;
+  automaticLibraryUpdateIntervalHours: AutomaticLibraryUpdateInterval;
+  automaticBackupIntervalHours?: AutomaticBackupInterval;
+  automaticBackupDirectoryUri?: string;
+  automaticBackupDirectoryName?: string;
+  lastAutomaticBackupAt?: number;
   updateLibraryOnLaunch: boolean;
   downloadNewChapters: boolean;
   refreshNovelMetadata: boolean;
+
+  /**
+   * Download settings
+   */
+
+  /** Cooldown between sequential chapter downloads in milliseconds. */
+  chapterDownloadCooldownMs?: number;
+
+  /** When true, skips the per-chapter cooldown for maximum download speed. */
   fastDownload: boolean;
-  showPaginatedChaptersAsOneList: boolean;
+  showPaginatedChaptersAsOneList?: boolean;
 
   /**
    * Novel settings
@@ -55,6 +102,14 @@ export interface AppSettings {
 
   hideBackdrop: boolean;
   defaultChapterSort: ChapterOrderKey;
+
+  /**
+   * Time-tracking settings
+   */
+  /** Whether to actually enable time tracking */
+  timeTrackingEnabled: boolean;
+  /** The timeout after which to consider the user inactive and not track time */
+  inactivityTimeoutMs?: number;
 }
 
 export interface BrowseSettings {
@@ -64,6 +119,14 @@ export interface BrowseSettings {
 }
 
 export interface LibrarySettings {
+  /** User-selected category for newly added novels. */
+  defaultCategoryId?: number;
+  /** Prompt for categories whenever a novel is added to the library. */
+  promptForCategoryOnAdd?: boolean;
+  /** Last category viewed in the library. */
+  lastUsedCategoryId?: number;
+  globalUpdateExcludeCategoryIds?: number[];
+  globalUpdateIncludeCategoryIds?: number[];
   sortOrder?: LibrarySortOrder;
   filter?: LibraryFilter;
   showDownloadBadges?: boolean;
@@ -74,6 +137,51 @@ export interface LibrarySettings {
   incognitoMode?: boolean;
   downloadedOnlyMode?: boolean;
 }
+
+export interface GlobalUpdateCategoryFilters {
+  excludedCategoryIds: number[];
+  includedCategoryIds: number[];
+}
+
+export interface SmartUpdateFilters {
+  skipCompleted: boolean;
+  skipUnstarted: boolean;
+  skipWithUnread: boolean;
+}
+
+const normalizeCategoryIds = (categoryIds?: number[]): number[] =>
+  Array.from(
+    new Set(
+      (categoryIds ?? []).filter(
+        categoryId => Number.isInteger(categoryId) && categoryId > 0,
+      ),
+    ),
+  );
+
+export const getGlobalUpdateCategoryFilters =
+  (): GlobalUpdateCategoryFilters => {
+    const settings = getMMKVObject<LibrarySettings>(LIBRARY_SETTINGS);
+
+    return {
+      excludedCategoryIds: normalizeCategoryIds(
+        settings?.globalUpdateExcludeCategoryIds,
+      ),
+      includedCategoryIds: normalizeCategoryIds(
+        settings?.globalUpdateIncludeCategoryIds,
+      ),
+    };
+  };
+
+export const getLibraryDefaultCategoryId = (): number | undefined => {
+  const settings = getMMKVObject<LibrarySettings>(LIBRARY_SETTINGS);
+  const categoryId = settings?.defaultCategoryId;
+
+  return typeof categoryId === 'number' &&
+    Number.isInteger(categoryId) &&
+    categoryId > 2
+    ? categoryId
+    : undefined;
+};
 
 export interface ChapterGeneralSettings {
   keepScreenOn: boolean;
@@ -111,7 +219,9 @@ export interface ChapterReaderSettings {
   customJS: string;
   customThemes: ReaderTheme[];
   tts?: {
-    voice?: Voice;
+    /** Android only: the selected engine, or the system default when absent. */
+    engine?: TtsEngine;
+    voice?: TtsVoice;
     rate?: number;
     pitch?: number;
     autoPageAdvance?: boolean;
@@ -121,7 +231,22 @@ export interface ChapterReaderSettings {
   epubUseAppTheme: boolean;
   epubUseCustomCSS: boolean;
   epubUseCustomJS: boolean;
+  epubIncludeChapterNumber: boolean;
+  /**
+   * Custom code
+   */
+  replaceText: Record<string, string>;
+  removeText: string[];
+  codeSnippetsCSS: CodeSnippet[];
+  codeSnippetsJS: CodeSnippet[];
 }
+
+type CodeSnippet = {
+  name: string;
+  code: string;
+  lang: 'js' | 'css';
+  active: boolean;
+};
 
 const initialAppSettings: AppSettings = {
   /**
@@ -140,6 +265,8 @@ const initialAppSettings: AppSettings = {
   showLabelsInNav: true,
   useFabForContinueReading: false,
   disableLoadingAnimations: false,
+  dateFormat: 'default',
+  relativeTimestamps: true,
 
   /**
    * Library settings
@@ -152,7 +279,11 @@ const initialAppSettings: AppSettings = {
    * Update settings
    */
 
-  onlyUpdateOngoingNovels: false,
+  smartUpdateSkipCompleted: false,
+  smartUpdateSkipUnstarted: false,
+  smartUpdateSkipWithUnread: false,
+  automaticLibraryUpdateIntervalHours: 0,
+  automaticBackupIntervalHours: 0,
   updateLibraryOnLaunch: false,
   downloadNewChapters: false,
   refreshNovelMetadata: false,
@@ -165,6 +296,12 @@ const initialAppSettings: AppSettings = {
 
   hideBackdrop: false,
   defaultChapterSort: 'positionAsc',
+
+  /**
+   * Time-tracking settings
+   */
+  timeTrackingEnabled: true,
+  inactivityTimeoutMs: 5 * 60 * 1000, // 5 minutes
 };
 
 const initialBrowseSettings: BrowseSettings = {
@@ -213,6 +350,14 @@ export const initialChapterReaderSettings: ChapterReaderSettings = {
   epubUseAppTheme: false,
   epubUseCustomCSS: false,
   epubUseCustomJS: false,
+  epubIncludeChapterNumber: false,
+  /**
+   * Custom code
+   */
+  replaceText: {},
+  removeText: [],
+  codeSnippetsCSS: [],
+  codeSnippetsJS: [],
 };
 
 export const useAppSettings = () => {
@@ -242,6 +387,7 @@ export const useBrowseSettings = () => {
 };
 
 const defaultLibrarySettings: LibrarySettings = {
+  promptForCategoryOnAdd: false,
   showNumberOfNovels: false,
   downloadedOnlyMode: false,
   incognitoMode: false,
@@ -282,19 +428,25 @@ export const useChapterReaderSettings = () => {
   const [storedSettings = initialChapterReaderSettings, setSettings] =
     useMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS);
 
-  // Ensure TTS settings have proper defaults (migration for existing users)
-  const chapterReaderSettings = {
-    ...storedSettings,
-    tts: {
-      ...initialChapterReaderSettings.tts,
-      ...storedSettings.tts,
-      // Explicitly ensure these defaults if undefined
-      autoPageAdvance: storedSettings.tts?.autoPageAdvance ?? false,
-      scrollToTop: storedSettings.tts?.scrollToTop ?? true,
-      rate: storedSettings.tts?.rate ?? 1,
-      pitch: storedSettings.tts?.pitch ?? 1,
-    },
-  };
+  // Ensure TTS settings have proper defaults (migration for existing users).
+  // Memoized because several reader components read these settings, and a new
+  // object on every render invalidates everything derived from them.
+  const chapterReaderSettings = useMemo(
+    () => ({
+      ...initialChapterReaderSettings,
+      ...storedSettings,
+      tts: {
+        ...initialChapterReaderSettings.tts,
+        ...storedSettings.tts,
+        // Explicitly ensure these defaults if undefined
+        autoPageAdvance: storedSettings.tts?.autoPageAdvance ?? false,
+        scrollToTop: storedSettings.tts?.scrollToTop ?? true,
+        rate: storedSettings.tts?.rate ?? 1,
+        pitch: storedSettings.tts?.pitch ?? 1,
+      },
+    }),
+    [storedSettings],
+  );
 
   const setChapterReaderSettings = (values: Partial<ChapterReaderSettings>) =>
     setSettings({ ...chapterReaderSettings, ...values });
@@ -317,6 +469,46 @@ export const useChapterReaderSettings = () => {
       ),
     });
 
+  // Migrate old customCSS/customJS to new CodeSnippet arrays
+  useEffect(() => {
+    const css = storedSettings.customCSS?.trim();
+    const js = storedSettings.customJS?.trim();
+    if (css || js) {
+      const migratedCSS: CodeSnippet[] = css
+        ? [
+            {
+              name: 'Legacy CSS',
+              code: css,
+              lang: 'css' as const,
+              active: storedSettings.epubUseCustomCSS,
+            },
+          ]
+        : [];
+      const migratedJS: CodeSnippet[] = js
+        ? [
+            {
+              name: 'Legacy JS',
+              code: js,
+              lang: 'js' as const,
+              active: storedSettings.epubUseCustomJS,
+            },
+          ]
+        : [];
+      setChapterReaderSettings({
+        customCSS: '',
+        customJS: '',
+        codeSnippetsCSS: [
+          ...migratedCSS,
+          ...(storedSettings.codeSnippetsCSS ?? []),
+        ],
+        codeSnippetsJS: [
+          ...migratedJS,
+          ...(storedSettings.codeSnippetsJS ?? []),
+        ],
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return {
     ...chapterReaderSettings,
     setChapterReaderSettings,

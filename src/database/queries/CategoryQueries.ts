@@ -1,19 +1,30 @@
 import { eq, sql, inArray, and, ne, count } from 'drizzle-orm';
 import { BackupCategory, Category, NovelCategory, CCategory } from '../types';
 import { showToast } from '@utils/showToast';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { dbManager } from '@database/db';
 import {
   categorySchema,
   novelCategorySchema,
   type CategoryRow,
 } from '@database/schema';
+import { BUILT_IN_CATEGORY_IDS } from '@database/constants';
+
+const DEFAULT_CATEGORY_ID = BUILT_IN_CATEGORY_IDS.default;
+
+const normalizeCategoryName = (categoryName: string): string => {
+  const normalizedName = categoryName.trim();
+  if (!normalizedName) {
+    throw new Error('Category name cannot be empty');
+  }
+  return normalizedName;
+};
 
 /**
  * Get all categories with their novel IDs using Drizzle ORM
  */
 export const getCategoriesFromDb = async (): Promise<
-  Array<CategoryRow & { novelIds: string | null }>
+  (CategoryRow & { novelIds: string | null })[]
 > => {
   return await dbManager
     .select({
@@ -90,11 +101,13 @@ export const getCategoriesWithCount = async (
 export const createCategory = async (
   categoryName: string,
 ): Promise<CategoryRow> => {
+  const normalizedName = normalizeCategoryName(categoryName);
+
   return await dbManager.write(async tx => {
     const categoryCount = await tx.$count(categorySchema);
     const row = await tx
       .insert(categorySchema)
-      .values({ name: categoryName, sort: categoryCount + 1 })
+      .values({ name: normalizedName, sort: categoryCount + 1 })
       .returning()
       .get();
     return row;
@@ -152,10 +165,16 @@ export const updateCategory = async (
   categoryId: number,
   categoryName: string,
 ): Promise<void> => {
+  if (categoryId === DEFAULT_CATEGORY_ID) {
+    return;
+  }
+
+  const normalizedName = normalizeCategoryName(categoryName);
+
   await dbManager.write(async tx => {
     await tx
       .update(categorySchema)
-      .set({ name: categoryName })
+      .set({ name: normalizedName })
       .where(eq(categorySchema.id, categoryId))
       .run();
   });
@@ -165,11 +184,16 @@ export const updateCategory = async (
  * Check if a category name already exists using Drizzle ORM
  */
 export const isCategoryNameDuplicate = (categoryName: string): boolean => {
+  const normalizedName = categoryName.trim();
+  if (!normalizedName) {
+    return false;
+  }
+
   const result = dbManager.getSync(
     dbManager
       .select({ id: categorySchema.id })
       .from(categorySchema)
-      .where(eq(categorySchema.name, categoryName)),
+      .where(eq(categorySchema.name, normalizedName)),
   );
 
   return !!result;
@@ -186,10 +210,10 @@ export const updateCategoryOrderInDb = async (
   }
 
   await dbManager.write(async tx => {
-    for (const category of categories) {
+    for (const [index, category] of categories.entries()) {
       await tx
         .update(categorySchema)
-        .set({ sort: category.sort })
+        .set({ sort: index + 1 })
         .where(eq(categorySchema.id, category.id))
         .run();
     }
@@ -209,39 +233,57 @@ export const getAllNovelCategories = async (): Promise<NovelCategory[]> => {
  */
 export const _restoreCategory = async (
   category: BackupCategory,
-): Promise<void> => {
-  await dbManager.write(async tx => {
-    // Delete existing category with same id or sort
-    await tx
-      .delete(categorySchema)
-      .where(
-        sql`${categorySchema.id} = ${category.id} OR ${categorySchema.sort} = ${category.sort}`,
-      )
-      .run();
+  novelIdMap?: ReadonlyMap<number, number>,
+): Promise<number> => {
+  return dbManager.write(async tx => {
+    const isDefaultCategory = category.id === DEFAULT_CATEGORY_ID;
+    const normalizedName = isDefaultCategory
+      ? undefined
+      : normalizeCategoryName(category.name);
+    const existingByName = normalizedName
+      ? await tx
+          .select({ id: categorySchema.id })
+          .from(categorySchema)
+          .where(eq(categorySchema.name, normalizedName))
+          .get()
+      : undefined;
+    const existingDefault =
+      existingByName || !isDefaultCategory
+        ? undefined
+        : await tx
+            .select({ id: categorySchema.id })
+            .from(categorySchema)
+            .where(eq(categorySchema.id, DEFAULT_CATEGORY_ID))
+            .get();
 
-    // Insert the category
-    await tx
-      .insert(categorySchema)
-      .values({
-        id: category.id,
-        name: category.name,
-        sort: category.sort,
-      })
-      .onConflictDoNothing()
-      .run();
+    let categoryId = existingByName?.id ?? existingDefault?.id;
+    if (!categoryId) {
+      const restoredCategory = await tx
+        .insert(categorySchema)
+        .values({
+          name: normalizedName ?? getString('categories.default'),
+          sort: category.sort,
+        })
+        .returning({ id: categorySchema.id })
+        .get();
+      categoryId = restoredCategory.id;
+    }
 
     // Insert novel-category associations
     if (category.novelIds && category.novelIds.length > 0) {
-      for (const novelId of category.novelIds) {
+      for (const backupNovelId of category.novelIds) {
+        const novelId = novelIdMap?.get(backupNovelId) ?? backupNovelId;
         await tx
           .insert(novelCategorySchema)
           .values({
-            categoryId: category.id,
+            categoryId,
             novelId: novelId,
           })
           .onConflictDoNothing()
           .run();
       }
     }
+
+    return categoryId;
   });
 };

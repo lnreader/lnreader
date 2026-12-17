@@ -12,8 +12,14 @@ import {
   insertTestCategory,
   clearAllTables,
 } from './testData';
-import { categorySchema, novelCategorySchema } from '@database/schema';
-import { eq, sql } from 'drizzle-orm';
+import {
+  categorySchema,
+  chapterSchema,
+  novelCategorySchema,
+  novelSchema,
+} from '@database/schema';
+import { eq } from 'drizzle-orm';
+import { BUILT_IN_CATEGORY_IDS } from '@database/constants';
 
 import {
   getAllNovels,
@@ -29,12 +35,20 @@ import {
   pickCustomNovelCover,
   updateNovelCategoryById,
   updateNovelCategories,
+  _restoreNovelAndChapters,
 } from '../NovelQueries';
+
+const mockGetLibraryDefaultCategoryId = jest.fn<number | undefined, []>();
+
+jest.mock('@hooks/persisted/useSettings', () => ({
+  getLibraryDefaultCategoryId: () => mockGetLibraryDefaultCategoryId(),
+}));
 
 describe('NovelQueries', () => {
   beforeEach(() => {
     const testDb = setupTestDatabase();
     clearAllTables(testDb);
+    mockGetLibraryDefaultCategoryId.mockReturnValue(undefined);
   });
 
   afterAll(() => {
@@ -171,7 +185,7 @@ describe('NovelQueries', () => {
       expect(Boolean(novel?.inLibrary)).toBe(false);
     });
 
-    it('should assign default category when adding to library', async () => {
+    it('should fall back to the built-in default category by ID', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, {
         inLibrary: false,
@@ -179,12 +193,16 @@ describe('NovelQueries', () => {
         pluginId: 'test-plugin',
       });
 
-      // Get default category (sort = 1)
-      const defaultCategory = await testDb.drizzleDb
-        .select()
-        .from(categorySchema)
-        .where(sql`${categorySchema.sort} = 1`)
-        .get();
+      await testDb.drizzleDb
+        .update(categorySchema)
+        .set({ sort: 0 })
+        .where(eq(categorySchema.id, BUILT_IN_CATEGORY_IDS.default))
+        .run();
+      await testDb.drizzleDb
+        .update(categorySchema)
+        .set({ sort: 1 })
+        .where(eq(categorySchema.id, BUILT_IN_CATEGORY_IDS.local))
+        .run();
 
       await switchNovelToLibraryQuery('/test/novel', 'test-plugin');
 
@@ -195,10 +213,136 @@ describe('NovelQueries', () => {
         .all();
 
       expect(associations.length).toBeGreaterThan(0);
+      expect(
+        associations.some(
+          association =>
+            association.categoryId === BUILT_IN_CATEGORY_IDS.default,
+        ),
+      ).toBe(true);
+      expect(
+        associations.some(
+          association => association.categoryId === BUILT_IN_CATEGORY_IDS.local,
+        ),
+      ).toBe(false);
+    });
+
+    it('should assign the user-selected default category', async () => {
+      const testDb = getTestDb();
+      const categoryId = await insertTestCategory(testDb, {
+        name: 'Preferred Category',
+      });
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: false,
+        path: '/test/preferred-category',
+        pluginId: 'test-plugin',
+      });
+      mockGetLibraryDefaultCategoryId.mockReturnValue(categoryId);
+
+      await switchNovelToLibraryQuery(
+        '/test/preferred-category',
+        'test-plugin',
+      );
+
+      const associations = await testDb.drizzleDb
+        .select()
+        .from(novelCategorySchema)
+        .where(eq(novelCategorySchema.novelId, novelId))
+        .all();
 
       expect(
-        associations.some(a => a.categoryId === (defaultCategory?.id ?? -1)),
-      ).toBe(!!defaultCategory);
+        associations.some(association => association.categoryId === categoryId),
+      ).toBe(true);
+    });
+
+    it('should assign the categories selected while adding', async () => {
+      const testDb = getTestDb();
+      const firstCategoryId = await insertTestCategory(testDb, {
+        name: 'First selected category',
+      });
+      const secondCategoryId = await insertTestCategory(testDb, {
+        name: 'Second selected category',
+      });
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: false,
+        path: '/test/selected-categories',
+        pluginId: 'test-plugin',
+      });
+
+      await switchNovelToLibraryQuery(
+        '/test/selected-categories',
+        'test-plugin',
+        [firstCategoryId, secondCategoryId],
+      );
+
+      const associations = await testDb.drizzleDb
+        .select()
+        .from(novelCategorySchema)
+        .where(eq(novelCategorySchema.novelId, novelId))
+        .all();
+
+      expect(associations.map(association => association.categoryId)).toEqual([
+        firstCategoryId,
+        secondCategoryId,
+      ]);
+    });
+
+    it('should use the built-in default when no categories are selected', async () => {
+      const testDb = getTestDb();
+      const previousDefaultCategoryId = await insertTestCategory(testDb, {
+        name: 'Previous default category',
+      });
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: false,
+        path: '/test/no-selected-categories',
+        pluginId: 'test-plugin',
+      });
+      mockGetLibraryDefaultCategoryId.mockReturnValue(
+        previousDefaultCategoryId,
+      );
+
+      await switchNovelToLibraryQuery(
+        '/test/no-selected-categories',
+        'test-plugin',
+        [],
+      );
+
+      const associations = await testDb.drizzleDb
+        .select()
+        .from(novelCategorySchema)
+        .where(eq(novelCategorySchema.novelId, novelId))
+        .all();
+
+      expect(associations.map(association => association.categoryId)).toEqual([
+        BUILT_IN_CATEGORY_IDS.default,
+      ]);
+    });
+
+    it('should fall back when the selected category no longer exists', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, {
+        inLibrary: false,
+        path: '/test/missing-preferred-category',
+        pluginId: 'test-plugin',
+      });
+      mockGetLibraryDefaultCategoryId.mockReturnValue(999);
+
+      await switchNovelToLibraryQuery(
+        '/test/missing-preferred-category',
+        'test-plugin',
+      );
+
+      const associations = await testDb.drizzleDb
+        .select()
+        .from(novelCategorySchema)
+        .where(eq(novelCategorySchema.novelId, novelId))
+        .all();
+
+      expect(
+        associations.some(
+          association =>
+            association.categoryId === BUILT_IN_CATEGORY_IDS.default,
+        ),
+      ).toBe(true);
     });
   });
 
@@ -316,6 +460,73 @@ describe('NovelQueries', () => {
     });
   });
 
+  describe('_restoreNovelAndChapters', () => {
+    it('does not replace an unrelated novel when backup IDs collide', async () => {
+      const testDb = getTestDb();
+      await insertTestNovel(testDb, {
+        path: '/existing/novel',
+        pluginId: 'existing-plugin',
+        name: 'Existing Novel',
+        inLibrary: true,
+      });
+
+      const mapping = await _restoreNovelAndChapters({
+        id: 1,
+        path: '/restored/novel',
+        pluginId: 'restored-plugin',
+        name: 'Restored Novel',
+        cover: null,
+        summary: null,
+        author: null,
+        artist: null,
+        status: 'Ongoing',
+        genres: null,
+        inLibrary: true,
+        isLocal: false,
+        totalPages: 0,
+        chapters: [
+          {
+            id: 10,
+            novelId: 1,
+            path: '/restored/chapter-1',
+            name: 'Chapter 1',
+            releaseTime: null,
+            readTime: null,
+            bookmark: false,
+            unread: true,
+            isDownloaded: true,
+            updatedTime: null,
+            chapterNumber: 1,
+            page: '1',
+            progress: null,
+            position: 0,
+            scanlator: null,
+            timeSpent: 0,
+          },
+        ],
+      });
+
+      expect(mapping.restoredNovelId).not.toBe(1);
+      expect(
+        (await getNovelByPath('/existing/novel', 'existing-plugin'))?.name,
+      ).toBe('Existing Novel');
+      expect(
+        (await getNovelByPath('/restored/novel', 'restored-plugin'))?.id,
+      ).toBe(mapping.restoredNovelId);
+      const restoredChapters = await testDb.drizzleDb
+        .select()
+        .from(chapterSchema)
+        .where(eq(chapterSchema.novelId, mapping.restoredNovelId))
+        .all();
+      expect(mapping.chapters).toEqual([
+        {
+          backupChapterId: 10,
+          restoredChapterId: restoredChapters[0].id,
+        },
+      ]);
+    });
+  });
+
   describe('updateNovelInfo', () => {
     it('should update novel information', async () => {
       const testDb = getTestDb();
@@ -395,6 +606,30 @@ describe('NovelQueries', () => {
   });
 
   describe('updateNovelCategories', () => {
+    it('should add a novel to the library with only the selected categories', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: false });
+      const categoryId = await insertTestCategory(testDb, {
+        name: 'Selected Category',
+      });
+
+      await updateNovelCategories([novelId], [categoryId]);
+
+      const novel = await testDb.drizzleDb
+        .select()
+        .from(novelSchema)
+        .where(eq(novelSchema.id, novelId))
+        .get();
+      const associations = await testDb.drizzleDb
+        .select()
+        .from(novelCategorySchema)
+        .where(eq(novelCategorySchema.novelId, novelId))
+        .all();
+
+      expect(Boolean(novel?.inLibrary)).toBe(true);
+      expect(associations.map(item => item.categoryId)).toEqual([categoryId]);
+    });
+
     it('should update categories for multiple novels', async () => {
       const testDb = getTestDb();
       const novelId1 = await insertTestNovel(testDb, { inLibrary: true });

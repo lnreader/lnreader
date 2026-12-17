@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect } from 'react';
-import { FlatList, StyleSheet } from 'react-native';
+import { useCallback, useEffect } from 'react';
+import { FlatList, ListRenderItemInfo, StyleSheet } from 'react-native';
 import { FAB, Portal } from 'react-native-paper';
 
 import { Appbar, EmptyView, SafeAreaView } from '@components';
@@ -7,22 +7,20 @@ import { Appbar, EmptyView, SafeAreaView } from '@components';
 import {
   createRepository,
   isRepoUrlDuplicated,
+  setRepositoryEnabled,
   updateRepository,
 } from '@database/queries/RepositoryQueries';
 import { Repository } from '@database/types';
-import { useBackHandler, useBoolean } from '@hooks/index';
-import { usePlugins, useTheme } from '@hooks/persisted';
-import { getString } from '@strings/translations';
+import { useBoolean } from '@hooks/index';
+import { usePluginActions, useTheme } from '@hooks/persisted';
+import { getString } from '@i18n/translations';
 
 import AddRepositoryModal from './components/AddRepositoryModal';
 import RepositoryCard from './components/RepositoryCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  RespositorySettingsScreenProps,
-  RootStackParamList,
-} from '@navigators/types';
+import { RespositorySettingsScreenProps } from '@navigators/types';
 import { showToast } from '@utils/showToast';
-import { useLiveQuery } from '@database/manager/manager';
+import { useLiveQuery } from '@database/manager/liveQuery';
 import { repositorySchema } from '@database/schema';
 import { dbManager } from '@database/db';
 
@@ -32,7 +30,7 @@ const SettingsBrowseScreen = ({
 }: RespositorySettingsScreenProps) => {
   const theme = useTheme();
   const { bottom, right } = useSafeAreaInsets();
-  const { refreshPlugins } = usePlugins();
+  const { refreshPlugins } = usePluginActions();
 
   const repositories = useLiveQuery(dbManager.select().from(repositorySchema), [
     { table: 'Repository' },
@@ -67,29 +65,46 @@ const SettingsBrowseScreen = ({
     [refreshPlugins],
   );
 
+  const toggleRepository = useCallback(
+    async (repository: Repository) => {
+      try {
+        await setRepositoryEnabled(repository.id, !repository.enabled);
+        await refreshPlugins({
+          clearUnavailableUpdates: repository.enabled,
+        });
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : String(error));
+      }
+    },
+    [refreshPlugins],
+  );
+
+  const renderRepository = useCallback(
+    ({ item }: ListRenderItemInfo<Repository>) => (
+      <RepositoryCard
+        repository={item}
+        refetchRepositories={refreshPlugins}
+        toggleRepository={toggleRepository}
+        upsertRepository={upsertRepository}
+      />
+    ),
+    [refreshPlugins, toggleRepository, upsertRepository],
+  );
+
   useEffect(() => {
     if (params?.url) {
       upsertRepository(params.url);
     }
   }, [params, upsertRepository]);
 
-  useBackHandler(() => {
-    if (!navigation.canGoBack()) {
-      navigation.popTo<keyof RootStackParamList>('BottomNavigator');
-      return true;
-    }
-    return false;
-  });
-
   return (
     <SafeAreaView excludeTop>
       <Appbar
-        title={'Repositories'}
+        title={getString('browseScreen.repositories')}
         handleGoBack={() => {
           if (navigation.canGoBack()) {
             navigation.goBack();
           }
-          navigation.popTo<keyof RootStackParamList>('BottomNavigator');
         }}
         theme={theme}
       />
@@ -97,13 +112,8 @@ const SettingsBrowseScreen = ({
       <FlatList
         data={repositories}
         contentContainerStyle={styles.contentCtn}
-        renderItem={({ item }) => (
-          <RepositoryCard
-            repository={item}
-            refetchRepositories={() => {}}
-            upsertRepository={upsertRepository}
-          />
-        )}
+        keyExtractor={repository => repository.id.toString()}
+        renderItem={renderRepository}
         ListEmptyComponent={
           <EmptyView
             icon="Σ(ಠ_ಠ)"

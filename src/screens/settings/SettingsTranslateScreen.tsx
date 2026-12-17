@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Portal, Text, TextInput } from 'react-native-paper';
-import { Appbar, Button, List, Modal, SafeAreaView } from '@components';
+import { useState, useEffect } from 'react';
+import { ScrollView, StyleSheet, View, TouchableOpacity } from 'react-native';
+import { Portal, Text, TextInput, Modal } from 'react-native-paper';
+import { Appbar, Button, List, SafeAreaView } from '@components';
 import { useTheme, useTranslateSettings } from '@hooks/persisted';
+import { ToggleButton } from '@components/Common/ToggleButton';
 import {
   getProviderApiKey,
   setProviderApiKey,
@@ -10,9 +11,10 @@ import {
 import {
   LanguagePickerModal,
   LANGUAGES,
+  COLOR_PRESETS,
 } from '@screens/reader/components/ReaderBottomSheet/TranslateTab';
 import SettingSwitch from './components/SettingSwitch';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { PROVIDER_LIST, ProviderId } from '@services/translate/types';
 import { showToast } from '@utils/showToast';
 
@@ -45,6 +47,10 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
     translateMode,
     translateTargetLanguage,
     translateProvider,
+    translateColor,
+    translateItalic,
+    translateUnderline,
+    translateTextAlign,
     deeplPlan,
     microsoftRegion,
     setTranslateSettings,
@@ -139,23 +145,184 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
                 {getString('translation.defaultTranslationLayout')}
               </List.SubHeader>
 
-              <List.Item
-                title={getString('translation.dualText')}
-                description={getString('translation.dualTextDesc')}
-                onPress={() => setTranslateSettings({ translateMode: 'dual' })}
-                right={translateMode === 'dual' ? 'check' : undefined}
+              <View style={styles.segmentedRow}>
+                <Text style={[styles.label, { color: theme.onSurface }]}>
+                  {getString('translation.translationMode')}
+                </Text>
+                <View style={styles.modesContainer}>
+                  <TouchableOpacity
+                    style={[
+                      styles.modeButton,
+                      { borderColor: theme.outline },
+                      translateMode === 'dual' && {
+                        backgroundColor: theme.primary,
+                        borderColor: theme.primary,
+                      },
+                    ]}
+                    onPress={() =>
+                      setTranslateSettings({ translateMode: 'dual' })
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.modeButtonText,
+                        {
+                          color:
+                            translateMode === 'dual'
+                              ? theme.onPrimary
+                              : theme.onSurface,
+                        },
+                      ]}
+                    >
+                      {getString('translation.dualText')}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.modeButton,
+                      { borderColor: theme.outline },
+                      translateMode === 'translated' && {
+                        backgroundColor: theme.primary,
+                        borderColor: theme.primary,
+                      },
+                    ]}
+                    onPress={() =>
+                      setTranslateSettings({ translateMode: 'translated' })
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.modeButtonText,
+                        {
+                          color:
+                            translateMode === 'translated'
+                              ? theme.onPrimary
+                              : theme.onSurface,
+                        },
+                      ]}
+                    >
+                      {getString('translation.translatedOnly')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.segmentedRowNoPadding}>
+                <Text style={[styles.label, { color: theme.onSurface }]}>
+                  {getString('readerScreen.bottomSheet.textAlign')}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.modesContainerScrollable}
+                >
+                  <ToggleButton
+                    selected={translateTextAlign === 'origin'}
+                    icon="format-clear"
+                    theme={theme}
+                    onPress={() =>
+                      setTranslateSettings({ translateTextAlign: 'origin' })
+                    }
+                  />
+                  <ToggleButton
+                    selected={translateTextAlign === 'left'}
+                    icon="format-align-left"
+                    theme={theme}
+                    onPress={() =>
+                      setTranslateSettings({ translateTextAlign: 'left' })
+                    }
+                  />
+                  <ToggleButton
+                    selected={translateTextAlign === 'center'}
+                    icon="format-align-center"
+                    theme={theme}
+                    onPress={() =>
+                      setTranslateSettings({ translateTextAlign: 'center' })
+                    }
+                  />
+                  <ToggleButton
+                    selected={translateTextAlign === 'right'}
+                    icon="format-align-right"
+                    theme={theme}
+                    onPress={() =>
+                      setTranslateSettings({ translateTextAlign: 'right' })
+                    }
+                  />
+                  <ToggleButton
+                    selected={translateTextAlign === 'justify'}
+                    icon="format-align-justify"
+                    theme={theme}
+                    onPress={() =>
+                      setTranslateSettings({ translateTextAlign: 'justify' })
+                    }
+                  />
+                </ScrollView>
+              </View>
+
+              <List.Divider theme={theme} />
+              <List.SubHeader theme={theme}>
+                {getString('translation.translationTypography')}
+              </List.SubHeader>
+
+              <SettingSwitch
+                label={getString('translation.italicText')}
+                value={translateItalic}
+                onPress={() =>
+                  setTranslateSettings({ translateItalic: !translateItalic })
+                }
                 theme={theme}
               />
 
-              <List.Item
-                title={getString('translation.translatedOnly')}
-                description={getString('translation.translatedOnlyDesc')}
+              <SettingSwitch
+                label={getString('translation.underlinedText')}
+                value={translateUnderline}
                 onPress={() =>
-                  setTranslateSettings({ translateMode: 'translated' })
+                  setTranslateSettings({
+                    translateUnderline: !translateUnderline,
+                  })
                 }
-                right={translateMode === 'translated' ? 'check' : undefined}
                 theme={theme}
               />
+
+              <View style={styles.colorRow}>
+                <Text style={[styles.colorLabel, { color: theme.onSurface }]}>
+                  {getString('translation.textColor')}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.colorList}
+                >
+                  {COLOR_PRESETS.map(color => (
+                    <TouchableOpacity
+                      key={color}
+                      style={[
+                        styles.colorButton,
+                        color !== 'inherit' && { backgroundColor: color },
+                        translateColor === color && styles.colorButtonActive,
+                        translateColor === color && {
+                          borderColor: theme.primary,
+                        },
+                        color === 'inherit' && styles.colorButtonInherit,
+                      ]}
+                      onPress={() =>
+                        setTranslateSettings({ translateColor: color })
+                      }
+                    >
+                      {color === 'inherit' && (
+                        <Text
+                          style={[
+                            styles.colorButtonLabel,
+                            { color: theme.onSurfaceVariant },
+                          ]}
+                        >
+                          Org
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
 
               <List.Divider theme={theme} />
               <List.SubHeader theme={theme}>
@@ -237,6 +404,10 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
         <Modal
           visible={providerModalVisible}
           onDismiss={() => setProviderModalVisible(false)}
+          contentContainerStyle={[
+            styles.modalContent,
+            { backgroundColor: theme.surface },
+          ]}
         >
           <Text style={[styles.modalTitle, { color: theme.onSurface }]}>
             {getString('translation.selectProvider')}
@@ -266,6 +437,10 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
         <Modal
           visible={apiKeyModalVisible}
           onDismiss={() => setApiKeyModalVisible(false)}
+          contentContainerStyle={[
+            styles.modalContent,
+            { backgroundColor: theme.surface },
+          ]}
         >
           <Text style={[styles.modalTitle, { color: theme.onSurface }]}>
             {getString('translation.apiKey')} — {currentProvider.label}
@@ -309,7 +484,11 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
         <Modal
           visible={regionModalVisible}
           onDismiss={() => setRegionModalVisible(false)}
-          contentContainerStyle={styles.scrollModal}
+          contentContainerStyle={[
+            styles.modalContent,
+            styles.scrollModal,
+            { backgroundColor: theme.surface },
+          ]}
         >
           <Text style={[styles.modalTitle, { color: theme.onSurface }]}>
             {getString('translation.microsoftRegion')}
@@ -353,6 +532,10 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
         <Modal
           visible={customRegionModalVisible}
           onDismiss={() => setCustomRegionModalVisible(false)}
+          contentContainerStyle={[
+            styles.modalContent,
+            { backgroundColor: theme.surface },
+          ]}
         >
           <Text style={[styles.modalTitle, { color: theme.onSurface }]}>
             Custom Azure Region
@@ -397,6 +580,12 @@ export default SettingsTranslateScreen;
 
 const styles = StyleSheet.create({
   paddingBottom: { paddingBottom: 32 },
+  modalContent: {
+    margin: 20,
+    borderRadius: 8,
+    padding: 20,
+    maxHeight: '80%',
+  },
   modalTitle: {
     fontSize: 24,
     marginBottom: 16,
@@ -425,5 +614,75 @@ const styles = StyleSheet.create({
   },
   regionScrollList: {
     marginTop: 8,
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  segmentedRowNoPadding: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingRight: 0,
+  },
+  colorRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  modesContainer: {
+    flexDirection: 'row',
+  },
+  modesContainerScrollable: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    gap: 8,
+    paddingRight: 16,
+  },
+  modeButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginLeft: 8,
+  },
+  modeButtonText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  colorList: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  colorButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    marginHorizontal: 4,
+  },
+  colorButtonInherit: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  colorButtonLabel: {
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  colorButtonActive: {
+    borderWidth: 2,
+  },
+  label: {
+    fontSize: 16,
+  },
+  colorLabel: {
+    fontSize: 16,
+    marginRight: 16,
   },
 });

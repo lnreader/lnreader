@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { debounce } from 'lodash-es';
+import debounce from 'lodash-es/debounce';
 
 import { NovelItem, PluginItem } from '@plugins/types';
 import { getPlugin } from '@plugins/pluginManager';
-import { useBrowseSettings, usePlugins } from '@hooks/persisted';
+import {
+  useBrowseSettings,
+  useFilteredInstalledPlugins,
+} from '@hooks/persisted';
 import { useFocusEffect } from '@react-navigation/native';
+import { resolveSharedUrl } from '@services/share/resolveSharedUrl';
 
 interface Props {
   defaultSearchText?: string;
@@ -39,7 +43,7 @@ export const useGlobalSearch = ({
     }, []),
   );
 
-  const { filteredInstalledPlugins } = usePlugins();
+  const filteredInstalledPlugins = useFilteredInstalledPlugins();
 
   const [searchResults, setSearchResults] = useState<GlobalSearchResult[]>([]);
   const [progress, setProgress] = useState(0);
@@ -153,13 +157,18 @@ export const useGlobalSearch = ({
   );
 
   const debouncedGlobalSearch = useMemo(
-    () => debounce(globalSearch, 300),
+    () => debounce(globalSearch, 300), // eslint-disable-line react-hooks/refs
     [globalSearch],
   );
 
   useEffect(() => {
     if (defaultSearchText) {
-      debouncedGlobalSearch(defaultSearchText);
+      // URL text is handled by the screen's explicit submit flow
+      // (button / keyboard submit); never search or navigate for it.
+      const sharedUrlResult = resolveSharedUrl(defaultSearchText);
+      if (!sharedUrlResult) {
+        debouncedGlobalSearch(defaultSearchText);
+      }
     }
 
     return () => {

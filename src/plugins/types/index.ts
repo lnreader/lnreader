@@ -59,6 +59,7 @@ export interface ChapterItem {
   chapterNumber?: number;
   releaseTime?: string;
   page?: string;
+  scanlator?: string | string[];
 }
 
 export enum NovelStatus {
@@ -69,6 +70,8 @@ export enum NovelStatus {
   PublishingFinished = 'Publishing Finished',
   Cancelled = 'Cancelled',
   OnHiatus = 'On Hiatus',
+  STUB = 'STUB',
+  Inactive = 'Inactive',
 }
 
 export interface SourceNovel extends NovelItem {

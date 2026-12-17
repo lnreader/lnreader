@@ -1,13 +1,10 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { getString } from '@strings/translations';
+import { getString } from '@i18n/translations';
 import { Appbar } from 'react-native-paper';
 import { Menu as DefaultMenu } from '@components';
 import { ThemeColors } from '@theme/types';
 import Animated, {
-  FadeIn,
-  FadeOut,
   SharedValue,
-  SlideInUp,
   SlideOutUp,
   interpolateColor,
   useAnimatedStyle,
@@ -22,7 +19,32 @@ import {
   LANGUAGES,
 } from '@screens/reader/components/ReaderBottomSheet/TranslateTab';
 
-const AnimatedAppbarAction = Animated.createAnimatedComponent(Appbar.Action);
+const NovelAppbarAction = memo(
+  ({
+    icon,
+    onPress,
+    theme,
+    style,
+    size = 24,
+  }: {
+    icon: MaterialDesignIconName;
+    onPress: () => void;
+    theme: ThemeColors;
+    style?: StyleProp<ViewStyle>;
+    size?: number;
+  }) => {
+    const appbarTheme = useMemo(() => ({ colors: theme }), [theme]);
+    return (
+      <Appbar.Action
+        theme={appbarTheme}
+        icon={icon}
+        onPress={onPress}
+        style={style}
+        size={size}
+      />
+    );
+  },
+);
 
 const Menu = React.memo(
   ({
@@ -80,32 +102,41 @@ const NovelAppbar = ({
   theme,
   isLocal,
   downloadChapters,
-  translateChapters,
-  clearNovelTranslations,
   deleteChapters,
   showEditInfoModal,
   downloadCustomChapterModal,
   setCustomNovelCover,
   goBack,
   shareNovel,
+  refreshNovel,
+  editCategories,
   showJumpToChapterModal,
   headerOpacity,
+  hideActions = false,
+  translateChapters,
+  clearNovelTranslations,
 }: {
   novel: NovelInfo | undefined;
   theme: ThemeColors;
   isLocal: boolean | undefined;
   downloadChapters: (amount: number | 'all' | 'unread') => void;
-  translateChapters: (amount: 'all' | 'unread') => void;
-  clearNovelTranslations: () => void;
   deleteChapters: () => void;
   showEditInfoModal: React.Dispatch<React.SetStateAction<boolean>>;
   downloadCustomChapterModal: () => void;
   setCustomNovelCover: () => Promise<void>;
   goBack: () => void;
   shareNovel: () => void;
+  refreshNovel: () => void;
+  editCategories: () => void;
   showJumpToChapterModal: (arg: boolean) => void;
   headerOpacity: SharedValue<number>;
+  hideActions?: boolean;
+  translateChapters: (amount: 'all' | 'unread') => void;
+  clearNovelTranslations: () => void;
 }) => {
+  const { translateEnabled, translateTargetLanguage, setTranslateSettings } =
+    useTranslateSettings();
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const headerOpacityStyle = useAnimatedStyle(() => {
     const backgroundColor = interpolateColor(
       headerOpacity.value,
@@ -117,32 +148,20 @@ const NovelAppbar = ({
     };
   });
 
-  const { translateEnabled, translateTargetLanguage, setTranslateSettings } =
-    useTranslateSettings();
   const [downloadMenu, showDownloadMenu] = useState(false);
   const [extraMenu, showExtraMenu] = useState(false);
-  const [languageModalVisible, setLanguageModalVisible] = useState(false);
 
   const appbarTheme = useMemo(() => ({ colors: theme }), [theme]);
 
-  const AppbarAction = useCallback(
-    (props: {
-      icon: MaterialDesignIconName;
-      onPress: () => void;
-      style?: StyleProp<ViewStyle>;
-      size?: number;
-    }) => {
-      return (
-        <AnimatedAppbarAction
-          entering={FadeIn.duration(250)}
-          exiting={FadeOut.delay(50).duration(250)}
-          theme={appbarTheme}
-          size={24}
-          {...props}
-        />
-      );
-    },
-    [appbarTheme],
+  const renderExportIcon = useCallback(
+    (onPress: () => void) => (
+      <NovelAppbarAction
+        theme={theme}
+        icon="file-export-outline"
+        onPress={onPress}
+      />
+    ),
+    [theme],
   );
 
   const downloadMenuItems = useMemo(() => {
@@ -178,13 +197,28 @@ const NovelAppbar = ({
     ];
   }, [deleteChapters, downloadChapters, downloadCustomChapterModal]);
 
-  const openDlMenu = useCallback(() => showDownloadMenu(true), []);
-  const closeDlMenu = useCallback(() => showDownloadMenu(false), []);
-  const openExtraMenu = useCallback(() => showExtraMenu(true), []);
-  const closeExtraMenu = useCallback(() => showExtraMenu(false), []);
+  const extraMenuItems = useMemo(() => {
+    const items = [];
 
-  const extraMenuItems = useMemo(
-    () => [
+    if (!isLocal) {
+      items.push({
+        label: getString('webview.refresh'),
+        onPress: refreshNovel,
+      });
+    }
+
+    if (novel?.inLibrary) {
+      items.push({
+        label: getString('categories.header'),
+        onPress: editCategories,
+      });
+    }
+
+    items.push(
+      {
+        label: getString('webview.share'),
+        onPress: shareNovel,
+      },
       {
         label: getString('novelScreen.edit.info'),
         onPress: () => showEditInfoModal(true),
@@ -193,60 +227,62 @@ const NovelAppbar = ({
         label: getString('novelScreen.edit.cover'),
         onPress: () => setCustomNovelCover(),
       },
-      ...(translateEnabled
-        ? [
-            {
-              label: getString('novelScreen.translateAll'),
-              onPress: () => {
-                translateChapters('all');
-                closeExtraMenu();
-              },
-            },
-            {
-              label: getString('novelScreen.translateUnread'),
-              onPress: () => {
-                translateChapters('unread');
-                closeExtraMenu();
-              },
-            },
-            {
-              label: getString('novelScreen.removeTranslations'),
-              onPress: () => {
-                clearNovelTranslations();
-                closeExtraMenu();
-              },
-            },
-            {
-              label: getString('translation.translateTo', {
-                lang:
-                  LANGUAGES.find(l => l.code === translateTargetLanguage)
-                    ?.label || translateTargetLanguage.toUpperCase(),
-              }),
-              onPress: () => setLanguageModalVisible(true),
-            },
-            {
-              label: getString('translation.disableTranslation'),
-              onPress: () => setTranslateSettings({ translateEnabled: false }),
-            },
-          ]
-        : [
-            {
-              label: getString('translation.enableTranslation'),
-              onPress: () => setTranslateSettings({ translateEnabled: true }),
-            },
-          ]),
-    ],
-    [
-      showEditInfoModal,
-      setCustomNovelCover,
-      translateEnabled,
-      translateTargetLanguage,
-      setTranslateSettings,
-      translateChapters,
-      clearNovelTranslations,
-      closeExtraMenu,
-    ],
-  );
+    );
+
+    if (translateEnabled) {
+      items.push(
+        {
+          label: getString('novelScreen.translateAll'),
+          onPress: () => translateChapters('all'),
+        },
+        {
+          label: getString('novelScreen.translateUnread'),
+          onPress: () => translateChapters('unread'),
+        },
+        {
+          label: getString('novelScreen.removeTranslations'),
+          onPress: clearNovelTranslations,
+        },
+        {
+          label: getString('translation.translateTo', {
+            language:
+              LANGUAGES.find(l => l.code === translateTargetLanguage)?.label ||
+              translateTargetLanguage.toUpperCase(),
+          }),
+          onPress: () => setLanguageModalVisible(true),
+        },
+        {
+          label: getString('translation.disableTranslation'),
+          onPress: () => setTranslateSettings({ translateEnabled: false }),
+        },
+      );
+    } else {
+      items.push({
+        label: getString('translation.enableTranslation'),
+        onPress: () => setTranslateSettings({ translateEnabled: true }),
+      });
+    }
+
+    return items;
+  }, [
+    editCategories,
+    isLocal,
+    novel?.inLibrary,
+    refreshNovel,
+    setCustomNovelCover,
+    shareNovel,
+    showEditInfoModal,
+    translateEnabled,
+    translateTargetLanguage,
+    setTranslateSettings,
+    translateChapters,
+    clearNovelTranslations,
+  ]);
+
+  const openDlMenu = useCallback(() => showDownloadMenu(true), []);
+  const closeDlMenu = useCallback(() => showDownloadMenu(false), []);
+  const openExtraMenu = useCallback(() => showExtraMenu(true), []);
+  const closeExtraMenu = useCallback(() => showExtraMenu(false), []);
 
   const openJumpToChapter = useCallback(
     () => showJumpToChapterModal(true),
@@ -261,54 +297,55 @@ const NovelAppbar = ({
   return (
     <>
       <Animated.View
-        entering={SlideInUp.duration(250)}
         exiting={SlideOutUp.duration(250)}
         style={headerOpacityStyle}
       >
         <Appbar.Header theme={headerTheme}>
           <Appbar.BackAction onPress={goBack} />
 
-          <View style={styles.row}>
-            <ExportNovelAsEpubButton
-              novel={novel}
-              iconComponent={AppbarAction}
-            />
-            <AppbarAction icon="share-variant" onPress={shareNovel} />
-            <AppbarAction
-              icon="text-box-search-outline"
-              onPress={openJumpToChapter}
-            />
-            {!isLocal ? (
-              <Menu
+          {hideActions ? null : (
+            <View style={styles.row}>
+              <ExportNovelAsEpubButton
+                novel={novel}
+                renderIcon={renderExportIcon}
+              />
+              <NovelAppbarAction
                 theme={theme}
-                visible={downloadMenu}
-                onDismiss={closeDlMenu}
+                icon="book-search-outline"
+                onPress={openJumpToChapter}
+              />
+              {!isLocal ? (
+                <Menu
+                  theme={theme}
+                  visible={downloadMenu}
+                  onDismiss={closeDlMenu}
+                  anchor={
+                    <Appbar.Action
+                      theme={appbarTheme}
+                      icon="download-outline"
+                      onPress={openDlMenu}
+                      size={26}
+                    />
+                  }
+                  items={downloadMenuItems}
+                />
+              ) : null}
+              <Menu
+                visible={extraMenu}
+                onDismiss={closeExtraMenu}
                 anchor={
                   <Appbar.Action
                     theme={appbarTheme}
-                    icon="download-outline"
-                    onPress={openDlMenu}
-                    size={26}
+                    icon="dots-vertical"
+                    onPress={openExtraMenu}
+                    size={24}
                   />
                 }
-                items={downloadMenuItems}
+                theme={theme}
+                items={extraMenuItems}
               />
-            ) : null}
-            <Menu
-              visible={extraMenu}
-              onDismiss={closeExtraMenu}
-              anchor={
-                <Appbar.Action
-                  theme={appbarTheme}
-                  icon="dots-vertical"
-                  onPress={openExtraMenu}
-                  size={24}
-                />
-              }
-              theme={theme}
-              items={extraMenuItems}
-            />
-          </View>
+            </View>
+          )}
         </Appbar.Header>
       </Animated.View>
       <LanguagePickerModal

@@ -1,7 +1,16 @@
 import 'react-native-gesture-handler';
 import { registerRootComponent } from 'expo';
-import { I18nManager } from 'react-native';
-import { i18n } from './strings/translations';
+import { AppRegistry, I18nManager } from 'react-native';
+import { i18n } from './src/i18n/translations';
+import { runHeadlessBackgroundTask } from './src/services/backgroundTasks';
+import { installJsCrashHandler } from './src/services/crashLogs/installJsCrashHandler';
+
+installJsCrashHandler();
+
+AppRegistry.registerHeadlessTask(
+  'LNReaderBackgroundTask',
+  () => runHeadlessBackgroundTask,
+);
 
 const isRTL = i18n.locale.startsWith('ar') || i18n.locale.startsWith('he');
 I18nManager.allowRTL(isRTL);

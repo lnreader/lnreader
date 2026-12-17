@@ -16,36 +16,40 @@ const SourceScreenSkeletonLoading: React.FC<Props> = ({
   theme,
   completeRow,
 }) => {
-  const [highlightColor, backgroundColor] = useLoadingColors(theme);
+  const [highlightColor, backgroundColor, disableLoadingAnimations] =
+    useLoadingColors(theme);
 
   const { displayMode = DisplayModes.Comfortable, novelsPerRow = 3 } =
     useLibrarySettings();
 
   const window = useWindowDimensions();
-  const styles = createStyleSheet();
-
   const orientation = useDeviceOrientation();
 
   const numColumns = useMemo(
-    () => (orientation === 'landscape' ? 6 : novelsPerRow),
-    [orientation, novelsPerRow],
+    () =>
+      displayMode === DisplayModes.List
+        ? 1
+        : orientation === 'landscape'
+        ? 6
+        : novelsPerRow,
+    [displayMode, orientation, novelsPerRow],
   );
 
   const [pictureHeight, pictureWidth] = useMemo(() => {
-    const height = (window.width / numColumns) * (4 / 3);
     const width = (window.width - 12 - 9.6 * numColumns) / numColumns;
-    return [height, width];
+    return [width * (4 / 3), width];
   }, [numColumns, window.width]);
 
   const renderLoadingNovel = (item: number) => {
-    let randomNumber = Math.random();
-    if (randomNumber < 0.1) {
-      randomNumber = 0.1;
-    }
     return (
-      <View key={'sourceLoading' + item} style={{ flex: 1 / numColumns }}>
+      <View
+        key={'sourceLoading' + item}
+        style={[styles.item, { flex: 1 / numColumns }]}
+      >
         <LoadingNovel
+          availableWidth={window.width}
           backgroundColor={backgroundColor}
+          disableLoadingAnimations={disableLoadingAnimations}
           highlightColor={highlightColor}
           pictureHeight={pictureHeight}
           pictureWidth={pictureWidth}
@@ -56,7 +60,7 @@ const SourceScreenSkeletonLoading: React.FC<Props> = ({
   };
   const renderLoading = (item: number) => {
     const offset = Math.pow(10, item);
-    const items: Array<number> = [1 * offset];
+    const items: number[] = [1 * offset];
     if (displayMode !== DisplayModes.List) {
       for (let i = 2; i <= numColumns; i++) {
         items.push(i * offset);
@@ -68,12 +72,16 @@ const SourceScreenSkeletonLoading: React.FC<Props> = ({
       </View>
     );
   };
-  let items: Array<number> = [];
+  let items: number[] = [];
   if (completeRow === 1) {
     return renderLoadingNovel(completeRow);
   }
 
-  if (displayMode === DisplayModes.List) {
+  // completeRow === 2: a single full-width trailing row (rendered as the
+  // list footer), not a screen-filling grid.
+  if (completeRow === 2) {
+    items = [1];
+  } else if (displayMode === DisplayModes.List) {
     items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   } else {
     for (let i = 1; i * pictureHeight < window.height - 100; i++) {
@@ -84,29 +92,21 @@ const SourceScreenSkeletonLoading: React.FC<Props> = ({
   return <View style={styles.container}>{items.map(renderLoading)}</View>;
 };
 
-const createStyleSheet = () => {
-  return StyleSheet.create({
-    completeRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-around',
-      marginBottom: 8,
-      opacity: 0.8,
-      paddingHorizontal: 1,
-      position: 'relative',
-      right: 0,
-    },
-    container: {
-      flexGrow: 1,
-      marginBottom: 8,
-      marginHorizontal: 2,
-      marginTop: 2,
-      overflow: 'visible',
-    },
-    row: {
-      flexDirection: 'row',
-      paddingHorizontal: 1,
-    },
-  });
-};
+const styles = StyleSheet.create({
+  container: {
+    flexGrow: 1,
+    marginBottom: 8,
+    marginHorizontal: 2,
+    marginTop: 2,
+    overflow: 'visible',
+  },
+  item: {
+    minWidth: 0,
+  },
+  row: {
+    flexDirection: 'row',
+    paddingHorizontal: 1,
+  },
+});
 
 export default memo(SourceScreenSkeletonLoading);

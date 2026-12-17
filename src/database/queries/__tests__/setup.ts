@@ -6,9 +6,22 @@
  */
 
 // @ts-ignore
+import type { TestDb } from './testDb';
+// @ts-ignore
 global.__DEV__ ??= false;
 
-import type { TestDb } from './testDb';
+// The Node adapter joins a name-only ':memory:' to '.\\' on Windows.
+// Use real in-memory SQLite for every test connection, including app bootstrap.
+jest.mock('@op-engineering/op-sqlite', () => {
+  const sqlite = jest.requireActual<typeof import('@op-engineering/op-sqlite')>(
+    '@op-engineering/op-sqlite',
+  );
+  return {
+    ...sqlite,
+    open: (options: Parameters<typeof sqlite.open>[0]) =>
+      sqlite.open({ ...options, location: ':memory:' }),
+  };
+});
 
 const getTestDbModule = () => require('./testDb') as typeof import('./testDb');
 
@@ -63,7 +76,7 @@ jest.mock('@utils/error', () => ({
   ),
 }));
 
-jest.mock('@strings/translations', () => ({
+jest.mock('@i18n/translations', () => ({
   getString: jest.fn((key: string) => key),
 }));
 
@@ -72,7 +85,7 @@ jest.mock('@utils/Storages', () => ({
 }));
 
 // Mock NativeFile
-jest.mock('@specs/NativeFile', () => ({
+jest.mock('@modules/native-file', () => ({
   __esModule: true,
   default: {
     exists: jest.fn().mockReturnValue(true),

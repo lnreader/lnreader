@@ -1,7 +1,11 @@
 import { StatusBar } from 'react-native';
 import { ThemeColors } from '@theme/types';
-import * as NavigationBar from 'expo-navigation-bar';
 import Color, { ColorInstance } from 'color';
+import { SystemBars } from 'react-native-edge-to-edge';
+
+export const setNavigationBarTransparent = (isDark: boolean) => {
+  SystemBars.setStyle({ navigationBar: isDark ? 'light' : 'dark' });
+};
 
 export const setStatusBarColor = (color: ThemeColors | ColorInstance) => {
   if (color instanceof Color) {
@@ -13,9 +17,4 @@ export const setStatusBarColor = (color: ThemeColors | ColorInstance) => {
     StatusBar.setBackgroundColor('transparent');
     StatusBar.setBarStyle(color.isDark ? 'light-content' : 'dark-content');
   }
-};
-
-export const changeNavigationBarColor = (color: string, isDark = false) => {
-  //NavigationBar.setBackgroundColorAsync(color);
-  NavigationBar.setButtonStyleAsync(isDark ? 'light' : 'dark');
 };

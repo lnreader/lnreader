@@ -5,6 +5,8 @@ const mockUseNovelValue = jest.fn();
 const mockUseNovelActions = jest.fn();
 const mockDownloadChapter = jest.fn();
 let mockDownloadingChapterIds = new Set<number>();
+let mockDownloadingNovelIds = new Set<number>();
+let mockDownloadQueue: any[] = [];
 
 jest.mock('../../NovelContext', () => ({
   useNovelValue: (key: string) => mockUseNovelValue(key),
@@ -19,7 +21,9 @@ jest.mock('@hooks/persisted', () => ({
     refreshNovelMetadata: false,
   }),
   useDownload: () => ({
+    downloadQueue: mockDownloadQueue,
     downloadingChapterIds: mockDownloadingChapterIds,
+    downloadingNovelIds: mockDownloadingNovelIds,
     downloadChapter: mockDownloadChapter,
   }),
   useTheme: () => ({
@@ -41,7 +45,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 
-jest.mock('@legendapp/list', () => {
+jest.mock('@legendapp/list/react-native', () => {
   const React = require('react');
   const { View } = require('react-native');
 
@@ -59,6 +63,7 @@ jest.mock('@legendapp/list', () => {
           ),
         ),
       ),
+    LegendListRef: {},
   };
 });
 
@@ -154,7 +159,7 @@ jest.mock('@services/updates/LibraryUpdateQueries', () => ({
   updateNovelPage: jest.fn(),
 }));
 
-jest.mock('@strings/translations', () => ({
+jest.mock('@i18n/translations', () => ({
   getString: (key: string) => key,
 }));
 
@@ -162,10 +167,15 @@ jest.mock('@utils/showToast', () => ({
   showToast: jest.fn(),
 }));
 
-jest.mock('@specs/NativeFile', () => ({
-  getConstants: () => ({ ExternalCachesDirectoryPath: '/tmp' }),
-  copyFile: jest.fn(),
-  unlink: jest.fn(),
+jest.mock('@modules/native-file', () => ({
+  __esModule: true,
+  default: {
+    ExternalCachesDirectoryPath: '/tmp',
+    copyFile: jest.fn(),
+    copyFileToDirectory: jest.fn(),
+    pickDirectory: jest.fn(),
+    unlink: jest.fn(),
+  },
 }));
 
 jest.mock('@plugins/helpers/fetch', () => ({
@@ -224,6 +234,7 @@ const createStore = (overrides: Record<string, unknown> = {}) => {
     novel: baseNovel,
     batchInformation: { batch: 0, total: 1, totalChapters: 2 },
     pageIndex: 0,
+    getChapters: jest.fn(),
     openPage: jest.fn(),
     updateChapter: jest.fn(),
     refreshNovel: jest.fn(),
@@ -245,6 +256,7 @@ const wireStoreSelectors = (store: ReturnType<typeof createStore>) => {
   mockUseNovelActions.mockReturnValue({
     deleteChapter: store.state.deleteChapter,
     setNovel: store.state.setNovel,
+    getChapters: store.state.getChapters,
     openPage: store.state.openPage,
     updateChapter: store.state.updateChapter,
     refreshNovel: store.state.refreshNovel,
@@ -254,6 +266,7 @@ const wireStoreSelectors = (store: ReturnType<typeof createStore>) => {
 const navigation = { navigate: jest.fn() };
 const listRef = { current: { scrollToOffset: jest.fn() } };
 const headerOpacity = { set: jest.fn() };
+const onRefresh = jest.fn();
 
 const renderList = () =>
   render(
@@ -268,6 +281,8 @@ const renderList = () =>
       }}
       selected={[]}
       setSelected={jest.fn()}
+      onRefresh={onRefresh}
+      updating={false}
     />,
   );
 
@@ -275,6 +290,8 @@ describe('NovelScreenList (task 12 context boundary cutover)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockDownloadingChapterIds = new Set<number>();
+    mockDownloadingNovelIds = new Set<number>();
+    mockDownloadQueue = [];
   });
 
   it('uses novelStore selector actions', () => {
@@ -288,15 +305,16 @@ describe('NovelScreenList (task 12 context boundary cutover)', () => {
     expect(store.state.deleteChapter).toHaveBeenCalledTimes(1);
   });
 
-  it('marks downloaded chapter when an id leaves downloading set', () => {
+  it('reconciles once after the novel download queue settles', () => {
     const store = createStore();
 
-    mockDownloadingChapterIds = new Set<number>([1]);
+    mockDownloadingChapterIds = new Set<number>([1, 2]);
+    mockDownloadingNovelIds = new Set<number>([baseNovel.id]);
     wireStoreSelectors(store);
 
     const view = renderList();
 
-    mockDownloadingChapterIds = new Set<number>();
+    mockDownloadingChapterIds = new Set<number>([2]);
     view.rerender(
       <NovelScreenList
         headerOpacity={headerOpacity as any}
@@ -309,12 +327,87 @@ describe('NovelScreenList (task 12 context boundary cutover)', () => {
         }}
         selected={[]}
         setSelected={jest.fn()}
+        onRefresh={onRefresh}
+        updating={false}
       />,
     );
 
-    expect(store.state.updateChapter).toHaveBeenCalledWith(0, {
-      isDownloaded: true,
-    });
+    expect(store.state.getChapters).not.toHaveBeenCalled();
+
+    mockDownloadingChapterIds = new Set<number>();
+    mockDownloadingNovelIds = new Set<number>();
+    view.rerender(
+      <NovelScreenList
+        headerOpacity={headerOpacity as any}
+        listRef={listRef as any}
+        navigation={navigation}
+        routeBaseNovel={{
+          name: 'Route Novel',
+          path: '/novel/test',
+          pluginId: 'plugin.test',
+        }}
+        selected={[]}
+        setSelected={jest.fn()}
+        onRefresh={onRefresh}
+        updating={false}
+      />,
+    );
+
+    expect(store.state.getChapters).toHaveBeenCalledTimes(1);
+    expect(store.state.updateChapter).not.toHaveBeenCalled();
+  });
+
+  it('reconciles chapter state as a novel download makes progress', () => {
+    const store = createStore();
+    mockDownloadingNovelIds = new Set<number>([baseNovel.id]);
+    mockDownloadQueue = [
+      {
+        id: 'download-1',
+        task: {
+          name: 'DOWNLOAD_CHAPTER',
+          data: { novelId: baseNovel.id, chapters: [] },
+        },
+        state: 'running',
+        meta: { progress: 0, isRunning: true },
+      },
+    ];
+    wireStoreSelectors(store);
+
+    const view = renderList();
+    expect(store.state.getChapters).not.toHaveBeenCalled();
+
+    mockDownloadQueue = [
+      {
+        ...mockDownloadQueue[0],
+        meta: { progress: 0.5, isRunning: true },
+      },
+    ];
+    view.rerender(
+      <NovelScreenList
+        headerOpacity={headerOpacity as any}
+        listRef={listRef as any}
+        navigation={navigation}
+        routeBaseNovel={{
+          name: 'Route Novel',
+          path: '/novel/test',
+          pluginId: 'plugin.test',
+        }}
+        selected={[]}
+        setSelected={jest.fn()}
+        onRefresh={onRefresh}
+        updating={false}
+      />,
+    );
+
+    expect(store.state.getChapters).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides page controls when source pages are shown as one list', () => {
+    wireStoreSelectors(createStore({ pages: [''] }));
+
+    renderList();
+
+    expect(screen.queryByTestId('pagination-change-page')).toBeNull();
   });
 
   it('uses selector-backed page navigation action from novelStore', () => {

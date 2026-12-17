@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import NativeFile from '@specs/NativeFile';
+import NativeFile from '@modules/native-file';
 import { NOVEL_STORAGE } from '@utils/Storages';
 import type { ProviderId } from '@services/translate/types';
 import { GtxProvider } from '@services/translate/providers/gtxProvider';
@@ -22,115 +22,149 @@ const PROVIDERS = {
 
 const CACHE_DIR = `${NOVEL_STORAGE}/translation_cache`;
 const SEPARATOR = '\n\n||||\n\n';
-const MAX_CHUNK_LIMIT = 4000;
+const MAX_CHUNK_LIMIT = 4800;
+
+export class Semaphore {
+  private count = 0;
+  private queue: ((release: () => void) => void)[] = [];
+  constructor(public max: number) {}
+
+  setMax(max: number) {
+    this.max = max;
+    this.dispatch();
+  }
+
+  async lock(timeoutMs = 60_000): Promise<() => void> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          // Remove from queue if still waiting
+          const idx = this.queue.indexOf(releaseWrapper);
+          if (idx !== -1) this.queue.splice(idx, 1);
+          reject(
+            new Error('Semaphore lock timed out after ' + timeoutMs + 'ms'),
+          );
+        }
+      }, timeoutMs);
+
+      const releaseWrapper = (release: () => void) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(release);
+        } else {
+          // Timed out but slot was already granted — release it immediately
+          release();
+        }
+      };
+
+      this.queue.push(releaseWrapper);
+      this.dispatch();
+    });
+  }
+
+  /** Force-releases all waiting locks — call this when a task finishes/cancels. */
+  reset() {
+    this.count = 0;
+    this.queue = [];
+  }
+
+  private dispatch() {
+    while (this.count < this.max && this.queue.length > 0) {
+      const resolve = this.queue.shift();
+      if (resolve) {
+        this.count++;
+        resolve(() => {
+          this.count--;
+          this.dispatch();
+        });
+      }
+    }
+  }
+}
+export const chapterTranslationSemaphore = new Semaphore(1);
 
 export const getTranslationCachePath = (
   chapterId: number,
   targetLang: string,
-  mode: string,
-  color: string,
-  italic: boolean,
-  underline: boolean,
-  textAlign: string,
 ): string => {
-  const cleanColor = color.replace('#', '');
-  return `${CACHE_DIR}/${chapterId}_${targetLang}_${mode}_${cleanColor}_${italic}_${underline}_${textAlign}.html`;
+  return `${CACHE_DIR}/${chapterId}_${targetLang}.html`;
 };
 
-export const getCachedTranslation = (
+export const getCachedTranslation = async (
   chapterId: number,
   targetLang: string,
-  mode: string,
-  color: string,
-  italic: boolean,
-  underline: boolean,
-  textAlign: string,
-): string | null => {
+): Promise<string | null> => {
   try {
-    const path = getTranslationCachePath(
-      chapterId,
-      targetLang,
-      mode,
-      color,
-      italic,
-      underline,
-      textAlign,
-    );
-    if (NativeFile.exists(path)) {
-      return NativeFile.readFile(path);
+    const path = getTranslationCachePath(chapterId, targetLang);
+    if (await NativeFile.exists(path)) {
+      return await NativeFile.readFile(path);
     }
   } catch {}
   return null;
 };
 
-export const saveTranslationToCache = (
+export const saveTranslationToCache = async (
   chapterId: number,
   targetLang: string,
-  mode: string,
-  color: string,
-  italic: boolean,
-  underline: boolean,
-  textAlign: string,
   html: string,
-): void => {
+): Promise<void> => {
   try {
-    if (!NativeFile.exists(CACHE_DIR)) {
-      NativeFile.mkdir(CACHE_DIR);
+    if (!(await NativeFile.exists(CACHE_DIR))) {
+      await NativeFile.mkdir(CACHE_DIR);
     }
-    const path = getTranslationCachePath(
-      chapterId,
-      targetLang,
-      mode,
-      color,
-      italic,
-      underline,
-      textAlign,
-    );
-    NativeFile.writeFile(path, html);
+    const path = getTranslationCachePath(chapterId, targetLang);
+    await NativeFile.writeFile(path, html);
   } catch {}
 };
 
-export const clearTranslationCache = (): void => {
+export const clearTranslationCache = async (): Promise<void> => {
   try {
-    if (NativeFile.exists(CACHE_DIR)) {
-      NativeFile.unlink(CACHE_DIR);
+    if (await NativeFile.exists(CACHE_DIR)) {
+      await NativeFile.unlink(CACHE_DIR);
     }
   } catch {}
 };
 
-export const clearNovelTranslationCache = (chapters: any[]): void => {
+export const clearNovelTranslationCache = async (
+  chapters: any[],
+): Promise<void> => {
   try {
-    if (!NativeFile.exists(CACHE_DIR)) {
+    if (!(await NativeFile.exists(CACHE_DIR))) {
       return;
     }
-    const files = NativeFile.readDir(CACHE_DIR);
+    const files = await NativeFile.readDir(CACHE_DIR);
 
     // Create a set of chapter IDs for O(1) lookup
     const chapterIdSet = new Set(chapters.map(c => c.id.toString()));
 
     for (const file of files) {
-      // Filename format: chapterId_targetLang_mode_color_italic_underline.html
+      // Filename format: chapterId_targetLang.html
       const parts = file.name.split('_');
       if (parts.length > 0) {
         const chapterIdStr = parts[0];
         if (chapterIdSet.has(chapterIdStr)) {
-          NativeFile.unlink(file.path);
+          await NativeFile.unlink(file.path);
         }
       }
     }
   } catch {}
 };
 
-export const clearChapterTranslationCache = (chapterId: number): void => {
+export const clearChapterTranslationCache = async (
+  chapterId: number,
+): Promise<void> => {
   try {
-    if (!NativeFile.exists(CACHE_DIR)) {
+    if (!(await NativeFile.exists(CACHE_DIR))) {
       return;
     }
-    const files = NativeFile.readDir(CACHE_DIR);
+    const files = await NativeFile.readDir(CACHE_DIR);
     const prefix = `${chapterId}_`;
     for (const file of files) {
       if (file.name.startsWith(prefix)) {
-        NativeFile.unlink(file.path);
+        await NativeFile.unlink(file.path);
       }
     }
   } catch {}
@@ -151,12 +185,14 @@ const translateText = async (
     return textMemoryCache.get(cacheKey)!;
   }
 
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(
-    text,
-  )}`;
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t`;
 
   const response = await fetch(url, {
-    method: 'GET',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
+    },
+    body: `q=${encodeURIComponent(text)}`,
   });
   if (!response.ok) {
     throw new Error(`Translation service returned status: ${response.status}`);
@@ -168,8 +204,9 @@ const translateText = async (
 
   let translated = '';
   for (let i = 0; i < sentences.length; i++) {
-    if (sentences[i] && sentences[i][0]) {
-      translated += sentences[i][0];
+    const part = sentences[i]?.[0];
+    if (typeof part === 'string' && part.length > 0) {
+      translated += part;
     }
   }
 
@@ -199,7 +236,9 @@ const splitTranslatedResponse = (
     }
   }
 
-  const partsRegex = result.split(/\s*\|\|\|\|\s*/);
+  // Google Translate sometimes adds spaces between the pipes, or drops one pipe.
+  // This matches ||||, | | | |, || |, etc., with optional surrounding whitespace.
+  const partsRegex = result.split(/\s*(?:\|\s*){3,}\|?\s*/);
   if (partsRegex.length === expectedCount) {
     return partsRegex;
   }
@@ -229,13 +268,6 @@ const hasDirectText = (el: any): boolean => {
 export const translateHtml = async (
   html: string,
   targetLang: string,
-  mode: 'translated' | 'dual',
-  styles: {
-    color: string;
-    italic: boolean;
-    underline: boolean;
-    textAlign?: string;
-  },
   providerConfig?: TranslateProviderConfig,
 ): Promise<string> => {
   const providerId = providerConfig?.providerId ?? 'gtx';
@@ -332,17 +364,6 @@ export const translateHtml = async (
 
     // Translate paragraphs directly
     const translatedParagraphs: { idx: number; html: string }[] = [];
-    let alignAttr = '';
-    if (styles.textAlign && styles.textAlign !== 'origin') {
-      alignAttr = ` text-align: ${styles.textAlign};`;
-    }
-    const colorStyle =
-      styles.color === 'inherit'
-        ? 'color: inherit;'
-        : `color: ${styles.color};`;
-    const inlineStyle = `${colorStyle}${
-      styles.italic ? ' font-style: italic;' : ''
-    }${styles.underline ? ' text-decoration: underline;' : ''}${alignAttr}`;
 
     // --- Provider-based batch for fallback paragraphs ---
     if (useProviderBatch) {
@@ -357,22 +378,16 @@ export const translateHtml = async (
         for (let i = 0; i < paragraphs.length; i++) {
           const original = paragraphs[i];
           const trans = translated[i]?.trim() || '';
-          if (mode === 'translated') {
+
+          translatedParagraphs.push({
+            idx: i * 2,
+            html: `<p class="original-text">${original}</p>`,
+          });
+          if (trans) {
             translatedParagraphs.push({
-              idx: i,
-              html: `<p style="${alignAttr.trim()}">${trans || original}</p>`,
+              idx: i * 2 + 1,
+              html: `<p class="translated-text" dir="auto">${trans}</p>`,
             });
-          } else {
-            translatedParagraphs.push({
-              idx: i * 2,
-              html: `<p>${original}</p>`,
-            });
-            if (trans) {
-              translatedParagraphs.push({
-                idx: i * 2 + 1,
-                html: `<p class="translated-text" style="${inlineStyle.trim()}">${trans}</p>`,
-              });
-            }
           }
         }
       } catch {
@@ -427,29 +442,54 @@ export const translateHtml = async (
           detectedLang &&
           detectedLang.split('-')[0] === targetLang.split('-')[0]
         ) {
-          return html; // Same language detected, abort translation and return original text
+          throw new Error('same_language');
         }
 
-        const parts = translated.split(/\s*\|\|\|\|\s*/);
+        const parts = splitTranslatedResponse(translated, batch.length);
 
-        for (let j = 0; j < batch.length; j++) {
-          const original = batch[j];
-          const trans = parts[j]?.trim() || '';
+        if (parts && parts.length === batch.length) {
+          for (let j = 0; j < batch.length; j++) {
+            const original = batch[j];
+            const trans = parts[j].trim();
 
-          if (mode === 'translated') {
-            translatedParagraphs.push({
-              idx: sIdx + j,
-              html: `<p style="${alignAttr.trim()}">${trans || original}</p>`,
-            });
-          } else {
             translatedParagraphs.push({
               idx: (sIdx + j) * 2,
-              html: `<p>${original}</p>`,
+              html: `<p class="original-text">${original}</p>`,
             });
             if (trans) {
               translatedParagraphs.push({
                 idx: (sIdx + j) * 2 + 1,
-                html: `<p class="translated-text" style="${inlineStyle.trim()}">${trans}</p>`,
+                html: `<p class="translated-text" dir="auto">${trans}</p>`,
+              });
+            }
+          }
+        } else {
+          for (let j = 0; j < batch.length; j++) {
+            const original = batch[j];
+            try {
+              const { translated: singleTrans, detectedLang: singleLang } =
+                await translateText(original, targetLang);
+
+              translatedParagraphs.push({
+                idx: (sIdx + j) * 2,
+                html: `<p class="original-text">${original}</p>`,
+              });
+
+              if (
+                !singleLang ||
+                singleLang.split('-')[0] !== targetLang.split('-')[0]
+              ) {
+                if (singleTrans.trim()) {
+                  translatedParagraphs.push({
+                    idx: (sIdx + j) * 2 + 1,
+                    html: `<p class="translated-text" dir="auto">${singleTrans.trim()}</p>`,
+                  });
+                }
+              }
+            } catch {
+              translatedParagraphs.push({
+                idx: (sIdx + j) * 2,
+                html: `<p class="original-text">${original}</p>`,
               });
             }
           }
@@ -458,7 +498,7 @@ export const translateHtml = async (
         for (let j = 0; j < batch.length; j++) {
           translatedParagraphs.push({
             idx: (sIdx + j) * 2,
-            html: `<p>${batch[j]}</p>`,
+            html: `<p class="original-text">${batch[j]}</p>`,
           });
         }
       }
@@ -486,14 +526,7 @@ export const translateHtml = async (
       for (let i = 0; i < items.length; i++) {
         const translatedText = translated[i]?.trim() || '';
         if (translatedText) {
-          applyTranslation(
-            $,
-            items[i].el,
-            translatedText,
-            mode,
-            styles,
-            targetLang,
-          );
+          applyTranslation($, items[i].el, translatedText, targetLang);
         }
       }
     } catch {
@@ -522,8 +555,13 @@ export const translateHtml = async (
     chunks.push(currentChunk);
   }
 
-  // Process chunks sequentially to prevent HTTP 429 Rate Limiting from Google API
-  for (const chunk of chunks) {
+  // Process chunks with controlled concurrency (e.g., 3 at a time)
+  // to prevent HTTP 429 Rate Limiting while improving speed.
+  const processChunk = async (chunk: TranslationItem[], chunkIndex: number) => {
+    // delay starting of concurrent chunks slightly to spread out initial requests
+    if (chunkIndex > 0) {
+      await new Promise(resolve => setTimeout(resolve, (chunkIndex % 3) * 300));
+    }
     const combinedText = chunk.map(item => item.text).join(SEPARATOR);
     let translatedCombined = '';
     let success = false;
@@ -539,7 +577,7 @@ export const translateHtml = async (
           detectedLang &&
           detectedLang.split('-')[0] === targetLang.split('-')[0]
         ) {
-          return html; // Same language detected, abort translation and return original HTML
+          throw new Error('same_language');
         }
 
         translatedCombined = translated;
@@ -565,7 +603,7 @@ export const translateHtml = async (
       for (let i = 0; i < chunk.length; i++) {
         const item = chunk[i];
         const translationText = parts[i].trim();
-        applyTranslation($, item.el, translationText, mode, styles, targetLang);
+        applyTranslation($, item.el, translationText, targetLang);
       }
     } else {
       for (const item of chunk) {
@@ -579,19 +617,25 @@ export const translateHtml = async (
             detectedLang &&
             detectedLang.split('-')[0] === targetLang.split('-')[0]
           ) {
-            return html;
+            continue;
           }
 
-          applyTranslation(
-            $,
-            item.el,
-            translated.trim(),
-            mode,
-            styles,
-            targetLang,
-          );
+          applyTranslation($, item.el, translated.trim(), targetLang);
         } catch {}
       }
+    }
+  };
+
+  const CONCURRENCY_LIMIT = 3;
+  for (let i = 0; i < chunks.length; i += CONCURRENCY_LIMIT) {
+    const batch = chunks.slice(i, i + CONCURRENCY_LIMIT);
+    await Promise.all(batch.map((chunk, idx) => processChunk(chunk, i + idx)));
+
+    // Add a randomized pacing delay (Jitter) between chunk batches
+    // to mimic human behavior and prevent IP rate limits (HTTP 429)
+    if (providerId === 'gtx' && i + CONCURRENCY_LIMIT < chunks.length) {
+      const jitter = Math.floor(Math.random() * 1500) + 500; // 500ms to 2000ms
+      await new Promise(resolve => setTimeout(resolve, jitter));
     }
   }
 
@@ -602,58 +646,28 @@ const applyTranslation = (
   $: any,
   el: any,
   translatedText: string,
-  mode: 'translated' | 'dual',
-  styles: {
-    color: string;
-    italic: boolean;
-    underline: boolean;
-    textAlign?: string;
-  },
   _targetLang: string,
 ): void => {
   if (!translatedText) return;
 
-  const colorStyle =
-    styles.color === 'inherit' ? 'color: inherit;' : `color: ${styles.color};`;
-  const inlineStyle = `${colorStyle}${
-    styles.italic ? ' font-style: italic;' : ''
-  }${styles.underline ? ' text-decoration: underline;' : ''}`;
+  $(el).addClass('original-text');
 
-  let alignAttr = '';
-  if (styles.textAlign && styles.textAlign !== 'origin') {
-    alignAttr = ` text-align: ${styles.textAlign};`;
+  const tagName = el.tagName ? el.tagName.toLowerCase() : 'p';
+  let wrapperTag = 'p';
+  if (tagName.startsWith('h')) {
+    wrapperTag = tagName === 'h1' ? 'h2' : tagName;
+  } else if (tagName === 'span') {
+    wrapperTag = 'span';
+  } else if (tagName === 'li') {
+    wrapperTag = 'li';
+  } else if (
+    tagName === 'div' ||
+    tagName === 'section' ||
+    tagName === 'article'
+  ) {
+    wrapperTag = 'div';
   }
 
-  if (mode === 'translated') {
-    $(el).text(translatedText);
-    if (styles.textAlign && styles.textAlign !== 'origin') {
-      const existingStyle = $(el).attr('style') || '';
-      $(el).attr('style', `${existingStyle} text-align: ${styles.textAlign};`);
-    }
-    $(el).attr('dir', 'auto');
-  } else {
-    const tagName = el.tagName ? el.tagName.toLowerCase() : 'p';
-    let wrapperTag = 'p';
-    let extraStyle = '';
-    if (tagName.startsWith('h')) {
-      wrapperTag = tagName === 'h1' ? 'h2' : tagName;
-      extraStyle = ' font-size: 1.1em; margin-top: 4px;';
-    } else if (tagName === 'span') {
-      wrapperTag = 'span';
-      extraStyle = ' display: block; margin-top: 2px;';
-    } else if (tagName === 'li') {
-      wrapperTag = 'li';
-      extraStyle = ' list-style-type: none;';
-    } else if (
-      tagName === 'div' ||
-      tagName === 'section' ||
-      tagName === 'article'
-    ) {
-      wrapperTag = 'div';
-      extraStyle = ' margin-top: 4px;';
-    }
-
-    const translatedHtml = `<${wrapperTag} dir="auto" class="translated-text" style="${inlineStyle}${extraStyle}${alignAttr}">${translatedText}</${wrapperTag}>`;
-    $(el).after(translatedHtml);
-  }
+  const translatedHtml = `<${wrapperTag} dir="auto" class="translated-text">${translatedText}</${wrapperTag}>`;
+  $(el).after(translatedHtml);
 };

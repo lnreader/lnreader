@@ -3,10 +3,15 @@ import NovelScreen from '../NovelScreen';
 
 const mockDownloadChapters = jest.fn();
 const mockUpdateChapterProgressByIds = jest.fn();
+const mockGetPageChapterIds = jest.fn();
 const mockUseNovelValue = jest.fn();
 const mockUseNovelActions = jest.fn();
 
 jest.mock('@hooks/persisted', () => ({
+  useAppSettings: () => ({
+    downloadNewChapters: false,
+    refreshNovelMetadata: false,
+  }),
   useTheme: () => ({
     primary: '#111',
     onSurface: '#222',
@@ -18,6 +23,19 @@ jest.mock('@hooks/persisted', () => ({
   useDownload: () => ({
     downloadChapters: mockDownloadChapters,
   }),
+}));
+
+jest.mock('../hooks/useNovelRefresh', () => ({
+  useNovelRefresh: () => ({
+    refresh: jest.fn(),
+    updating: false,
+  }),
+}));
+
+jest.mock('@services/backgroundTasks', () => ({
+  backgroundTasks: {
+    enqueue: jest.fn(),
+  },
 }));
 
 jest.mock('@hooks', () => ({
@@ -37,13 +55,15 @@ jest.mock('@services/plugin/fetch', () => ({
   resolveUrl: jest.fn(() => 'https://example.com'),
 }));
 
-jest.mock('@strings/translations', () => ({
+jest.mock('@i18n/translations', () => ({
   getString: (key: string) => key,
 }));
 
 jest.mock('@database/queries/ChapterQueries', () => ({
   getAllUndownloadedAndUnreadChapters: jest.fn().mockResolvedValue([]),
   getAllUndownloadedChapters: jest.fn().mockResolvedValue([]),
+  getChaptersByIds: jest.fn().mockResolvedValue([]),
+  getPageChapterIds: (...args: unknown[]) => mockGetPageChapterIds(...args),
   updateChapterProgressByIds: (...args: unknown[]) =>
     mockUpdateChapterProgressByIds(...args),
 }));
@@ -55,7 +75,12 @@ jest.mock('../../../database/queries/NovelQueries', () => ({
 jest.mock('../components/NovelAppbar', () => {
   const React = require('react');
   const { Text } = require('react-native');
-  return () => React.createElement(Text, { testID: 'novel-appbar' }, 'appbar');
+  return ({ hideActions }: { hideActions?: boolean }) =>
+    React.createElement(
+      Text,
+      { testID: 'novel-appbar' },
+      hideActions ? 'appbar-actions-hidden' : 'appbar',
+    );
 });
 
 jest.mock('../components/NovelScreenList', () => {
@@ -65,20 +90,6 @@ jest.mock('../components/NovelScreenList', () => {
   return {
     __esModule: true,
     default: ({ setSelected }: any) => {
-      const base = {
-        id: 1,
-        novelId: 7,
-        path: '/chapter/1',
-        releaseTime: '2026-01-01',
-        updatedTime: '2026-01-01',
-        readTime: '2026-01-01',
-        chapterNumber: 1,
-        bookmark: false,
-        progress: 0,
-        page: '1',
-        name: 'Chapter 1',
-      };
-
       return React.createElement(
         View,
         null,
@@ -86,10 +97,7 @@ jest.mock('../components/NovelScreenList', () => {
           Pressable,
           {
             testID: 'select-unread',
-            onPress: () =>
-              setSelected([
-                { ...base, id: 10, unread: true, isDownloaded: false },
-              ]),
+            onPress: () => setSelected([10]),
           },
           React.createElement(Text, null, 'select-unread'),
         ),
@@ -97,10 +105,7 @@ jest.mock('../components/NovelScreenList', () => {
           Pressable,
           {
             testID: 'select-read',
-            onPress: () =>
-              setSelected([
-                { ...base, id: 11, unread: false, isDownloaded: false },
-              ]),
+            onPress: () => setSelected([11]),
           },
           React.createElement(Text, null, 'select-read'),
         ),
@@ -108,10 +113,7 @@ jest.mock('../components/NovelScreenList', () => {
           Pressable,
           {
             testID: 'select-undownloaded',
-            onPress: () =>
-              setSelected([
-                { ...base, id: 12, unread: true, isDownloaded: false },
-              ]),
+            onPress: () => setSelected([12]),
           },
           React.createElement(Text, null, 'select-undownloaded'),
         ),
@@ -149,9 +151,33 @@ jest.mock('../../../components/Actionbar/Actionbar', () => {
 
 jest.mock('@components', () => {
   const React = require('react');
+  const { Pressable, Text, View } = require('react-native');
   return {
     SafeAreaView: ({ children }: { children: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
+    EmptyView: ({
+      description,
+      actions,
+    }: {
+      description: string;
+      actions?: { iconName: string; title: string; onPress: () => void }[];
+    }) =>
+      React.createElement(
+        View,
+        null,
+        React.createElement(Text, null, description),
+        ...(actions || []).map(action =>
+          React.createElement(
+            Pressable,
+            {
+              key: action.title,
+              testID: `emptyview-action-${action.iconName}`,
+              onPress: action.onPress,
+            },
+            React.createElement(Text, null, action.title),
+          ),
+        ),
+      ),
   };
 });
 
@@ -224,15 +250,43 @@ const baseNovel = {
 const createStore = (overrides: Record<string, unknown> = {}) => {
   const state = {
     novel: baseNovel,
-    chapters: [],
+    chapters: [
+      {
+        id: 10,
+        unread: true,
+        isDownloaded: false,
+        name: 'Chapter 10',
+      },
+      {
+        id: 11,
+        unread: false,
+        isDownloaded: false,
+        name: 'Chapter 11',
+      },
+      {
+        id: 12,
+        unread: true,
+        isDownloaded: false,
+        name: 'Chapter 12',
+      },
+    ],
     fetching: false,
+    loading: false,
+    error: undefined,
+    novelSettings: {
+      filter: [],
+      excludedScanlators: [],
+      sort: 'positionAsc',
+    },
+    pageIndex: 0,
+    pages: ['1'],
     batchInformation: { batch: 0, total: 0, totalChapters: 0 },
     getNextChapterBatch: jest.fn(),
     loadUpToBatch: jest.fn(),
     setNovel: jest.fn(),
     bookmarkChapters: jest.fn(),
     markChaptersRead: jest.fn(),
-    markChaptersUnread: jest.fn(),
+    markChaptersUnreadAndResetProgress: jest.fn().mockResolvedValue(true),
     markPreviouschaptersRead: jest.fn(),
     markPreviousChaptersUnread: jest.fn(),
     refreshChapters: jest.fn(),
@@ -255,10 +309,10 @@ const wireStoreSelectors = (store: ReturnType<typeof createStore>) => {
     setNovel: store.state.setNovel,
     bookmarkChapters: store.state.bookmarkChapters,
     markChaptersRead: store.state.markChaptersRead,
-    markChaptersUnread: store.state.markChaptersUnread,
+    markChaptersUnreadAndResetProgress:
+      store.state.markChaptersUnreadAndResetProgress,
     markPreviouschaptersRead: store.state.markPreviouschaptersRead,
     markPreviousChaptersUnread: store.state.markPreviousChaptersUnread,
-    refreshChapters: store.state.refreshChapters,
     deleteChapters: store.state.deleteChapters,
   });
 };
@@ -280,6 +334,7 @@ const navigation = {
 describe('NovelScreen (task 12 context boundary cutover)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetPageChapterIds.mockResolvedValue([]);
   });
 
   it('uses novelStore action selectors for selected unread workflow', () => {
@@ -297,7 +352,31 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     expect(store.state.markChaptersRead).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves selected-read workflow parity (mark unread + reset progress + refresh)', () => {
+  it('selects chapter ids beyond the loaded chapter batch', async () => {
+    const store = createStore();
+    wireStoreSelectors(store);
+    mockGetPageChapterIds.mockResolvedValue(
+      Array.from({ length: 1001 }, (_, index) => index + 1),
+    );
+
+    render(
+      // @ts-expect-error narrowed test props
+      <NovelScreen navigation={navigation} route={route} />,
+    );
+
+    fireEvent.press(screen.getByTestId('select-unread'));
+    fireEvent.press(screen.getByTestId('appbar-action-select-all'));
+
+    expect(await screen.findByText('1001')).toBeOnTheScreen();
+    expect(mockGetPageChapterIds).toHaveBeenCalledWith(7, [], '1', []);
+
+    fireEvent.press(screen.getByTestId('action-check'));
+    expect(store.state.markChaptersRead).toHaveBeenCalledWith(
+      Array.from({ length: 1001 }, (_, index) => index + 1),
+    );
+  });
+
+  it('uses the atomic unread and progress-reset workflow', () => {
     const store = createStore();
     wireStoreSelectors(store);
 
@@ -309,9 +388,49 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     fireEvent.press(screen.getByTestId('select-read'));
     fireEvent.press(screen.getByTestId('action-check-outline'));
 
-    expect(store.state.markChaptersUnread).toHaveBeenCalledTimes(1);
-    expect(mockUpdateChapterProgressByIds).toHaveBeenCalledWith([11], 0);
-    expect(store.state.refreshChapters).toHaveBeenCalledTimes(1);
+    expect(
+      store.state.markChaptersUnreadAndResetProgress,
+    ).toHaveBeenCalledTimes(1);
+    expect(mockUpdateChapterProgressByIds).not.toHaveBeenCalled();
+  });
+
+  it('shows the not-found error view with back action and hidden appbar actions', () => {
+    const store = createStore({
+      novel: undefined,
+      loading: false,
+      error: 'Novel not found on the source',
+    });
+    wireStoreSelectors(store);
+
+    render(
+      // @ts-expect-error narrowed test props
+      <NovelScreen navigation={navigation} route={route} />,
+    );
+
+    expect(screen.getByText('Novel not found on the source')).toBeTruthy();
+    expect(screen.getByTestId('novel-appbar')).toHaveTextContent(
+      'appbar-actions-hidden',
+    );
+
+    fireEvent.press(screen.getByTestId('emptyview-action-arrow-left'));
+    expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  it('keeps the error view hidden while the novel is still loading', () => {
+    const store = createStore({
+      novel: undefined,
+      loading: true,
+      error: 'Novel not found on the source',
+    });
+    wireStoreSelectors(store);
+
+    render(
+      // @ts-expect-error narrowed test props
+      <NovelScreen navigation={navigation} route={route} />,
+    );
+
+    expect(screen.queryByText('Novel not found on the source')).toBeNull();
+    expect(screen.getByTestId('novel-appbar')).toHaveTextContent('appbar');
   });
 
   it('keeps undefined-novel safety path for download action and guarded modals', () => {
