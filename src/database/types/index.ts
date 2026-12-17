@@ -91,6 +91,7 @@ export interface Category {
 export interface NovelCategory {
   novelId: number;
   categoryId: number;
+  pinned?: boolean;
 }
 
 export interface CCategory extends Category {

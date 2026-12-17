@@ -35,6 +35,12 @@ export const getCategoriesQuery = () =>
       >`GROUP_CONCAT(${novelCategorySchema.novelId} ORDER BY ${novelCategorySchema.novelId})`.as(
         'novelIds',
       ),
+      // GROUP_CONCAT skips the NULLs the CASE yields for unpinned links.
+      pinnedNovelIds: sql<
+        string | null
+      >`GROUP_CONCAT(CASE WHEN ${novelCategorySchema.pinned} THEN ${novelCategorySchema.novelId} END)`.as(
+        'pinnedNovelIds',
+      ),
     })
     .from(categorySchema)
     .leftJoin(
@@ -48,7 +54,10 @@ export const getCategoriesQuery = () =>
  * Get all categories with their novel IDs using Drizzle ORM
  */
 export const getCategoriesFromDb = async (): Promise<
-  (CategoryRow & { novelIds: string | null })[]
+  (CategoryRow & {
+    novelIds: string | null;
+    pinnedNovelIds: string | null;
+  })[]
 > => getCategoriesQuery().all();
 
 export const hasUserCategories = async (): Promise<boolean> => {
@@ -166,6 +175,38 @@ export const deleteCategoryById = async (category: Category): Promise<void> => {
       .delete(categorySchema)
       .where(eq(categorySchema.id, category.id))
       .run();
+  });
+};
+
+/**
+ * Pin or unpin novels inside one category. Novels that are not linked to the
+ * category have no row to update and are skipped.
+ */
+export const setNovelsPinnedInCategory = async (
+  novelIds: number[],
+  categoryId: number,
+  pinned: boolean,
+): Promise<void> => {
+  if (!novelIds.length) {
+    return;
+  }
+
+  await dbManager.write(async tx => {
+    for (let i = 0; i < novelIds.length; i += NOVEL_CATEGORY_BATCH_SIZE) {
+      await tx
+        .update(novelCategorySchema)
+        .set({ pinned })
+        .where(
+          and(
+            eq(novelCategorySchema.categoryId, categoryId),
+            inArray(
+              novelCategorySchema.novelId,
+              novelIds.slice(i, i + NOVEL_CATEGORY_BATCH_SIZE),
+            ),
+          ),
+        )
+        .run();
+    }
   });
 };
 

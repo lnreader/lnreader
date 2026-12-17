@@ -26,6 +26,7 @@ import {
   getAllNovelCategories,
   hasUserCategories,
   _restoreCategory,
+  setNovelsPinnedInCategory,
 } from '../CategoryQueries';
 import { showToast } from '@utils/showToast';
 
@@ -430,6 +431,60 @@ describe('CategoryQueries', () => {
 
       // May have default associations, so just check it's an array
       expect(Array.isArray(result)).toBe(true);
+    });
+  });
+
+  describe('pinned novels', () => {
+    const pinnedIdsOf = (categoryId: number) =>
+      getTestDb()
+        .sqlite.executeSync(
+          'SELECT novelId FROM NovelCategory WHERE categoryId = ? AND pinned = 1 ORDER BY novelId',
+          [categoryId],
+        )
+        .rows.map(row => Number(row.novelId));
+
+    it('returns only pinned novel ids from getCategoriesFromDb', async () => {
+      const testDb = getTestDb();
+      const categoryId = await insertTestCategory(testDb, { name: 'Reading' });
+      const novelA = await insertTestNovel(testDb, { inLibrary: true });
+      const novelB = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestNovelCategory(testDb, novelA, categoryId);
+      await insertTestNovelCategory(testDb, novelB, categoryId);
+
+      await setNovelsPinnedInCategory([novelB], categoryId, true);
+
+      const category = (await getCategoriesFromDb()).find(
+        c => c.id === categoryId,
+      );
+      expect(category?.novelIds).toBe(`${novelA},${novelB}`);
+      expect(category?.pinnedNovelIds).toBe(String(novelB));
+    });
+
+    it('pins in one category without touching the same novel elsewhere', async () => {
+      const testDb = getTestDb();
+      const reading = await insertTestCategory(testDb, { name: 'Reading' });
+      const done = await insertTestCategory(testDb, { name: 'Completed' });
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestNovelCategory(testDb, novelId, reading);
+      await insertTestNovelCategory(testDb, novelId, done);
+
+      await setNovelsPinnedInCategory([novelId], reading, true);
+      expect(pinnedIdsOf(reading)).toEqual([novelId]);
+      expect(pinnedIdsOf(done)).toEqual([]);
+
+      await setNovelsPinnedInCategory([novelId], reading, false);
+      expect(pinnedIdsOf(reading)).toEqual([]);
+    });
+
+    it('skips novels that are not in the category', async () => {
+      const testDb = getTestDb();
+      const reading = await insertTestCategory(testDb, { name: 'Reading' });
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+
+      await setNovelsPinnedInCategory([novelId], reading, true);
+
+      const links = await getAllNovelCategories();
+      expect(links.filter(link => link.novelId === novelId)).toEqual([]);
     });
   });
 });
