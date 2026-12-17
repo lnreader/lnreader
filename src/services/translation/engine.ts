@@ -99,7 +99,10 @@ export const makeBatches = (
   let chars = 0;
   for (const item of items) {
     const cost = item.length + PER_ITEM_OVERHEAD;
-    if (current.length && (current.length >= limit || chars + cost > maxChars)) {
+    if (
+      current.length &&
+      (current.length >= limit || chars + cost > maxChars)
+    ) {
       batches.push(current);
       current = [];
       chars = 0;
@@ -210,7 +213,9 @@ const translateWithProvider = async (
   );
   const results: string[] = [];
   for (const part of parts) {
-    results.push(...(await requestWithRecovery(provider, part, options, state)));
+    results.push(
+      ...(await requestWithRecovery(provider, part, options, state)),
+    );
   }
   return results;
 };

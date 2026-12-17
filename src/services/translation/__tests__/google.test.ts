@@ -57,9 +57,9 @@ describe('googleSimpleProvider', () => {
   it('sends one text and returns its translation', async () => {
     const fetchMock = mockFetch([[['سلام', 'hello']], null, 'en']);
 
-    await expect(googleSimpleProvider.translate(request(['hello']))).resolves.toEqual(
-      ['سلام'],
-    );
+    await expect(
+      googleSimpleProvider.translate(request(['hello'])),
+    ).resolves.toEqual(['سلام']);
     expect(fetchMock.mock.calls[0][1].body).toBe('q=hello');
   });
 

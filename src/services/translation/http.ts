@@ -2,12 +2,24 @@ import { TranslationError } from './types';
 
 const statusError = (status: number): TranslationError => {
   if (status === 429) {
-    return new TranslationError('rateLimited', 'Rate limited (HTTP 429)', status);
+    return new TranslationError(
+      'rateLimited',
+      'Rate limited (HTTP 429)',
+      status,
+    );
   }
   if (status >= 500) {
-    return new TranslationError('server', `Server error (HTTP ${status})`, status);
+    return new TranslationError(
+      'server',
+      `Server error (HTTP ${status})`,
+      status,
+    );
   }
-  return new TranslationError('client', `Request rejected (HTTP ${status})`, status);
+  return new TranslationError(
+    'client',
+    `Request rejected (HTTP ${status})`,
+    status,
+  );
 };
 
 /**
