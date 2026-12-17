@@ -486,5 +486,19 @@ describe('CategoryQueries', () => {
       const links = await getAllNovelCategories();
       expect(links.filter(link => link.novelId === novelId)).toEqual([]);
     });
+
+    it('clears the pin when deleting a category moves a novel to Default', async () => {
+      const testDb = getTestDb();
+      const reading = await insertTestCategory(testDb, { name: 'Reading' });
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      await insertTestNovelCategory(testDb, novelId, reading);
+      await setNovelsPinnedInCategory([novelId], reading, true);
+
+      await deleteCategoryById({ id: reading, name: 'Reading', sort: 3 });
+
+      expect(pinnedIdsOf(1)).toEqual([]);
+      const links = await getAllNovelCategories();
+      expect(links.find(l => l.novelId === novelId)?.categoryId).toBe(1);
+    });
   });
 });

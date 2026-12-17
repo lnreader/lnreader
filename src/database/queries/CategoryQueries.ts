@@ -160,7 +160,7 @@ export const deleteCategoryById = async (category: Category): Promise<void> => {
     if (novelIds.length > 0) {
       await tx
         .update(novelCategorySchema)
-        .set({ categoryId: defaultCategoryId })
+        .set({ categoryId: defaultCategoryId, pinned: false })
         .where(
           and(
             inArray(novelCategorySchema.novelId, novelIds),

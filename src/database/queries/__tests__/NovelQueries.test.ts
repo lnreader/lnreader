@@ -1195,6 +1195,28 @@ describe('NovelQueries', () => {
       expect(associations.map(item => item.categoryId)).toEqual([categoryId]);
     });
 
+    it('keeps the pin on a kept category and drops the link to a removed one', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const kept = await insertTestCategory(testDb, { name: 'Kept' });
+      const removed = await insertTestCategory(testDb, { name: 'Removed' });
+      const added = await insertTestCategory(testDb, { name: 'Added' });
+      await insertTestNovelCategory(testDb, novelId, kept);
+      await insertTestNovelCategory(testDb, novelId, removed);
+      testDb.sqlite.executeSync('UPDATE NovelCategory SET pinned = 1');
+
+      await updateNovelCategories([novelId], [kept, added]);
+
+      const rows = testDb.sqlite.executeSync(
+        'SELECT categoryId, pinned FROM NovelCategory WHERE novelId = ? ORDER BY categoryId',
+        [novelId],
+      ).rows as { categoryId: number; pinned: number }[];
+      expect(rows).toEqual([
+        { categoryId: kept, pinned: 1 },
+        { categoryId: added, pinned: 0 },
+      ]);
+    });
+
     it('should update categories for multiple novels', async () => {
       const testDb = getTestDb();
       const novelId1 = await insertTestNovel(testDb, { inLibrary: true });

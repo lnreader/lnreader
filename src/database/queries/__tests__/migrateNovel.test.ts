@@ -245,6 +245,31 @@ describe('migrateNovel', () => {
     expect(getNovelRow(toId).inLibrary).toBeFalsy();
   });
 
+  it('carries a pin to the destination, also when it is already in that category', async () => {
+    const { fromId, toId } = await setupNovels();
+    const shared = await insertTestCategory(getTestDb(), { name: 'Shared' });
+    const onlySource = await insertTestCategory(getTestDb(), { name: 'Own' });
+    await insertTestNovelCategory(getTestDb(), fromId, shared);
+    await insertTestNovelCategory(getTestDb(), fromId, onlySource);
+    await insertTestNovelCategory(getTestDb(), toId, shared);
+    getTestDb().sqlite.executeSync(
+      'UPDATE NovelCategory SET pinned = 1 WHERE novelId = ?',
+      [fromId],
+    );
+    insertChapters(fromId, 2);
+    insertChapters(toId, 2);
+
+    await run(fromId, toId);
+
+    const rows = getTestDb().sqlite.executeSync(
+      'SELECT novelId, categoryId, pinned FROM NovelCategory ORDER BY categoryId',
+    ).rows as { novelId: number; categoryId: number; pinned: number }[];
+    expect(rows).toEqual([
+      { novelId: toId, categoryId: shared, pinned: 1 },
+      { novelId: toId, categoryId: onlySource, pinned: 1 },
+    ]);
+  });
+
   it('keeps the destination in a category it already shares with the source', async () => {
     const { fromId, toId } = await setupNovels();
     const shared = await insertTestCategory(getTestDb(), { name: 'Shared' });
