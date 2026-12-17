@@ -1,155 +1,89 @@
-import { TranslationProvider } from '../types';
+import type { TranslationProvider, TranslationRequestOptions } from '../types';
+import { gtxQueue } from './gtxQueue';
 
-const MAX_CHARS_PER_BATCH = 4000;
+const MAX_CHARS_PER_BATCH = 4800;
 const SEPARATOR = '\n\n||||\n\n';
 
-/**
- * Free Google Translate (GTX) provider.
- * Uses the same GET endpoint as our existing translateText function.
- * No API key required.
- */
+// Cache only successfully aligned short batches. Never store chapters or errors here.
+const shortResults = new Map<string, string[]>();
+
+function splitResponse(text: string, count: number): string[] | undefined {
+  if (count === 1) return [text];
+  // Google sometimes inserts spaces between pipes or drops one.
+  const parts = text.split(/\s*(?:\|\s*){3,}/).map(part => part.trim());
+  return parts.length === count && parts.every(Boolean) ? parts : undefined;
+}
+
+async function translateChunk(
+  items: string[],
+  targetLang: string,
+  options?: TranslationRequestOptions,
+  maySplit = true,
+): Promise<string[]> {
+  if (options?.signal?.aborted) throw new Error('Translation cancelled');
+  const combined = items.join(SEPARATOR);
+  const key =
+    combined.length <= 500 ? JSON.stringify([targetLang, ...items]) : undefined;
+  const cached = key && shortResults.get(key);
+  if (cached) return cached;
+
+  // HTTP errors must propagate. Only an otherwise successful response with lost
+  // paragraph boundaries can be split, and only once per batch.
+  const translated = await gtxQueue.request(combined, targetLang, options);
+  const parts = splitResponse(translated, items.length);
+  if (!parts) {
+    if (!maySplit) {
+      throw new Error('Google Free returned incomplete paragraphs');
+    }
+    const middle = Math.ceil(items.length / 2);
+    const left = await translateChunk(
+      items.slice(0, middle),
+      targetLang,
+      options,
+      false,
+    );
+    const right = await translateChunk(
+      items.slice(middle),
+      targetLang,
+      options,
+      false,
+    );
+    return [...left, ...right];
+  }
+  if (key && parts.some((part, i) => part !== items[i])) {
+    shortResults.set(key, parts);
+    if (shortResults.size > 2000) {
+      shortResults.delete(shortResults.keys().next().value!);
+    }
+  }
+  return parts;
+}
+
 export const GtxProvider: TranslationProvider = {
   id: 'gtx',
   label: 'Google Translate (Free)',
   requiresKey: false,
-
-  translateBatch: async (texts, targetLang) => {
-    if (texts.length === 0) return [];
-
-    const results: string[] = new Array(texts.length).fill('');
-    const chunks = buildChunks(texts, MAX_CHARS_PER_BATCH);
-
-    const processChunk = async (
-      chunk: { items: ChunkItem[] },
-      chunkIndex: number,
-    ) => {
-      if (chunkIndex > 0) {
-        await new Promise(resolve =>
-          setTimeout(resolve, (chunkIndex % 3) * 300),
-        );
-      }
-
-      const combined = chunk.items.map(i => i.text).join(SEPARATOR);
-
-      let translatedText: string | null = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          translatedText = await callGtx(combined, targetLang);
-          if (translatedText?.trim().length) break;
-        } catch {
-          if (attempt < 2) {
-            await new Promise(resolve =>
-              setTimeout(resolve, (attempt + 1) * 1500),
-            );
-          }
-        }
-      }
-
-      if (translatedText) {
-        const parts = splitResponse(translatedText, chunk.items.length);
-        if (parts && parts.length === chunk.items.length) {
-          for (let i = 0; i < chunk.items.length; i++) {
-            results[chunk.items[i].index] = parts[i].trim();
-          }
-          return;
-        }
-      }
-
-      // Fallback: translate each item individually
-      for (const item of chunk.items) {
-        try {
-          const single = await callGtx(item.text, targetLang);
-          if (single) {
-            results[item.index] = single.trim();
-          } else {
-            results[item.index] = item.text;
-          }
-        } catch {
-          results[item.index] = item.text; // return original on failure
-        }
-      }
-    };
-
-    const CONCURRENCY_LIMIT = 3;
-    for (let i = 0; i < chunks.length; i += CONCURRENCY_LIMIT) {
-      const batch = chunks.slice(i, i + CONCURRENCY_LIMIT);
-      await Promise.all(
-        batch.map((chunk, idx) => processChunk(chunk, i + idx)),
-      );
+  translateBatch: async (texts, targetLang, _apiKey, _extra, options) => {
+    const results: string[] = [];
+    for (const chunk of buildChunks(texts, MAX_CHARS_PER_BATCH)) {
+      const translated = await translateChunk(chunk, targetLang, options);
+      results.push(...translated);
     }
-
     return results;
   },
 };
 
-async function callGtx(
-  text: string,
-  targetLang: string,
-): Promise<string | null> {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t`;
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
-    },
-    body: `q=${encodeURIComponent(text)}`,
-  });
-
-  if (!res.ok) {
-    throw new Error(`GTX API error ${res.status}`);
-  }
-
-  const data = await res.json();
-  if (!data || !data[0]) return null;
-
-  let translated = '';
-  for (let i = 0; i < data[0].length; i++) {
-    if (data[0][i] && data[0][i][0]) {
-      translated += data[0][i][0];
-    }
-  }
-
-  return translated;
-}
-
-function splitResponse(result: string, expectedCount: number): string[] | null {
-  const delimiters = [SEPARATOR, '\n\n||||\n\n', '\n||||\n', '||||'];
-  for (const delim of delimiters) {
-    const parts = result.split(delim);
-    if (parts.length === expectedCount) return parts;
-  }
-  const partsRegex = result.split(/\s*(?:\|\s*){3,}\|?\s*/);
-  if (partsRegex.length === expectedCount) return partsRegex;
-  return null;
-}
-
-interface ChunkItem {
-  index: number;
-  text: string;
-}
-
-function buildChunks(
-  texts: string[],
-  maxChars: number,
-): { items: ChunkItem[] }[] {
-  const chunks: { items: ChunkItem[] }[] = [];
-  let current: ChunkItem[] = [];
-  let currentLen = 0;
-
-  for (let i = 0; i < texts.length; i++) {
-    const itemLen = texts[i].length + SEPARATOR.length;
-    if (currentLen + itemLen > maxChars && current.length > 0) {
-      chunks.push({ items: current });
+function* buildChunks(texts: string[], maxChars: number) {
+  let current: string[] = [];
+  let length = 0;
+  for (const text of texts) {
+    if (current.length && length + SEPARATOR.length + text.length > maxChars) {
+      yield current;
       current = [];
-      currentLen = 0;
+      length = 0;
     }
-    current.push({ index: i, text: texts[i] });
-    currentLen += itemLen;
+    length += text.length + (current.length ? SEPARATOR.length : 0);
+    current.push(text);
   }
-  if (current.length > 0) {
-    chunks.push({ items: current });
-  }
-
-  return chunks;
+  if (current.length) yield current;
 }

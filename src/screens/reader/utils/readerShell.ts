@@ -1,4 +1,5 @@
 import type { ChapterInfo, NovelInfo } from '@database/types';
+import type { TranslateSettings } from '@hooks/persisted/useTranslateSettings';
 import { getString } from '@i18n/translations';
 import type { ImageRequestInit } from '@plugins/types';
 
@@ -67,7 +68,6 @@ export type ReaderShellKey = {
   theme: string;
   customJS: string;
   customCSS: string;
-  translationCSS?: string;
   /** Whether the plugin ships a `custom.js` that runs inside the page. */
   pluginCustomJS: boolean;
 };
@@ -80,7 +80,6 @@ export const buildShellKey = ({
   theme,
   customJS,
   customCSS,
-  translationCSS,
 }: {
   plugin?: { id: string; site: string; imageRequestInit?: ImageRequestInit };
   isDownloaded?: boolean | null;
@@ -89,7 +88,6 @@ export const buildShellKey = ({
   theme: object;
   customJS: string;
   customCSS: string;
-  translationCSS?: string;
 }): ReaderShellKey => ({
   pluginId: plugin?.id,
   baseUrl: isDownloaded ? undefined : plugin?.site,
@@ -98,7 +96,6 @@ export const buildShellKey = ({
   theme: JSON.stringify(theme),
   customJS,
   customCSS,
-  translationCSS,
   pluginCustomJS,
 });
 
@@ -110,7 +107,6 @@ const SHELL_KEY_FIELDS: (keyof ReaderShellKey)[] = [
   'theme',
   'customJS',
   'customCSS',
-  'translationCSS',
   'pluginCustomJS',
 ];
 
@@ -143,6 +139,29 @@ export const shouldReloadShell = (
  */
 export const serializeForScript = (value: unknown) =>
   JSON.stringify(value).replace(/</g, '\\u003c');
+
+/** Only the dual view has a separate colour and emphasis for the translation. */
+export function buildTranslationCSS(settings: TranslateSettings) {
+  if (!settings.translateEnabled) {
+    return '.translated-text { display: none !important; }';
+  }
+  const dual = settings.translateMode === 'dual';
+  const color =
+    dual && /^#[0-9a-f]{6}$/i.test(settings.translateColor)
+      ? settings.translateColor
+      : 'var(--readerSettings-textColor)';
+  const alignment = settings.translateTextAlign;
+  const override = ['left', 'right', 'center', 'justify'].includes(alignment);
+  return `
+    ${dual ? '' : '.original-text { display: none !important; }'}
+    .translated-text {
+      color: ${color} !important;
+      ${dual && settings.translateItalic ? 'font-style: italic !important;' : ''}
+      ${dual && settings.translateUnderline ? 'text-decoration: underline !important;' : ''}
+      ${override ? `text-align: ${alignment} !important;` : ''}
+    }
+  `;
+}
 
 export const buildCustomJSScript = (customJS: string) =>
   customJS

@@ -842,6 +842,11 @@ export interface StringMap {
   'translation.translationProvider': 'string';
   'translation.provider': 'string';
   'translation.providerGtxDesc': 'string';
+  'translation.googleWaiting': 'string';
+  'translation.summary': 'string';
+  'translation.googlePaused': 'string';
+  'translation.failed': 'string';
+  'translation.saveFailed': 'string';
   'translation.providerGoogleDesc': 'string';
   'translation.providerDeepLDesc': 'string';
   'translation.providerMicrosoftDesc': 'string';

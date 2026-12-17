@@ -1,8 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { initialTranslateSettings } from '@hooks/persisted/useTranslateSettings';
 import useChapter from '../useChapter';
+import { showToast } from '@utils/showToast';
 import NativeFile from '@modules/native-file';
 import NativeVolumeButtonListener from '@modules/native-volume-button-listener';
+
+jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
 
 const mockUseNovelActions = jest.fn();
 const mockUseChapterGeneralSettings = jest.fn();
@@ -311,6 +314,54 @@ describe('useChapter', () => {
     await waitFor(() =>
       expect(result.current.nextChapter).toEqual(nextChapter),
     );
+  });
+
+  it('allows Next while Previous is pending and ignores its late failure after navigation', async () => {
+    const store = createStore({ 1: 'Chapter one', 2: 'Chapter two' });
+    mockUseNovelActions.mockReturnValue(store.state);
+    const previous = createDeferred<unknown>();
+    mockGetPrevChapter
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce(initialChapter);
+    mockGetNextChapter
+      .mockResolvedValueOnce(nextChapter)
+      .mockResolvedValueOnce(makeChapter(3));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(result.current.nextChapter).toEqual(nextChapter),
+    );
+    await act(async () => {
+      await result.current.navigateChapter('NEXT');
+    });
+    await waitFor(() => expect(result.current.nextChapter?.id).toBe(3));
+    await act(async () => {
+      previous.reject(new Error('Previous lookup failed'));
+    });
+    expect(result.current.chapter.id).toBe(2);
+    expect(result.current.nextChapter?.id).toBe(3);
+    expect(result.current.prevChapter?.id).toBe(1);
+  });
+
+  it('ignores a late next lookup from an earlier chapter even if the names match', async () => {
+    const store = createStore({ 1: 'Chapter one', 2: 'Chapter two' });
+    mockUseNovelActions.mockReturnValue(store.state);
+    const previousNext = createDeferred<unknown>();
+    mockGetNextChapter
+      .mockReturnValueOnce(previousNext.promise)
+      .mockResolvedValueOnce(makeChapter(3));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.getChapter({
+        ...nextChapter,
+        name: initialChapter.name,
+      });
+    });
+    await waitFor(() => expect(result.current.nextChapter?.id).toBe(3));
+    await act(async () => {
+      previousNext.resolve(nextChapter);
+    });
+    expect(result.current.nextChapter?.id).toBe(3);
   });
 
   it('hydrates the initial chapter from the database before rendering reader progress', async () => {
@@ -1265,5 +1316,38 @@ describe('useChapter', () => {
         'window.pageReader.movePage((window.pageReader.page?.val ?? 0) + 1)',
       ),
     );
+  });
+
+  it('shows the original immediately on a Google Free restriction without writing a false translation', async () => {
+    const original = '<p>Keep this text</p>';
+    const store = createStore({ [initialChapter.id]: original });
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+      translateMode: 'dual',
+    });
+    const network = jest
+      .spyOn(global, 'fetch')
+      .mockReset()
+      .mockResolvedValue({
+        ok: false,
+        status: 429,
+        headers: { get: () => '3600' },
+      } as unknown as Response);
+    try {
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.chapterText).toBe(original);
+      expect(result.current.getRebuildTarget()?.html).toBe(original);
+      expect(showToast).toHaveBeenCalledWith(
+        expect.stringContaining('Google Free paused'),
+      );
+      expect(NativeFile.writeFile).not.toHaveBeenCalled();
+      expect(network).toHaveBeenCalledTimes(1);
+    } finally {
+      network.mockRestore();
+    }
   });
 });

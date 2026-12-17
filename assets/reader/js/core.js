@@ -57,7 +57,13 @@ window.reader = new (function () {
   this.strings = strings;
 
   /** Called by the app once the neighbouring chapters have been resolved. */
-  this.setAdjacentChapters = ({ nextChapter, prevChapter, strings: texts }) => {
+  this.setAdjacentChapters = ({
+    chapterId,
+    nextChapter,
+    prevChapter,
+    strings: texts,
+  }) => {
+    if (chapterId != null && chapterId !== this.chapter.id) return;
     this.nextChapter = nextChapter ?? undefined;
     this.prevChapter = prevChapter ?? undefined;
     Object.assign(this.strings, texts);
@@ -83,6 +89,67 @@ window.reader = new (function () {
    * current chapter in it.
    */
   this.hostSegment = this.segments[0];
+  let translationLanguage = initialReaderConfig.translationLanguage || '';
+  // Older cached chapters use dir="auto", which misclassifies paragraphs that
+  // start with a Latin name. Keep direction local to each translated block.
+  this.applyTranslationLanguage = element => {
+    if (!translationLanguage) return;
+    const language = translationLanguage.replace(/_/g, '-');
+    const rtl = /^(ar|fa|he|iw|ur|ps|sd|ug|yi)(-|$)/i.test(language);
+    for (const block of element.querySelectorAll('.translated-text')) {
+      block.lang = language;
+      block.dir = rtl ? 'rtl' : 'ltr';
+    }
+  };
+  this.applyTranslationLanguage(this.chapterElement);
+
+  const refreshTypography = () => {
+    // The initial derive runs before the reader has finished constructing.
+    if (!window.reader) return;
+    if (this.generalSettings.val.pageReader) {
+      schedulePageCalculation();
+    } else {
+      // Scroll progress and the seekbar both use the measured chapter height.
+      this.refresh();
+      window.dispatchEvent(new Event('reader-position-restored'));
+    }
+  };
+
+  this.setTranslationStyle = (css, language) => {
+    const style = document.getElementById('ln-translation-css');
+    if (
+      !style ||
+      (style.textContent === css && language === translationLanguage)
+    ) {
+      return;
+    }
+    // Switching between dual and translated-only can halve the document height.
+    // Anchor to the translation that remains visible in both views.
+    const current =
+      !this.generalSettings.val.pageReader &&
+      document
+        .elementFromPoint?.(innerWidth / 2, innerHeight / 3)
+        ?.closest('.original-text, .translated-text');
+    const anchor =
+      current && current.matches('.original-text')
+        ? current.nextElementSibling
+        : current;
+    const top = anchor && anchor.getBoundingClientRect().top;
+    if (translationLanguage !== language) {
+      translationLanguage = language;
+      for (const segment of this.segments) {
+        this.applyTranslationLanguage(segment.element);
+      }
+    }
+    style.textContent = css;
+    refreshTypography();
+    if (anchor && anchor.getClientRects().length) {
+      window.scrollBy({
+        top: anchor.getBoundingClientRect().top - top,
+        behavior: 'instant',
+      });
+    }
+  };
   Object.defineProperty(this, 'rawHTML', {
     get: () => this.segments[0].rawHTML,
     set: value => {
@@ -164,13 +231,19 @@ window.reader = new (function () {
       '--readerSettings-textAlign',
       settings.textAlign,
     );
+    // Treat the reader's default left alignment as the start of an RTL line.
+    // An explicit translation alignment in ln-translation-css still wins.
+    document.documentElement.style.setProperty(
+      '--readerSettings-rtlTextAlign',
+      settings.textAlign === 'left' ? 'right' : settings.textAlign,
+    );
     document.documentElement.style.setProperty(
       '--readerSettings-lineHeight',
       settings.lineHeight,
     );
     document.documentElement.style.setProperty(
       '--readerSettings-fontFamily',
-      settings.fontFamily,
+      settings.fontFamily || 'sans-serif',
     );
     if (settings.fontFamily && settings.fontFamily !== loadedFontFamily) {
       loadedFontFamily = settings.fontFamily;
@@ -181,14 +254,17 @@ window.reader = new (function () {
         .load()
         .then(function (loadedFont) {
           document.fonts.add(loadedFont);
-          schedulePageCalculation();
+          refreshTypography();
+        })
+        .catch(() => {
+          // The system fallback remains usable when the font is unavailable.
         });
     } else if (!settings.fontFamily && loadedFontFamily) {
       loadedFontFamily = '';
       // have no affect with a font declared in head
       document.fonts.forEach(fontFace => document.fonts.delete(fontFace));
     }
-    schedulePageCalculation();
+    refreshTypography();
   });
 
   document.onscrollend = () => {
@@ -919,6 +995,7 @@ window.continuousScroll = new (function () {
     const segment = reader.segments[index];
     reader.chapter = segment.chapter;
     reader.chapterElement = segment.element;
+    reader.setAdjacentChapters({ chapterId: segment.chapter.id });
     if (tts.started) {
       tts.reset();
     }
@@ -1278,6 +1355,7 @@ function showChapter(
     // Restore as soon as the chapter itself is parsed and styled. Waiting for
     // `load` means waiting for every image in the chapter, which can take
     // seconds - the reader would sit at the top of the chapter until then.
+    reader.post({ type: 'reader-ready', chapterId: chapter.id });
     restoreReadingPosition();
     return;
   }
@@ -1582,6 +1660,7 @@ var textOptions = (function () {
       return false;
     }
     segment.element.innerHTML = html;
+    reader.applyTranslationLanguage(segment.element);
     segment.appliedHTML = html;
     return true;
   };

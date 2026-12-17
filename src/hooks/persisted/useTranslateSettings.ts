@@ -38,6 +38,7 @@ export const initialTranslateSettings: TranslateSettings = {
 const API_KEY_PREFIX = 'TRANSLATE_API_KEY_';
 
 export const getProviderApiKey = (providerId: ProviderId): string => {
+  if (providerId === 'gtx') return '';
   return getSecureString(`${API_KEY_PREFIX}${providerId}`) ?? '';
 };
 

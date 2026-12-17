@@ -1,0 +1,217 @@
+import { GtxCooldownError, GtxQueue } from '../providers/gtxQueue';
+import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
+
+jest.mock('@utils/mmkv/mmkv', () => ({
+  getMMKVObject: jest.fn(),
+  setMMKVObject: jest.fn(),
+}));
+
+const response = (
+  status = 200,
+  retryAfter: string | null = null,
+  data: unknown = [[['مرحبا']]],
+) =>
+  ({
+    ok: status === 200,
+    status,
+    headers: {
+      get: (name: string) => (name === 'Retry-After' ? retryAfter : null),
+    },
+    json: async () => data,
+  }) as unknown as Response;
+
+const start = Date.UTC(2026, 0, 1);
+const tick = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+describe('Google Free request queue', () => {
+  let queue: GtxQueue;
+  let network: jest.SpiedFunction<typeof fetch>;
+  beforeEach(() => {
+    jest.useFakeTimers({ now: start });
+    let saved: unknown;
+    jest.mocked(getMMKVObject).mockImplementation(() => saved);
+    jest.mocked(setMMKVObject).mockImplementation((_, value) => {
+      saved = value;
+    });
+    queue = new GtxQueue();
+    network = jest
+      .spyOn(global, 'fetch')
+      .mockReset()
+      .mockResolvedValue(response());
+  });
+  afterEach(() => {
+    network.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it('coalesces identical work, serializes different callers and spaces starts', async () => {
+    let finish!: (response: Response) => void;
+    network.mockImplementationOnce(
+      () =>
+        new Promise<Response>(resolve => {
+          finish = resolve;
+        }),
+    );
+    const one = queue.request('hello & +', 'ar');
+    const same = queue.request('hello & +', 'ar');
+    const other = queue.request('hello & +', 'fr');
+    const last = queue.request('bye', 'ar');
+    await tick(2000);
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledWith(
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ar&dt=t',
+      expect.objectContaining({ method: 'POST', body: 'q=hello%20%26%20%2B' }),
+    );
+    finish(response());
+    await tick(999);
+    expect(network).toHaveBeenCalledTimes(2);
+    await tick(1);
+    await expect(Promise.all([one, same, other, last])).resolves.toEqual(
+      Array(4).fill('مرحبا'),
+    );
+    expect(network).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['90', new Date(start + 90_000).toUTCString()])(
+    'pauses all callers for Retry-After %s and automatically resumes background work',
+    async header => {
+      network.mockResolvedValueOnce(response(429, header));
+      const onCooldown = jest.fn();
+      const bulk = queue.request('one', 'ar', { onCooldown });
+      const reader = queue.request('two', 'ar').catch(error => error);
+      await tick(2000);
+      expect(await reader).toBeInstanceOf(GtxCooldownError);
+      expect(onCooldown).toHaveBeenCalledWith(start + 90_000);
+      await expect(
+        new GtxQueue().request('after restart', 'ar'),
+      ).rejects.toMatchObject({ retryAt: start + 90_000 });
+      await tick(87_999);
+      expect(network).toHaveBeenCalledTimes(1);
+      await tick(1);
+      await expect(bulk).resolves.toBe('مرحبا');
+      expect(network).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('backs off increasingly without a usable header, stops after three attempts and resets on success', async () => {
+    network
+      .mockResolvedValueOnce(response(429))
+      .mockResolvedValueOnce(response(429, 'invalid'))
+      .mockResolvedValueOnce(response(403));
+    const onCooldown = jest.fn();
+    const work = queue
+      .request('one', 'ar', { onCooldown })
+      .catch(error => error);
+    await tick(179_999);
+    expect(network).toHaveBeenCalledTimes(2);
+    await tick(1);
+    expect(await work).toMatchObject({ retryAt: start + 420_000 });
+    expect(onCooldown.mock.calls).toEqual([
+      [start + 60_000],
+      [start + 180_000],
+    ]);
+    await tick(240_000);
+    await queue.request('two', 'ar');
+    expect(setMMKVObject).toHaveBeenLastCalledWith('GTX_COOLDOWN', {
+      until: 0,
+      strikes: 0,
+    });
+  });
+
+  it('retries transport and service errors, never a permanent HTTP error', async () => {
+    network
+      .mockRejectedValueOnce(new TypeError('Offline'))
+      .mockResolvedValueOnce(response(502))
+      .mockResolvedValueOnce(response(400));
+    const work = queue.request('one', 'ar').catch(error => error);
+    await tick(10_000);
+    expect(await work).toEqual(new Error('Google Free returned HTTP 400'));
+    expect(network).toHaveBeenCalledTimes(3);
+  });
+
+  it('bounds hung fetches and response bodies even if the adapter ignores abort', async () => {
+    const stalled = new Promise<never>(() => {});
+    network
+      .mockResolvedValueOnce({ ...response(), json: () => stalled } as Response)
+      .mockReturnValue(stalled);
+    const work = queue.request('one', 'ar').catch(error => error);
+    await tick(50_000);
+    expect(await work).toEqual(new Error('Google Free timed out'));
+    expect(network).toHaveBeenCalledTimes(3);
+    for (const [, init] of network.mock.calls) {
+      expect(init?.signal?.aborted).toBe(true);
+    }
+    network.mockResolvedValue(response());
+    await expect(queue.request('two', 'ar')).resolves.toBe('مرحبا');
+  });
+
+  it('cancels queued and active consumers independently', async () => {
+    network.mockReturnValueOnce(new Promise<never>(() => {}));
+    const a = new AbortController(),
+      b = new AbortController(),
+      c = new AbortController();
+    const first = queue
+      .request('one', 'ar', { signal: a.signal })
+      .catch(error => error);
+    const shared = queue
+      .request('one', 'ar', { signal: b.signal })
+      .catch(error => error);
+    const queued = queue
+      .request('two', 'ar', { signal: c.signal })
+      .catch(error => error);
+    await tick(5);
+    a.abort();
+    c.abort();
+    expect(await first).toEqual(new Error('Translation cancelled'));
+    expect(await queued).toEqual(new Error('Translation cancelled'));
+    expect(network.mock.calls[0][1]?.signal?.aborted).toBe(false);
+    b.abort();
+    expect(await shared).toEqual(new Error('Translation cancelled'));
+    await tick(5000);
+    expect(network.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels during a long pause without clearing the server deadline', async () => {
+    network.mockResolvedValueOnce(response(429, '3600'));
+    const controller = new AbortController();
+    const pending = queue
+      .request('one', 'ar', {
+        signal: controller.signal,
+        onCooldown: jest.fn(),
+      })
+      .catch(error => error);
+    await tick(1000);
+    controller.abort();
+    expect(await pending).toEqual(new Error('Translation cancelled'));
+    await tick(120_000);
+    await expect(queue.request('two', 'ar')).rejects.toBeInstanceOf(
+      GtxCooldownError,
+    );
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses the queue when the endpoint returns HTML with status 200', async () => {
+    network.mockResolvedValueOnce({
+      ...response(),
+      headers: new Headers({ 'Content-Type': 'text/html; charset=UTF-8' }),
+    });
+    await expect(queue.request('hi', 'ar')).rejects.toMatchObject({
+      retryAt: start + 60_000,
+    });
+    await tick(5000);
+    await expect(queue.request('other', 'ar')).rejects.toBeInstanceOf(
+      GtxCooldownError,
+    );
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, {}, [[]], [[[null]]], [[['   ']]], [[['ok'], [42]]]])(
+    'rejects unusable response %#',
+    async data => {
+      network.mockResolvedValueOnce(response(200, null, data));
+      await expect(queue.request('hi', 'ar')).rejects.toThrow();
+      expect(network).toHaveBeenCalledTimes(1);
+    },
+  );
+});

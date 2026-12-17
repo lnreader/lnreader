@@ -1,13 +1,16 @@
 import * as cheerio from 'cheerio';
 import NativeFile from '@modules/native-file';
 import { NOVEL_STORAGE } from '@utils/Storages';
-import type { ProviderId } from '@services/translate/types';
+import type {
+  ProviderId,
+  TranslationRequestOptions,
+} from '@services/translate/types';
 import { GtxProvider } from '@services/translate/providers/gtxProvider';
 import { GoogleProvider } from '@services/translate/providers/googleProvider';
 import { DeepLProvider } from '@services/translate/providers/deeplProvider';
 import { MicrosoftProvider } from '@services/translate/providers/microsoftProvider';
 
-export interface TranslateProviderConfig {
+export interface TranslateProviderConfig extends TranslationRequestOptions {
   providerId: ProviderId;
   apiKey?: string;
   extra?: Record<string, string>;
@@ -21,70 +24,7 @@ const PROVIDERS = {
 };
 
 const CACHE_DIR = `${NOVEL_STORAGE}/translation_cache`;
-const SEPARATOR = '\n\n||||\n\n';
-const MAX_CHUNK_LIMIT = 4800;
-
-export class Semaphore {
-  private count = 0;
-  private queue: ((release: () => void) => void)[] = [];
-  constructor(public max: number) {}
-
-  setMax(max: number) {
-    this.max = max;
-    this.dispatch();
-  }
-
-  async lock(timeoutMs = 60_000): Promise<() => void> {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          // Remove from queue if still waiting
-          const idx = this.queue.indexOf(releaseWrapper);
-          if (idx !== -1) this.queue.splice(idx, 1);
-          reject(
-            new Error('Semaphore lock timed out after ' + timeoutMs + 'ms'),
-          );
-        }
-      }, timeoutMs);
-
-      const releaseWrapper = (release: () => void) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(release);
-        } else {
-          // Timed out but slot was already granted — release it immediately
-          release();
-        }
-      };
-
-      this.queue.push(releaseWrapper);
-      this.dispatch();
-    });
-  }
-
-  /** Force-releases all waiting locks — call this when a task finishes/cancels. */
-  reset() {
-    this.count = 0;
-    this.queue = [];
-  }
-
-  private dispatch() {
-    while (this.count < this.max && this.queue.length > 0) {
-      const resolve = this.queue.shift();
-      if (resolve) {
-        this.count++;
-        resolve(() => {
-          this.count--;
-          this.dispatch();
-        });
-      }
-    }
-  }
-}
-export const chapterTranslationSemaphore = new Semaphore(1);
+let writeId = 0;
 
 export const getTranslationCachePath = (
   chapterId: number,
@@ -111,13 +51,23 @@ export const saveTranslationToCache = async (
   targetLang: string,
   html: string,
 ): Promise<void> => {
+  if (!(await NativeFile.exists(CACHE_DIR))) {
+    await NativeFile.mkdir(CACHE_DIR);
+  }
+  // Readers must never open a partially written chapter if a write is interrupted.
+  const path = getTranslationCachePath(chapterId, targetLang);
+  const temporary = `${path}.${Date.now()}-${++writeId}.part`;
   try {
-    if (!(await NativeFile.exists(CACHE_DIR))) {
-      await NativeFile.mkdir(CACHE_DIR);
+    await NativeFile.writeFile(temporary, html);
+    await NativeFile.moveFile(temporary, path);
+  } catch (error) {
+    try {
+      await NativeFile.unlink(temporary);
+    } catch {
+      // Preserve the original write error even when the temporary file is gone.
     }
-    const path = getTranslationCachePath(chapterId, targetLang);
-    await NativeFile.writeFile(path, html);
-  } catch {}
+    throw error;
+  }
 };
 
 export const clearTranslationCache = async (): Promise<void> => {
@@ -170,82 +120,6 @@ export const clearChapterTranslationCache = async (
   } catch {}
 };
 
-const textMemoryCache = new Map<
-  string,
-  { translated: string; detectedLang: string }
->();
-
-const translateText = async (
-  text: string,
-  targetLang: string,
-): Promise<{ translated: string; detectedLang: string }> => {
-  const cacheKey = `${targetLang}:${text}`;
-  const shouldCache = text.length <= 500;
-  if (shouldCache && textMemoryCache.has(cacheKey)) {
-    return textMemoryCache.get(cacheKey)!;
-  }
-
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t`;
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
-    },
-    body: `q=${encodeURIComponent(text)}`,
-  });
-  if (!response.ok) {
-    throw new Error(`Translation service returned status: ${response.status}`);
-  }
-  const data = await response.json();
-  const sentences = data[0];
-  const detectedLang = data[2] || '';
-  if (!sentences) return { translated: '', detectedLang };
-
-  let translated = '';
-  for (let i = 0; i < sentences.length; i++) {
-    const part = sentences[i]?.[0];
-    if (typeof part === 'string' && part.length > 0) {
-      translated += part;
-    }
-  }
-
-  if (shouldCache) {
-    textMemoryCache.set(cacheKey, { translated, detectedLang });
-    // Keep cache size manageable
-    if (textMemoryCache.size > 2000) {
-      const keys = Array.from(textMemoryCache.keys());
-      for (let i = 0; i < 500; i++) {
-        textMemoryCache.delete(keys[i]);
-      }
-    }
-  }
-
-  return { translated, detectedLang };
-};
-
-const splitTranslatedResponse = (
-  result: string,
-  expectedCount: number,
-): string[] | null => {
-  const delimiters = [SEPARATOR, '\n\n||||\n\n', '\n||||\n', '||||'];
-  for (const delim of delimiters) {
-    const parts = result.split(delim);
-    if (parts.length === expectedCount) {
-      return parts;
-    }
-  }
-
-  // Google Translate sometimes adds spaces between the pipes, or drops one pipe.
-  // This matches ||||, | | | |, || |, etc., with optional surrounding whitespace.
-  const partsRegex = result.split(/\s*(?:\|\s*){3,}\|?\s*/);
-  if (partsRegex.length === expectedCount) {
-    return partsRegex;
-  }
-
-  return null;
-};
-
 interface TranslationItem {
   el: any;
   text: string;
@@ -271,10 +145,9 @@ export const translateHtml = async (
   providerConfig?: TranslateProviderConfig,
 ): Promise<string> => {
   const providerId = providerConfig?.providerId ?? 'gtx';
-  const useProviderBatch = providerId !== 'gtx';
 
-  if (!html || !targetLang) {
-    return html;
+  if (!html.trim() || !targetLang.trim()) {
+    throw new Error('Missing chapter text or target language');
   }
 
   if (
@@ -344,301 +217,44 @@ export const translateHtml = async (
     items.push({ el, text: $(el).text().trim() });
   }
 
-  // Fallback: if no structured elements found, extract text from body and create paragraphs
-  if (items.length === 0) {
-    const bodyText = $('body').text().trim();
+  const texts = items.length
+    ? items.map(item => item.text)
+    : $('body')
+        .text()
+        .split(/\n+/)
+        .map(p => p.trim())
+        .filter(Boolean);
+  if (!texts.length) throw new Error('No translatable chapter text');
 
-    if (bodyText.length === 0) {
-      return html;
-    }
+  const translated = await PROVIDERS[providerId].translateBatch(
+    texts,
+    targetLang,
+    providerConfig?.apiKey,
+    providerConfig?.extra,
+    providerConfig,
+  );
+  if (
+    translated.length !== texts.length ||
+    texts.some((_, i) => !translated[i]?.trim()) ||
+    translated.every((part, i) => part.trim() === texts[i])
+  ) {
+    throw new Error('No complete translation returned');
+  }
 
-    // Split body text into paragraphs by newlines
-    const paragraphs = bodyText
-      .split(/\n+/)
-      .map(p => p.trim())
-      .filter(p => p.length > 0);
-
-    if (paragraphs.length === 0) {
-      return html;
-    }
-
-    // Translate paragraphs directly
-    const translatedParagraphs: { idx: number; html: string }[] = [];
-
-    // --- Provider-based batch for fallback paragraphs ---
-    if (useProviderBatch) {
-      const provider = PROVIDERS[providerId];
-      try {
-        const translated = await provider.translateBatch(
-          paragraphs,
-          targetLang,
-          providerConfig?.apiKey,
-          providerConfig?.extra,
+  if (!items.length) {
+    return texts
+      .map((original, i) => {
+        const source = $('<p class="original-text"></p>').text(original);
+        const target = $('<p class="translated-text" dir="auto"></p>').text(
+          translated[i].trim(),
         );
-        for (let i = 0; i < paragraphs.length; i++) {
-          const original = paragraphs[i];
-          const trans = translated[i]?.trim() || '';
-
-          translatedParagraphs.push({
-            idx: i * 2,
-            html: `<p class="original-text">${original}</p>`,
-          });
-          if (trans) {
-            translatedParagraphs.push({
-              idx: i * 2 + 1,
-              html: `<p class="translated-text" dir="auto">${trans}</p>`,
-            });
-          }
-        }
-      } catch {
-        for (let i = 0; i < paragraphs.length; i++) {
-          translatedParagraphs.push({
-            idx: i,
-            html: `<p>${paragraphs[i]}</p>`,
-          });
-        }
-      }
-      translatedParagraphs.sort((a, b) => a.idx - b.idx);
-      return translatedParagraphs.map(p => p.html).join('\n');
-    }
-
-    // Group paragraphs into chunks by character limit
-    const paraChunks: { startIdx: number; batch: string[] }[] = [];
-    let currentBatch: string[] = [];
-    let currentLen = 0;
-    let startIdx = 0;
-
-    for (let i = 0; i < paragraphs.length; i++) {
-      const pLen = paragraphs[i].length + SEPARATOR.length;
-      if (currentLen + pLen > MAX_CHUNK_LIMIT && currentBatch.length > 0) {
-        paraChunks.push({ startIdx, batch: currentBatch });
-        startIdx = i;
-        currentBatch = [];
-        currentLen = 0;
-      }
-      currentBatch.push(paragraphs[i]);
-      currentLen += pLen;
-    }
-    if (currentBatch.length > 0) {
-      paraChunks.push({ startIdx, batch: currentBatch });
-    }
-
-    for (let i = 0; i < paraChunks.length; i++) {
-      const chunk = paraChunks[i];
-      const { startIdx: sIdx, batch } = chunk;
-      const combined = batch.join(SEPARATOR);
-
-      try {
-        if (i > 0) {
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
-
-        const { translated, detectedLang } = await translateText(
-          combined,
-          targetLang,
-        );
-
-        if (
-          detectedLang &&
-          detectedLang.split('-')[0] === targetLang.split('-')[0]
-        ) {
-          throw new Error('same_language');
-        }
-
-        const parts = splitTranslatedResponse(translated, batch.length);
-
-        if (parts && parts.length === batch.length) {
-          for (let j = 0; j < batch.length; j++) {
-            const original = batch[j];
-            const trans = parts[j].trim();
-
-            translatedParagraphs.push({
-              idx: (sIdx + j) * 2,
-              html: `<p class="original-text">${original}</p>`,
-            });
-            if (trans) {
-              translatedParagraphs.push({
-                idx: (sIdx + j) * 2 + 1,
-                html: `<p class="translated-text" dir="auto">${trans}</p>`,
-              });
-            }
-          }
-        } else {
-          for (let j = 0; j < batch.length; j++) {
-            const original = batch[j];
-            try {
-              const { translated: singleTrans, detectedLang: singleLang } =
-                await translateText(original, targetLang);
-
-              translatedParagraphs.push({
-                idx: (sIdx + j) * 2,
-                html: `<p class="original-text">${original}</p>`,
-              });
-
-              if (
-                !singleLang ||
-                singleLang.split('-')[0] !== targetLang.split('-')[0]
-              ) {
-                if (singleTrans.trim()) {
-                  translatedParagraphs.push({
-                    idx: (sIdx + j) * 2 + 1,
-                    html: `<p class="translated-text" dir="auto">${singleTrans.trim()}</p>`,
-                  });
-                }
-              }
-            } catch {
-              translatedParagraphs.push({
-                idx: (sIdx + j) * 2,
-                html: `<p class="original-text">${original}</p>`,
-              });
-            }
-          }
-        }
-      } catch {
-        for (let j = 0; j < batch.length; j++) {
-          translatedParagraphs.push({
-            idx: (sIdx + j) * 2,
-            html: `<p class="original-text">${batch[j]}</p>`,
-          });
-        }
-      }
-    }
-
-    // Sort by index to maintain order
-    translatedParagraphs.sort((a, b) => a.idx - b.idx);
-
-    return translatedParagraphs.map(p => p.html).join('\n');
+        return $.html(source) + '\n' + $.html(target);
+      })
+      .join('\n');
   }
-
-  // --- Provider-based batch translation (non-GTX) ---
-  if (useProviderBatch) {
-    const provider = PROVIDERS[providerId];
-    const allTexts = items.map(item => item.text);
-
-    try {
-      const translated = await provider.translateBatch(
-        allTexts,
-        targetLang,
-        providerConfig?.apiKey,
-        providerConfig?.extra,
-      );
-
-      for (let i = 0; i < items.length; i++) {
-        const translatedText = translated[i]?.trim() || '';
-        if (translatedText) {
-          applyTranslation($, items[i].el, translatedText, targetLang);
-        }
-      }
-    } catch {
-      // On failure, return original HTML rather than crashing
-    }
-
-    return $.html();
+  for (let i = 0; i < items.length; i++) {
+    applyTranslation($, items[i].el, translated[i].trim(), targetLang);
   }
-
-  // --- GTX chunk-by-chunk translation (default) ---
-  const chunks: TranslationItem[][] = [];
-  let currentChunk: TranslationItem[] = [];
-  let currentLength = 0;
-
-  for (const item of items) {
-    const itemLen = item.text.length + SEPARATOR.length;
-    if (currentLength + itemLen > MAX_CHUNK_LIMIT && currentChunk.length > 0) {
-      chunks.push(currentChunk);
-      currentChunk = [];
-      currentLength = 0;
-    }
-    currentChunk.push(item);
-    currentLength += itemLen;
-  }
-  if (currentChunk.length > 0) {
-    chunks.push(currentChunk);
-  }
-
-  // Process chunks with controlled concurrency (e.g., 3 at a time)
-  // to prevent HTTP 429 Rate Limiting while improving speed.
-  const processChunk = async (chunk: TranslationItem[], chunkIndex: number) => {
-    // delay starting of concurrent chunks slightly to spread out initial requests
-    if (chunkIndex > 0) {
-      await new Promise(resolve => setTimeout(resolve, (chunkIndex % 3) * 300));
-    }
-    const combinedText = chunk.map(item => item.text).join(SEPARATOR);
-    let translatedCombined = '';
-    let success = false;
-
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const { translated, detectedLang } = await translateText(
-          combinedText,
-          targetLang,
-        );
-
-        if (
-          detectedLang &&
-          detectedLang.split('-')[0] === targetLang.split('-')[0]
-        ) {
-          throw new Error('same_language');
-        }
-
-        translatedCombined = translated;
-        if (translatedCombined.trim().length > 0) {
-          success = true;
-          break;
-        }
-      } catch {
-        if (attempt < 2) {
-          await new Promise(resolve =>
-            setTimeout(resolve, (attempt + 1) * 1500),
-          );
-        }
-      }
-    }
-
-    let parts: string[] | null = null;
-    if (success) {
-      parts = splitTranslatedResponse(translatedCombined, chunk.length);
-    }
-
-    if (parts && parts.length === chunk.length) {
-      for (let i = 0; i < chunk.length; i++) {
-        const item = chunk[i];
-        const translationText = parts[i].trim();
-        applyTranslation($, item.el, translationText, targetLang);
-      }
-    } else {
-      for (const item of chunk) {
-        try {
-          const { translated, detectedLang } = await translateText(
-            item.text,
-            targetLang,
-          );
-
-          if (
-            detectedLang &&
-            detectedLang.split('-')[0] === targetLang.split('-')[0]
-          ) {
-            continue;
-          }
-
-          applyTranslation($, item.el, translated.trim(), targetLang);
-        } catch {}
-      }
-    }
-  };
-
-  const CONCURRENCY_LIMIT = 3;
-  for (let i = 0; i < chunks.length; i += CONCURRENCY_LIMIT) {
-    const batch = chunks.slice(i, i + CONCURRENCY_LIMIT);
-    await Promise.all(batch.map((chunk, idx) => processChunk(chunk, i + idx)));
-
-    // Add a randomized pacing delay (Jitter) between chunk batches
-    // to mimic human behavior and prevent IP rate limits (HTTP 429)
-    if (providerId === 'gtx' && i + CONCURRENCY_LIMIT < chunks.length) {
-      const jitter = Math.floor(Math.random() * 1500) + 500; // 500ms to 2000ms
-      await new Promise(resolve => setTimeout(resolve, jitter));
-    }
-  }
-
   return $.html();
 };
 
@@ -668,6 +284,6 @@ const applyTranslation = (
     wrapperTag = 'div';
   }
 
-  const translatedHtml = `<${wrapperTag} dir="auto" class="translated-text">${translatedText}</${wrapperTag}>`;
-  $(el).after(translatedHtml);
+  const translatedHtml = `<${wrapperTag} dir="auto" class="translated-text"></${wrapperTag}>`;
+  $(el).after($(translatedHtml).text(translatedText));
 };

@@ -49,6 +49,7 @@ import {
   TranslateProviderConfig,
 } from '@utils/translate';
 import { getProviderApiKey } from '@hooks/persisted/useTranslateSettings';
+import { GtxCooldownError } from '@services/translate/providers/gtxQueue';
 import { useIsFocused } from '@react-navigation/native';
 
 type AdjacentChapters = [
@@ -154,10 +155,6 @@ export default function useChapter(
       chapterRef.current = chapter;
     }
   }, [chapter]);
-
-  useEffect(() => {
-    adjacentChapterRef.current = [nextChapter, prevChapter];
-  }, [nextChapter, prevChapter]);
 
   useEffect(() => {
     excludedScanlatorsRef.current = novelSettings?.excludedScanlators;
@@ -359,67 +356,39 @@ export default function useChapter(
         loadId !== loadIdRef.current ||
         requestId !== adjacentRequestIdRef.current;
       const publish = (adjacent: AdjacentChapters) => {
-        if (!isStale()) {
-          setAdjacentChapter(adjacent);
-        }
+        adjacentChapterRef.current = adjacent;
+        setAdjacentChapter(adjacent);
       };
+      publish(NO_ADJACENT_CHAPTERS);
 
-      try {
-        const [nextChapResult, prevChapResult] = await Promise.all([
-          getNextChapter(
-            chap.novelId,
-            chap.position!,
-            chap.page ?? '',
-            excludedScanlators,
-          ),
-          getPrevChapter(
-            chap.novelId,
-            chap.position!,
-            chap.page ?? '',
-            excludedScanlators,
-          ),
-        ]);
-        if (isStale()) {
-          return;
-        }
-
-        let nextChap = nextChapResult;
-        let prevChap = prevChapResult;
-        publish([nextChap, prevChap]);
-        prefetchChapter(nextChap);
-
-        const currentPage = Number(chap.page);
-
-        // Pull in the adjacent source pages if we are at a page boundary.
-        if (!nextChap) {
-          nextChap = await loadNextPageChapter(chap, excludedScanlators).catch(
-            () => undefined,
-          );
-          if (isStale()) {
-            return;
-          }
-          if (nextChap) {
-            publish([nextChap, prevChap]);
-            prefetchChapter(nextChap);
-          }
-        }
-        if (!prevChap && currentPage > 1) {
-          prevChap = await loadPageBoundaryChapter(
+      // A slow or failed previous-page lookup cannot hold back Next Chapter.
+      const resolve = async (direction: 'NEXT' | 'PREV') => {
+        const forward = direction === 'NEXT';
+        const query = forward ? getNextChapter : getPrevChapter;
+        let neighbour = await query(
+          chap.novelId,
+          chap.position!,
+          chap.page ?? '',
+          excludedScanlators,
+        );
+        if (isStale()) return;
+        if (!neighbour && forward) {
+          neighbour = await loadNextPageChapter(chap, excludedScanlators);
+        } else if (!neighbour && Number(chap.page) > 1) {
+          neighbour = await loadPageBoundaryChapter(
             chap,
-            String(currentPage - 1),
+            String(Number(chap.page) - 1),
             'PREV',
             excludedScanlators,
-          ).catch(() => undefined);
-          if (isStale()) {
-            return;
-          }
-          if (prevChap) {
-            publish([nextChap, prevChap]);
-          }
+          );
         }
-      } catch {
-        // Neighbouring chapters are optional; the current chapter stays usable.
-      }
+        if (isStale() || !neighbour) return;
+        const [next, prev] = adjacentChapterRef.current;
+        publish(forward ? [neighbour, prev] : [next, neighbour]);
+        if (forward) prefetchChapter(neighbour);
+      };
+      // Either lookup may fail independently while the chapter remains readable.
+      await Promise.allSettled([resolve('NEXT'), resolve('PREV')]);
     },
     [loadNextPageChapter, loadPageBoundaryChapter, prefetchChapter],
   );
@@ -430,13 +399,17 @@ export default function useChapter(
     [novel.id],
   );
 
+  const translationRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => translationRequest.current?.abort(), []);
+
   const translateChapter = useCallback(
-    async (chap: ChapterInfo, html: string) => {
+    async (chap: ChapterInfo, html: string, signal?: AbortSignal) => {
       if (!translateEnabled) return html;
       const cachedTr = await getCachedTranslation(
         chap.id,
         translateTargetLanguage,
       );
+      if (signal?.aborted) return html;
       if (cachedTr) return cachedTr;
       try {
         const providerId = translateProvider ?? 'gtx';
@@ -451,19 +424,34 @@ export default function useChapter(
           providerId,
           apiKey,
           extra,
+          signal,
         };
         const finalText = await translateHtml(
           html,
           translateTargetLanguage,
           providerConfig,
         );
-        await saveTranslationToCache(
-          chap.id,
-          translateTargetLanguage,
-          finalText,
-        );
+        if (signal?.aborted) return html;
+        try {
+          await saveTranslationToCache(
+            chap.id,
+            translateTargetLanguage,
+            finalText,
+          );
+        } catch {
+          showToast(getString('translation.saveFailed'));
+        }
         return finalText;
-      } catch {
+      } catch (failure) {
+        if (!signal?.aborted) {
+          showToast(
+            failure instanceof GtxCooldownError
+              ? getString('translation.googlePaused', {
+                  time: new Date(failure.retryAt).toLocaleString(),
+                })
+              : getString('translation.failed'),
+          );
+        }
         return html;
       }
     },
@@ -479,6 +467,9 @@ export default function useChapter(
   const getChapter = useCallback(
     async (navChapter?: ChapterInfo, canCommit?: () => boolean) => {
       const loadId = ++loadIdRef.current;
+      translationRequest.current?.abort();
+      const controller = translateEnabled ? new AbortController() : null;
+      translationRequest.current = controller;
       const isStale = () => loadId !== loadIdRef.current;
       const requested = navChapter ?? chapterRef.current;
       markChapterRequest();
@@ -530,7 +521,7 @@ export default function useChapter(
 
         let html = original;
         if (translateEnabled) {
-          html = await translateChapter(chap, original);
+          html = await translateChapter(chap, original, controller?.signal);
           if (isStale() || canCommit?.() === false) return;
         }
 
@@ -540,7 +531,6 @@ export default function useChapter(
         setChapter(chap);
         setDocumentChapter(chap);
         setChapterText(html);
-        setAdjacentChapter(NO_ADJACENT_CHAPTERS);
 
         setLoading(false);
 
@@ -683,6 +673,7 @@ export default function useChapter(
   const loadChapterAfter = useCallback(
     async (chapterId: number) => {
       const documentChapters = documentChaptersRef.current;
+      const signal = translationRequest.current?.signal;
       const after = documentChapters.get(chapterId);
       if (!after) {
         throw new Error(`Chapter ${chapterId} is not in the reader`);
@@ -699,8 +690,10 @@ export default function useChapter(
         return null;
       }
       const original = await loadChapterHtml(next);
-      const html = await translateChapter(next, original);
-      if (documentChapters !== documentChaptersRef.current) return null;
+      const html = await translateChapter(next, original, signal);
+      if (signal?.aborted || documentChapters !== documentChaptersRef.current) {
+        return null;
+      }
       documentChapters.set(next.id, next);
       documentHtmlRef.current.set(next.id, html);
       return { chapter: next, html };

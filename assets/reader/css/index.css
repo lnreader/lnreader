@@ -61,7 +61,7 @@ html.no-animation *::after {
 body {
   margin-left: 0;
   margin-right: 0;
-  padding-bottom: 40px;
+  padding-bottom: max(40px, calc(var(--pageReader-footerHeight, 0px) + 8px));
   padding-top: var(--StatusBar-currentHeight);
 
   font-size: var(--readerSettings-textSize);
@@ -76,6 +76,38 @@ body {
 .LNReader-chapter-continued {
   padding-left: var(--readerSettings-padding);
   padding-right: var(--readerSettings-padding);
+}
+
+/* Both chapter hosts use the live reader values, even inside styled source
+   containers. Headings keep their relative size. */
+:where(#LNReader-chapter, .LNReader-chapter-continued)
+  :is(.original-text, .translated-text) {
+  font-family: var(--readerSettings-fontFamily, sans-serif) !important;
+  line-height: var(--readerSettings-lineHeight) !important;
+  text-align: var(--readerSettings-textAlign) !important;
+  color: var(--readerSettings-textColor) !important;
+}
+
+:where(#LNReader-chapter, .LNReader-chapter-continued)
+  :is(p, div, span, li, blockquote, td, th, section, article):is(
+    .original-text,
+    .translated-text
+  ) {
+  font-size: var(--readerSettings-textSize) !important;
+}
+
+.translated-text {
+  display: block;
+  unicode-bidi: isolate;
+}
+
+.translated-text:where([dir='rtl']) {
+  direction: rtl;
+  text-align: var(--readerSettings-rtlTextAlign, right) !important;
+}
+
+.translated-text:where([dir='ltr']) {
+  direction: ltr;
 }
 
 .continuous-chapter-divider {

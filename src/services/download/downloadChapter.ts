@@ -22,15 +22,9 @@ import {
   TRANSLATE_SETTINGS,
   TranslateSettings,
   initialTranslateSettings,
-  getProviderApiKey,
 } from '@hooks/persisted/useTranslateSettings';
-import {
-  translateHtml,
-  saveTranslationToCache,
-  getCachedTranslation,
-  TranslateProviderConfig,
-  chapterTranslationSemaphore,
-} from '@utils/translate';
+import { getCachedTranslation } from '@utils/translate';
+import { translateForStorage } from '@services/translate/translateForStorage';
 
 const createChapterFolder = async (
   path: string,
@@ -83,7 +77,8 @@ const downloadFiles = async (
 const downloadChapter = async (
   chapterId: number,
   recordFailure: (error: unknown) => void,
-  onStateChange?: (state: string) => void,
+  onStateChange: (state: string) => void,
+  signal?: AbortSignal,
 ) => {
   const chapter = await getChapter(chapterId);
   if (!chapter) {
@@ -115,7 +110,7 @@ const downloadChapter = async (
 
   // Download Chapter HTML (if not already downloaded)
   if (!chapter.isDownloaded) {
-    if (onStateChange) onStateChange('Downloading');
+    onStateChange('Downloading');
     if (novel.pluginId === 'local') {
       const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
       if (await NativeFile.exists(filePath)) {
@@ -164,70 +159,25 @@ const downloadChapter = async (
     }
   }
 
-  // Translation phase
-  if (chapterText && chapterText.length) {
-    if (needsTranslation) {
-      const providerId = translateSettings.translateProvider ?? 'gtx';
-
-      const isFreeTier = providerId === 'gtx';
-      chapterTranslationSemaphore.setMax(isFreeTier ? 1 : 4);
-
-      if (onStateChange) onStateChange('Translating');
-      const release = await chapterTranslationSemaphore.lock();
-      try {
-        const apiKey = getProviderApiKey(providerId);
-        const extra: Record<string, string> = {};
-        if (providerId === 'deepl') {
-          extra.plan = translateSettings.deeplPlan ?? 'free';
-        } else if (
-          providerId === 'microsoft' &&
-          translateSettings.microsoftRegion
-        ) {
-          extra.region = translateSettings.microsoftRegion;
-        }
-        const providerConfig: TranslateProviderConfig = {
-          providerId,
-          apiKey,
-          extra,
-        };
-
-        let success = false;
-        let lastError = null;
-
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            const translatedHtml = await translateHtml(
-              chapterText,
-              translateSettings.translateTargetLanguage,
-              providerConfig,
-            );
-            await saveTranslationToCache(
-              chapter.id,
-              translateSettings.translateTargetLanguage,
-              translatedHtml,
-            );
-            success = true;
-            break;
-          } catch (err) {
-            lastError = err;
-            if (attempt < 3) {
-              await sleep(1000 * attempt);
-            }
-          }
-        }
-
-        if (!success) {
-          recordFailure(
-            `Translation failed for ${chapter.name}: ${
-              lastError instanceof Error ? lastError.message : String(lastError)
-            }`,
-          );
-        }
-      } finally {
-        release();
-      }
+  if (needsTranslation) {
+    onStateChange('Translating');
+    try {
+      await translateForStorage(
+        chapter.id,
+        chapterText,
+        translateSettings,
+        signal,
+        onStateChange,
+      );
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      recordFailure(
+        `Translation failed for ${chapter.name}: ${formatErrorMessage(error)}`,
+      );
     }
+  }
 
+  if (chapterText.length) {
     await sleep(getChapterDownloadCooldownMs());
   }
 };
@@ -279,17 +229,23 @@ export const downloadChapters = async (
     }));
 
     const runDownload = () =>
-      downloadChapter(chapter.chapterId, recordFailure, state => {
-        setMeta(meta => ({
-          ...meta,
-          progressText: `${index + 1}/${chapters.length} · [${state}] ${
-            chapter.chapterName
-          }`,
-        }));
-      });
+      downloadChapter(
+        chapter.chapterId,
+        recordFailure,
+        state => {
+          setMeta(meta => ({
+            ...meta,
+            progressText: `${index + 1}/${chapters.length} · [${state}] ${
+              chapter.chapterName
+            }`,
+          }));
+        },
+        context.signal,
+      );
     try {
       await runDownload();
     } catch (error) {
+      if (context.signal?.aborted) throw error;
       if (isRateLimitError(error)) {
         await sleep(Math.max(getChapterDownloadCooldownMs() * 2, 3500));
         setMeta(meta => ({
@@ -303,6 +259,7 @@ export const downloadChapters = async (
         try {
           await runDownload();
         } catch (retryError) {
+          if (context.signal?.aborted) throw retryError;
           recordFailure(retryError);
         }
       } else {
@@ -320,9 +277,6 @@ export const downloadChapters = async (
       );
     }
   }
-
-  // Always reset the semaphore so no stale locks block future tasks
-  chapterTranslationSemaphore.reset();
 
   setMeta(meta => ({
     ...meta,

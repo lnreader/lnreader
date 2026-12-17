@@ -53,10 +53,14 @@ const settle = (window: ReaderWindow, ms = 40) =>
 
 const loadReader = async ({
   pageReader = false,
+  initialHTML = '<p>First chapter</p>',
+  translationLanguage = '',
   customJS = '',
   bionicReading = false,
 }: {
   pageReader?: boolean;
+  initialHTML?: string;
+  translationLanguage?: string;
   customJS?: string;
   bionicReading?: boolean;
 } = {}) => {
@@ -72,14 +76,16 @@ const loadReader = async ({
   const dom = new JSDOM(
     `<!DOCTYPE html><html><head>
       <meta name="viewport" content="width=device-width">
+      <style id="ln-translation-css"></style>
     </head><body>
       <div class="transition-chapter">${chapter.name}</div>
-      <div id="LNReader-chapter"><p>First chapter</p></div>
+      <div id="LNReader-chapter">${initialHTML}</div>
       <div id="reader-ui"></div>
       <script>
         var initialPageReaderConfig = { nextChapterScreenVisible: false };
         var initialReaderConfig = ${JSON.stringify({
           readerSettings: { theme: '#000', fontFamily: '', tts: {} },
+          translationLanguage,
           chapterGeneralSettings: {
             pageReader,
             bionicReading,
@@ -275,6 +281,145 @@ describe('reader seekbar', () => {
 });
 
 describe('reader.setChapter', () => {
+  it('keeps exactly one clickable Next button through early, late and stale updates, then removes it at the end', async () => {
+    const page = await loadReader();
+    const { reader, document } = page.window;
+    expect(page.posted).toContainEqual({ type: 'reader-ready', chapterId: 1 });
+    const publish = (id: number) =>
+      reader.setAdjacentChapters({
+        chapterId: id,
+        nextChapter: makeChapter(id + 1, 0),
+        strings: { nextChapter: 'Next ' + (id + 1) },
+      });
+    publish(1);
+    await settle(page.window);
+    expect(document.querySelector('.next-button')?.textContent).toBe('Next 2');
+    const swap = page.setChapter(2, 0, '<p>Second</p>');
+    publish(2);
+    await swap;
+    reader.setAdjacentChapters({ chapterId: 1 });
+    await settle(page.window);
+    expect(document.querySelectorAll('.next-button')).toHaveLength(1);
+    const next = document.querySelector<HTMLButtonElement>('.next-button')!;
+    expect(next.textContent).toBe('Next 3');
+    next.click();
+    expect(page.posted.filter(event => event.type === 'next')).toHaveLength(1);
+    await page.setChapter(3, 0, '<p>Third</p>');
+    publish(2);
+    await settle(page.window);
+    expect(document.querySelector('.next-button')).toBeNull();
+    publish(3);
+    await settle(page.window);
+    expect(document.querySelector('.next-button')?.textContent).toBe('Next 4');
+    await page.setChapter(4, 0, '<p>Last</p>');
+    expect(document.querySelector('.next-button')).toBeNull();
+    expect(document.getElementById('reader-ui')?.textContent).toContain(
+      'No next chapter',
+    );
+    page.close();
+  });
+
+  it('isolates cached Arabic translations on open, swap, infinite scroll and text re-render', async () => {
+    const html =
+      '<p class="original-text" dir="ltr">Alex arrived.</p><p class="translated-text" dir="auto">Alex وصل 123!</p>';
+    const page = await loadReader({
+      initialHTML: html,
+      translationLanguage: 'ar',
+      customJS: "html = html.replace('arrived', 'returned');",
+    });
+    const { reader, continuousScroll, document } = page.window;
+    const expectArabic = (host: Element) => {
+      expect(host.querySelector('.translated-text')?.getAttribute('dir')).toBe(
+        'rtl',
+      );
+      expect(host.querySelector('.translated-text')?.getAttribute('lang')).toBe(
+        'ar',
+      );
+      expect(host.querySelector('.original-text')?.getAttribute('dir')).toBe(
+        'ltr',
+      );
+    };
+    expectArabic(page.chapterElement());
+    expect(page.chapterElement().textContent).toContain('returned');
+    await page.setChapter(2, 0, html);
+    expectArabic(page.chapterElement());
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html,
+    });
+    const appended = document.querySelector('.LNReader-chapter-continued')!;
+    expectArabic(appended);
+    expect(appended.textContent).toContain('returned');
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      bionicReading: true,
+    };
+    await settle(page.window);
+    expectArabic(page.chapterElement());
+    expectArabic(appended);
+    reader.setTranslationStyle('.translated-text {color: red}', 'en');
+    expect(
+      document.querySelectorAll('.translated-text[dir="ltr"][lang="en"]'),
+    ).toHaveLength(2);
+    expect(document.documentElement.dir).toBe('');
+    page.close();
+  });
+
+  it('applies reader typography to a cached translation without reloading or changing the original', async () => {
+    const page = await loadReader({
+      initialHTML:
+        '<p class="original-text">First</p><p class="translated-text">الأول</p>',
+      translationLanguage: 'ar-DZ',
+    });
+    const { reader, document } = page.window;
+    const translated = document.querySelector('.translated-text');
+    const css = document.documentElement.style;
+    Object.defineProperty(page.chapterElement(), 'scrollHeight', {
+      value: CHAPTER_HEIGHT * 2,
+    });
+    for (const [alignment, expected] of [
+      ['left', 'right'],
+      ['justify', 'justify'],
+      ['center', 'center'],
+    ]) {
+      reader.readerSettings.val = {
+        ...reader.readerSettings.val,
+        textSize: 26,
+        lineHeight: 2,
+        fontFamily: 'Serif',
+        padding: 24,
+        textColor: '#abc123',
+        textAlign: alignment,
+      };
+      await settle(page.window);
+      expect(css.getPropertyValue('--readerSettings-rtlTextAlign')).toBe(
+        expected,
+      );
+      expect(css.getPropertyValue('--readerSettings-textAlign')).toBe(
+        alignment,
+      );
+    }
+    expect(css.getPropertyValue('--readerSettings-fontFamily')).toBe('Serif');
+    expect(reader.chapterHeight).toBe(CHAPTER_HEIGHT * 2);
+    expect(css.getPropertyValue('--readerSettings-lineHeight')).toBe('2');
+    expect(css.getPropertyValue('--readerSettings-textSize')).toBe('26px');
+    expect(css.getPropertyValue('--readerSettings-padding')).toBe('24px');
+    expect(css.getPropertyValue('--readerSettings-textColor')).toBe('#abc123');
+    reader.setTranslationStyle(
+      '.original-text { display: none !important; }',
+      'ar-DZ',
+    );
+    expect(document.querySelector('.translated-text')).toBe(translated);
+    expect(translated?.getAttribute('dir')).toBe('rtl');
+    expect(
+      page.window.getComputedStyle(document.querySelector('.original-text')!)
+        .display,
+    ).toBe('none');
+    page.close();
+  });
+
   it('bolds word prefixes without changing HTML tags, attributes, comments, or entities', async () => {
     const page = await loadReader({ bionicReading: true });
 

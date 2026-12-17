@@ -1,0 +1,323 @@
+import NativeFile from '@modules/native-file';
+import {
+  initialTranslateSettings,
+  TRANSLATE_SETTINGS,
+} from '@hooks/persisted/useTranslateSettings';
+import { getMMKVObject, getSecureString } from '@utils/mmkv/mmkv';
+import { getTranslationCachePath, translateHtml } from '@utils/translate';
+import type {
+  BackgroundTaskMetadata,
+  TaskProgressUpdater,
+} from '@services/backgroundTasks/contracts';
+import { downloadChapters } from '@services/download/downloadChapter';
+import { translateNovel } from '../translateNovel';
+import { GtxCooldownError } from '../providers/gtxQueue';
+import { translateForStorage } from '../translateForStorage';
+
+const mockSource = jest.fn();
+const mockLookup = jest.fn();
+jest.mock('@plugins/pluginManager', () => ({
+  getPlugin: () => ({ id: 'source', parseChapter: mockSource }),
+}));
+jest.mock('@database/queries/ChapterQueries', () => ({
+  getChapter: (id: number) => mockLookup(id),
+}));
+jest.mock('@database/queries/NovelQueries', () => ({
+  getNovelById: () => ({ id: 1, pluginId: 'source' }),
+}));
+jest.mock('@database/db', () => ({ dbManager: { write: jest.fn() } }));
+jest.mock('@hooks/persisted/useSettings', () => ({
+  getChapterDownloadCooldownMs: () => 0,
+}));
+jest.mock('@plugins/helpers/fetch', () => ({ downloadFile: jest.fn() }));
+jest.mock('@utils/mmkv/mmkv', () => ({
+  getMMKVObject: jest.fn(),
+  setMMKVObject: jest.fn(),
+  getSecureString: jest.fn(),
+}));
+
+const settings = {
+  ...initialTranslateSettings,
+  translateEnabled: true,
+  translateTargetLanguage: 'ar',
+};
+const reply = (text: string, status = 200, wait?: string) =>
+  ({
+    ok: status === 200,
+    status,
+    headers: { get: () => wait ?? null },
+    json: async () => [[[text]], null, 'en'],
+  }) as unknown as Response;
+const context = { postWarning: jest.fn(), updateCheckpoint: jest.fn() };
+const novel = { novelName: 'Book', novelId: 1 };
+let time = Date.UTC(2026, 0, 1);
+let network: jest.SpiedFunction<typeof fetch>;
+let files: Map<string, string>;
+const cachePath = (id: number) => getTranslationCachePath(id, 'ar');
+const progress: BackgroundTaskMetadata[] = [];
+const update: TaskProgressUpdater = transform => {
+  progress.push(
+    transform(
+      progress.at(-1) ?? {
+        name: 'test',
+        isRunning: true,
+        progress: 0,
+        progressText: '',
+      },
+    ),
+  );
+};
+const tick = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers({ now: time });
+  time += 86_400_000;
+  network = jest
+    .spyOn(global, 'fetch')
+    .mockReset()
+    .mockResolvedValue(reply('مرحبا'));
+  files = new Map();
+  progress.length = 0;
+  jest
+    .mocked(getMMKVObject)
+    .mockImplementation(key =>
+      key === TRANSLATE_SETTINGS ? settings : undefined,
+    );
+  jest
+    .mocked(NativeFile.exists)
+    .mockImplementation(
+      async path => files.has(path) || path.endsWith('/index.html'),
+    );
+  jest
+    .mocked(NativeFile.readFile)
+    .mockImplementation(
+      async path => files.get(path) ?? `<p>Chapter ${path}</p>`,
+    );
+  jest.mocked(NativeFile.writeFile).mockImplementation(async (path, text) => {
+    files.set(path, text);
+  });
+  jest.mocked(NativeFile.moveFile).mockImplementation(async (from, to) => {
+    files.set(to, files.get(from)!);
+    files.delete(from);
+  });
+  jest.mocked(NativeFile.unlink).mockImplementation(async path => {
+    files.delete(path);
+  });
+  mockLookup.mockImplementation(async (id: number) => ({
+    id,
+    novelId: 1,
+    name: `Chapter ${id}`,
+    path: String(id),
+    isDownloaded: true,
+  }));
+});
+afterEach(() => {
+  network.mockRestore();
+  jest.useRealTimers();
+});
+
+it('makes one request for 40 paragraphs during a restriction and leaves no false cache entry', async () => {
+  const chapter = Array.from({ length: 40 }, (_, i) => `<p>Line ${i}</p>`).join(
+    '',
+  );
+  network.mockResolvedValue(reply('', 429, '120'));
+  await expect(translateHtml(chapter, 'ar')).rejects.toBeInstanceOf(
+    GtxCooldownError,
+  );
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(files.size).toBe(0);
+});
+
+it('uses the same queue for raw and structured text and safely preserves paragraph order', async () => {
+  network.mockResolvedValueOnce(reply('أول | | | | ثاني <test>'));
+  const [raw, html] = await Promise.all([
+    translateHtml('Hello\nWorld', 'ar'),
+    translateHtml('<p>Hello</p><p>World</p>', 'ar'),
+  ]);
+  expect(network).toHaveBeenCalledTimes(1);
+  for (const result of [raw, html]) {
+    expect(result).toContain('أول');
+    expect(result).toContain('ثاني &lt;test&gt;');
+    expect(result.indexOf('أول')).toBeLessThan(result.indexOf('World'));
+  }
+});
+
+it('retries a damaged separator in halves only, never as dozens of individual requests', async () => {
+  const many = Array.from({ length: 40 }, (_, i) => `<p>Lost ${i}</p>`).join(
+    '',
+  );
+  const work = translateForStorage(
+    23,
+    many,
+    settings,
+    undefined,
+    jest.fn(),
+  ).catch(e => e);
+  await tick(5000);
+  expect(await work).toEqual(
+    new Error('Google Free returned incomplete paragraphs'),
+  );
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(files.size).toBe(0);
+});
+
+it('does not cache a successful first chunk if the second fails', async () => {
+  network
+    .mockResolvedValueOnce(reply('أول'))
+    .mockResolvedValueOnce(reply('', 400));
+  const work = translateForStorage(
+    23,
+    `<p>${'a'.repeat(4700)}</p><p>${'b'.repeat(500)}</p>`,
+    settings,
+    undefined,
+    jest.fn(),
+  ).catch(e => e);
+  await tick(6000);
+  expect(await work).toEqual(new Error('Google Free returned HTTP 400'));
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(files.size).toBe(0);
+});
+
+it('does not write an echoed original as a translation', async () => {
+  network.mockResolvedValueOnce(reply('Unchanged'));
+  await expect(
+    translateForStorage(32, '<p>Unchanged</p>', settings, undefined, jest.fn()),
+  ).rejects.toThrow('No complete translation');
+  expect(files.size).toBe(0);
+});
+
+it('resumes after a long cooldown without dropping pending chapters or rewriting completed chapters', async () => {
+  files.set(cachePath(1), 'existing cached chapter');
+  network.mockResolvedValueOnce(reply('', 429, '120'));
+  const run = translateNovel(
+    { ...novel, chapterIds: [1, 2, 3, 4] },
+    update,
+    context,
+  );
+  await tick(119_999);
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(mockLookup).toHaveBeenCalledTimes(2);
+  expect(progress.at(-1)?.progressText).toMatch(/paused/);
+  await tick(5000);
+  await run;
+  expect(files.get(cachePath(1))).toBe('existing cached chapter');
+  for (const id of [2, 3, 4]) {
+    expect(files.get(cachePath(id))).toContain('مرحبا');
+  }
+  expect(progress.at(-1)).toMatchObject({ isRunning: false, progress: 1 });
+  expect(getSecureString).not.toHaveBeenCalled();
+  expect(network).toHaveBeenCalledTimes(4);
+});
+
+it('lists cached and undownloaded chapters separately when no work was needed', async () => {
+  mockLookup.mockResolvedValueOnce({ id: 1, novelId: 1, isDownloaded: false });
+  files.set(cachePath(2), 'existing');
+  await translateNovel({ ...novel, chapterIds: [1, 2] }, update, context);
+  expect(progress.at(-1)?.completionText).toBe(
+    '0 translated, 1 already cached, 1 not downloaded',
+  );
+  expect(network).not.toHaveBeenCalled();
+  expect(files.get(cachePath(2))).toBe('existing');
+});
+
+it('cleans up partial writes without reporting success or repeating the request', async () => {
+  jest.mocked(NativeFile.writeFile).mockImplementationOnce(async path => {
+    files.set(path, 'partial');
+    expect(files.has(cachePath(52))).toBe(false);
+    throw new Error('Disk full');
+  });
+  await expect(
+    translateNovel({ ...novel, chapterIds: [52] }, update, context),
+  ).rejects.toThrow('Disk full');
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(files.size).toBe(0);
+});
+
+it('preserves the original download and reports failure after bounded retries without re-downloading', async () => {
+  mockLookup.mockResolvedValueOnce({
+    id: 20,
+    novelId: 1,
+    name: 'Chapter 20',
+    isDownloaded: false,
+    path: '20',
+  });
+  mockSource.mockResolvedValueOnce('<p>Original chapter 20</p>');
+  network.mockResolvedValue(reply('', 429, '10'));
+  const work = downloadChapters(
+    { ...novel, chapters: [{ chapterId: 20, chapterName: 'Chapter 20' }] },
+    update,
+    context,
+  ).catch(e => e);
+  await tick(30_000);
+  expect((await work).message).toContain('Translation failed');
+  expect(network).toHaveBeenCalledTimes(3);
+  expect(mockSource).toHaveBeenCalledTimes(1);
+  expect(
+    [...files.values()].some(text => text.includes('Original chapter 20')),
+  ).toBe(true);
+  expect(files.has(cachePath(20))).toBe(false);
+  expect(context.postWarning).toHaveBeenCalledTimes(1);
+});
+
+it('aborts a waiting translation without saving anything or starting the next chapter', async () => {
+  const controller = new AbortController();
+  network.mockResolvedValue(reply('', 429, '60'));
+  const work = translateNovel({ ...novel, chapterIds: [81, 82] }, update, {
+    ...context,
+    signal: controller.signal,
+  }).catch(e => e);
+  await tick(2000);
+  controller.abort();
+  await tick(100_000);
+  expect(await work).toEqual(new Error('Translation cancelled'));
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(mockLookup).toHaveBeenCalledTimes(1);
+  expect(files.size).toBe(0);
+});
+
+it('processes 1,000 downloaded chapters with a long pause and no lost queue entries', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => i + 101);
+  network.mockResolvedValueOnce(reply('', 429, '125'));
+  const task = translateNovel({ ...novel, chapterIds: ids }, update, context);
+  await tick(1_200_000);
+  await task;
+  expect(files.size).toBe(1000);
+  expect(ids.every(id => files.get(cachePath(id))?.includes('مرحبا'))).toBe(
+    true,
+  );
+  expect(network).toHaveBeenCalledTimes(1001);
+  expect(mockLookup).toHaveBeenCalledTimes(1000);
+  expect(progress.at(-1)).toMatchObject({ isRunning: false, progress: 1 });
+}, 30_000);
+
+it('does not make a failed bulk task look complete or retranslate cached successes on retry', async () => {
+  network
+    .mockResolvedValueOnce(reply('أول'))
+    .mockResolvedValueOnce(reply('', 400))
+    .mockResolvedValueOnce(reply('ثالث'));
+  const job = { ...novel, chapterIds: [41, 42, 43] };
+  const first = translateNovel(job, update, context).catch(e => e);
+  await tick(5000);
+  expect((await first).message).toContain('#42');
+  expect(files.get(cachePath(41))).toContain('أول');
+  expect(files.get(cachePath(43))).toContain('ثالث');
+  expect(files.has(cachePath(42))).toBe(false);
+  await translateNovel(job, update, context);
+  expect(files.get(cachePath(42))).toContain('مرحبا');
+  expect(network).toHaveBeenCalledTimes(4);
+});
+
+it('keeps paid translation independent of Google Free cooldowns', async () => {
+  network.mockResolvedValueOnce(reply('', 429, '3600')).mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ translations: [{ text: 'نص' }] }),
+  } as Response);
+  await expect(translateHtml('<p>Restricted</p>', 'ar')).rejects.toBeInstanceOf(
+    GtxCooldownError,
+  );
+  await expect(
+    translateHtml('<p>Paid</p>', 'ar', { providerId: 'deepl', apiKey: 'mock' }),
+  ).resolves.toContain('نص');
+  expect(network).toHaveBeenCalledTimes(2);
+});

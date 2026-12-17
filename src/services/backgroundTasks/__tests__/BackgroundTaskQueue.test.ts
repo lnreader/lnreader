@@ -65,6 +65,28 @@ describe('BackgroundTaskQueue completion notifications', () => {
     jest.clearAllMocks();
   });
 
+  it('signals active translation when its background task is cancelled', async () => {
+    const queue = new BackgroundTaskQueue();
+    let signal: AbortSignal | undefined;
+    jest
+      .mocked(executeBackgroundTask)
+      .mockImplementationOnce(async (_task, _update, _enqueue, context) => {
+        signal = context.signal;
+        await new Promise<void>(resolve =>
+          signal?.addEventListener('abort', () => resolve()),
+        );
+      });
+    const running = queue.run('translate-1', {
+      name: 'TRANSLATE_NOVEL',
+      data: { novelId: 1, novelName: 'Novel', chapterIds: [1] },
+    });
+    expect(signal?.aborted).toBe(false);
+    await queue.cancel('translate-1');
+    expect(signal?.aborted).toBe(true);
+    await running;
+    expect(NativeBackgroundTasks.complete).not.toHaveBeenCalled();
+  });
+
   it('passes a task-provided completion summary to the native notification', async () => {
     jest
       .mocked(executeBackgroundTask)

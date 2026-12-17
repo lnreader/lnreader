@@ -146,6 +146,7 @@ export type TaskProgressUpdater = (
 ) => void;
 
 export type BackgroundTaskExecutionContext = {
+  signal?: AbortSignal;
   checkpoint?: string;
   updateCheckpoint: (checkpoint: string) => Promise<void>;
   postWarning: (title: string, message: string) => Promise<void>;

@@ -29,6 +29,7 @@ const makeTemporaryId = () =>
 
 export class BackgroundTaskQueue {
   private interruptedTasks = new Map<string, 'pause' | 'cancel'>();
+  private translationControllers = new Map<string, AbortController>();
   private notificationPermissionRequest?: Promise<boolean>;
   /**
    * The queue lives in memory and MMKV is only its persistence. Subscribers
@@ -44,9 +45,14 @@ export class BackgroundTaskQueue {
     DeviceEventEmitter.addListener(
       'LNReaderTaskInterrupted',
       ({ taskId, action }: { taskId: string; action: 'pause' | 'cancel' }) => {
-        this.interruptedTasks.set(taskId, action);
+        this.interrupt(taskId, action);
       },
     );
+  }
+
+  private interrupt(taskId: string, action: 'pause' | 'cancel') {
+    this.interruptedTasks.set(taskId, action);
+    this.translationControllers.get(taskId)?.abort();
   }
 
   get isRunning() {
@@ -116,7 +122,7 @@ export class BackgroundTaskQueue {
     const tasks = this.getSnapshot().filter(
       task => task.state === 'running' || task.state === 'queued',
     );
-    tasks.forEach(task => this.interruptedTasks.set(task.id, 'pause'));
+    tasks.forEach(task => this.interrupt(task.id, 'pause'));
     await Promise.all(tasks.map(task => NativeBackgroundTasks.pause(task.id)));
     await this.refresh();
   }
@@ -145,13 +151,13 @@ export class BackgroundTaskQueue {
     if (!task) return;
 
     if (taskId.startsWith('pending-')) {
-      this.interruptedTasks.set(taskId, 'cancel');
+      this.interrupt(taskId, 'cancel');
       this.store(this.getSnapshot().filter(item => item.id !== taskId));
       return;
     }
 
     if (task.state === 'running') {
-      this.interruptedTasks.set(taskId, 'cancel');
+      this.interrupt(taskId, 'cancel');
     }
     await NativeBackgroundTasks.cancel(taskId);
     this.store(this.getSnapshot().filter(item => item.id !== taskId));
@@ -177,12 +183,21 @@ export class BackgroundTaskQueue {
       ]);
     }
 
+    const controller =
+      task.name === 'TRANSLATE_NOVEL' || task.name === 'DOWNLOAD_CHAPTER'
+        ? new AbortController()
+        : undefined;
+    if (controller) {
+      this.translationControllers.set(taskId, controller);
+      if (this.interruptedTasks.has(taskId)) controller.abort();
+    }
     try {
       await executeBackgroundTask(
         task,
         transformer => this.updateProgress(taskId, transformer),
         this.enqueueSilently,
         {
+          signal: controller?.signal,
           checkpoint,
           postWarning: async (title, message) => {
             try {
@@ -218,6 +233,7 @@ export class BackgroundTaskQueue {
         throw error;
       }
     } finally {
+      this.translationControllers.delete(taskId);
       this.finishLocalExecution(taskId);
     }
   }

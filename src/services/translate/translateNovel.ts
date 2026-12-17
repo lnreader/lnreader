@@ -13,24 +13,18 @@ import {
   TRANSLATE_SETTINGS,
   TranslateSettings,
   initialTranslateSettings,
-  getProviderApiKey,
 } from '@hooks/persisted/useTranslateSettings';
-import {
-  translateHtml,
-  saveTranslationToCache,
-  getCachedTranslation,
-  TranslateProviderConfig,
-  chapterTranslationSemaphore,
-} from '@utils/translate';
+import { getCachedTranslation } from '@utils/translate';
+import { GtxCooldownError } from './providers/gtxQueue';
+import { translateForStorage } from './translateForStorage';
 
 export const translateNovel = async (
   {
     novelId,
-    novelName,
     chapterIds,
   }: { novelId: number; novelName: string; chapterIds: number[] },
   setMeta: TaskProgressUpdater,
-  _context: BackgroundTaskExecutionContext,
+  { signal }: BackgroundTaskExecutionContext,
 ) => {
   setMeta(meta => ({
     ...meta,
@@ -51,144 +45,97 @@ export const translateNovel = async (
 
   const plugin = getPlugin(novel.pluginId);
 
-  // Build provider config
-  const providerId = translateSettings.translateProvider ?? 'gtx';
-  const apiKey = getProviderApiKey(providerId);
-  const extra: Record<string, string> = {};
-  if (providerId === 'deepl') {
-    extra.plan = translateSettings.deeplPlan ?? 'free';
-  } else if (providerId === 'microsoft' && translateSettings.microsoftRegion) {
-    extra.region = translateSettings.microsoftRegion;
-  }
-  const providerConfig: TranslateProviderConfig = { providerId, apiKey, extra };
-
-  // GTX (free) needs sequential processing to avoid rate-limiting.
-  // Paid providers can handle moderate concurrency.
-  const isFreeTier = providerId === 'gtx';
-  chapterTranslationSemaphore.setMax(isFreeTier ? 1 : 4);
-
-  let completedCount = 0;
   const total = chapterIds.length;
-  const failures: string[] = [];
+  let next = 0;
+  let completed = 0;
+  let failed = 0;
+  let cached = 0;
+  let skipped = 0;
+  let firstFailure: string | undefined;
 
-  const updateProgress = (chapterName?: string) => {
-    completedCount++;
-    setMeta(meta => ({
-      ...meta,
-      progress: completedCount / total,
-      progressText:
-        getString('notifications.TRANSLATE_NOVEL_PROGRESS', {
-          current: completedCount,
-          total,
-        }) + (chapterName ? ` · ${chapterName}` : ''),
-    }));
-  };
-
-  await Promise.allSettled(
-    chapterIds.map(async chapterId => {
-      const chapter = await getChapter(chapterId);
-      if (!chapter) {
-        updateProgress();
-        return;
-      }
-
-      // Check if the translation is already cached
-      const cached = await getCachedTranslation(
+  const translateOne = async (chapterId: number) => {
+    const chapter = await getChapter(chapterId);
+    if (!chapter || chapter.novelId !== novelId) {
+      throw new Error('Chapter unavailable');
+    }
+    // The menu requests downloaded chapters only, even when all IDs were selected.
+    if (novel.pluginId !== 'local' && !chapter.isDownloaded) {
+      skipped++;
+      return;
+    }
+    if (
+      await getCachedTranslation(
         chapter.id,
         translateSettings.translateTargetLanguage,
-      );
+      )
+    ) {
+      cached++;
+      return;
+    }
 
-      if (cached) {
-        updateProgress(chapter.name);
-        return;
-      }
+    const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
+    let text: string;
+    if (await NativeFile.exists(filePath)) {
+      text = await NativeFile.readFile(filePath);
+    } else if (novel.pluginId !== 'local' && plugin) {
+      text = await plugin.parseChapter(chapter.path);
+    } else {
+      throw new Error('Downloaded chapter unavailable');
+    }
+    await translateForStorage(
+      chapter.id,
+      text,
+      translateSettings,
+      signal,
+      message => {
+        setMeta(meta => ({ ...meta, progressText: message }));
+      },
+    );
+  };
 
-      const release = await chapterTranslationSemaphore.lock();
+  // Claim work only when a worker is ready. A long Google cooldown must never
+  // exhaust a lock timeout for chapters which have not even started.
+  const work = async () => {
+    while (next < total) {
+      if (signal?.aborted) throw new Error('Translation cancelled');
+      const chapterId = chapterIds[next++];
       try {
-        // Load chapter text
-        let chapterText = '';
-        if (novel.pluginId === 'local') {
-          const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
-          if (await NativeFile.exists(filePath)) {
-            chapterText = await NativeFile.readFile(filePath);
-          }
-        } else {
-          if (!chapter.isDownloaded) {
-            updateProgress(chapter.name);
-            release();
-            return;
-          }
-          const filePath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
-          if (await NativeFile.exists(filePath)) {
-            chapterText = await NativeFile.readFile(filePath);
-          } else if (plugin) {
-            chapterText = await plugin.parseChapter(chapter.path);
-          }
-        }
-
-        if (!chapterText || chapterText.length === 0) {
-          updateProgress(chapter.name);
-          release();
-          return;
-        }
-        let success = false;
-        let lastError = null;
-
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            const translatedHtml = await translateHtml(
-              chapterText,
-              translateSettings.translateTargetLanguage,
-              providerConfig,
-            );
-
-            await saveTranslationToCache(
-              chapter.id,
-              translateSettings.translateTargetLanguage,
-              translatedHtml,
-            );
-            success = true;
-            break;
-          } catch (err) {
-            lastError = err;
-            if (attempt < 3) {
-              await new Promise(res => setTimeout(res, 1000 * attempt));
-            }
-          }
-        }
-
-        if (!success) {
-          throw lastError;
-        }
-      } catch (err) {
-        // Log failure but continue translating remaining chapters
-        failures.push(
-          `${chapter.name}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
-      } finally {
-        release();
-        updateProgress(chapter.name);
+        await translateOne(chapterId);
+      } catch (error) {
+        if (signal?.aborted || error instanceof GtxCooldownError) throw error;
+        failed++;
+        firstFailure ??= `#${chapterId} ${error instanceof Error ? error.message : String(error)}`;
       }
-    }),
-  );
+      completed++;
+      setMeta(meta => ({
+        ...meta,
+        progress: completed / total,
+        progressText: getString('notifications.TRANSLATE_NOVEL_PROGRESS', {
+          current: completed,
+          total,
+        }),
+      }));
+    }
+  };
+  const workers =
+    (translateSettings.translateProvider ?? 'gtx') === 'gtx' ? 1 : 4;
+  await Promise.all(Array.from({ length: Math.min(workers, total) }, work));
+  if (failed) {
+    throw new Error(
+      `${failed} of ${total} translations failed. ${firstFailure}`,
+    );
+  }
 
-  // Always reset the semaphore so no stale locks block future tasks
-  chapterTranslationSemaphore.reset();
-
-  const completionText =
-    failures.length > 0
-      ? `${completedCount - failures.length}/${total} translated, ${
-          failures.length
-        } failed`
-      : undefined;
-
+  const summary = getString('translation.summary', {
+    translated: total - cached - skipped,
+    cached,
+    skipped,
+  });
   setMeta(meta => ({
     ...meta,
     progress: 1,
-    progressText: getString('notifications.TRANSLATE_NOVEL_COMPLETE'),
-    completionText,
+    progressText: summary,
+    completionText: summary,
     isRunning: false,
   }));
 };

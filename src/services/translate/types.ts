@@ -1,5 +1,11 @@
 export type ProviderId = 'gtx' | 'google' | 'deepl' | 'microsoft';
 
+export interface TranslationRequestOptions {
+  signal?: AbortSignal;
+  /** Background jobs can wait. An interactive reader needs the original immediately. */
+  onCooldown?: (retryAt: number) => void;
+}
+
 export interface TranslationProvider {
   id: ProviderId;
   label: string;
@@ -16,6 +22,7 @@ export interface TranslationProvider {
     targetLang: string,
     apiKey?: string,
     extra?: Record<string, string>,
+    options?: TranslationRequestOptions,
   ): Promise<string[]>;
 }
 
