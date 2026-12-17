@@ -31,7 +31,14 @@ afterEach(() => {
 
 describe('parseGoogleResponse', () => {
   it('joins the translated chunks', () => {
-    const data = [[['سلام ', 'hello '], ['دنیا', 'world']], null, 'en'];
+    const data = [
+      [
+        ['سلام ', 'hello '],
+        ['دنیا', 'world'],
+      ],
+      null,
+      'en',
+    ];
     expect(parseGoogleResponse(data)).toBe('سلام دنیا');
   });
 

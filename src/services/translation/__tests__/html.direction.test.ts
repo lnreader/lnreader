@@ -1,6 +1,8 @@
 import { applyTranslations, isRtlLanguage } from '../html';
 
 const html = '<p>Hola <b>mundo</b></p>';
+const english = ['Hello', 'world'];
+const persian = ['سلام', 'دنیا'];
 
 describe('isRtlLanguage', () => {
   it('knows right to left languages', () => {
@@ -12,12 +14,7 @@ describe('isRtlLanguage', () => {
 
 describe('text direction follows the target language', () => {
   it('uses ltr when translating into English', () => {
-    const result = applyTranslations(
-      html,
-      ['Hello', 'world'],
-      'translated',
-      'en',
-    );
+    const result = applyTranslations(html, english, 'translated', 'en');
 
     expect(result).toContain('dir="ltr"');
     expect(result).toContain('lang="en"');
@@ -25,24 +22,14 @@ describe('text direction follows the target language', () => {
   });
 
   it('uses ltr for bilingual English output', () => {
-    const result = applyTranslations(
-      html,
-      ['Hello', 'world'],
-      'bilingual',
-      'en',
-    );
+    const result = applyTranslations(html, english, 'bilingual', 'en');
 
     expect(result).toContain('dir="ltr"');
     expect(result).not.toContain('dir="rtl"');
   });
 
   it('uses rtl when translating into Persian', () => {
-    const result = applyTranslations(
-      html,
-      ['سلام', 'دنیا'],
-      'translated',
-      'fa',
-    );
+    const result = applyTranslations(html, persian, 'translated', 'fa');
 
     expect(result).toContain('dir="rtl"');
   });
