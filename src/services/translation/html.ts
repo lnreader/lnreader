@@ -25,6 +25,23 @@ const SKIPPED_TAGS = new Set([
   'math',
 ]);
 
+// Languages written right to left (primary subtag of the language code).
+const RTL_LANGUAGES = new Set([
+  'ar',
+  'fa',
+  'he',
+  'ur',
+  'ps',
+  'sd',
+  'ug',
+  'yi',
+  'dv',
+  'ckb',
+]);
+
+export const isRtlLanguage = (language: string): boolean =>
+  RTL_LANGUAGES.has(language.toLowerCase().split('-')[0]);
+
 // Letters and CJK / Arabic-script characters; skips "***", numbers, dashes.
 const TRANSLATABLE = /[A-Za-z\u00C0-\u1FFF\u2C00-\uFFFF]/;
 
@@ -71,7 +88,9 @@ export const extractTexts = (html: string): string[] =>
 /**
  * Puts translations back into the chapter. Only text nodes are touched, so
  * tags, attributes, URLs, images, scripts and styles stay exactly as they are.
- * `translations` must match extractTexts(html) one to one.
+ * `translations` must match extractTexts(html) one to one. The text direction
+ * follows the target language: right to left for Persian, Arabic and so on,
+ * left to right otherwise.
  */
 export const applyTranslations = (
   html: string,
@@ -80,6 +99,7 @@ export const applyTranslations = (
   language: string,
 ): string => {
   const { $, entries } = prepare(html);
+  const direction = isRtlLanguage(language) ? 'rtl' : 'ltr';
 
   entries.forEach((entry, index) => {
     const translation = translations[index]?.trim();
@@ -91,7 +111,7 @@ export const applyTranslations = (
       return;
     }
     const span = $('<span class="lnr-translation"></span>')
-      .attr('dir', 'rtl')
+      .attr('dir', direction)
       .attr('lang', language)
       .text(translation);
     $(entry.node as never).after(span);
@@ -99,7 +119,7 @@ export const applyTranslations = (
   });
 
   if (mode === 'translated') {
-    $.root().children().attr('dir', 'rtl').attr('lang', language);
+    $.root().children().attr('dir', direction).attr('lang', language);
   }
   return $.html();
 };

@@ -1,7 +1,4 @@
-import {
-  TranslationError,
-  type TranslationProvider,
-} from './types';
+import { TranslationError, type TranslationProvider } from './types';
 
 export interface TranslateOptions {
   providers: TranslationProvider[];
@@ -18,6 +15,9 @@ export interface TranslateOptions {
 const MAX_PIECE_CHARS = 4000;
 const PER_ITEM_OVERHEAD = 16;
 const MAX_BACKOFF_MS = 30000;
+
+const SENTENCE_PATTERN =
+  /[^.!?\u3002\uFF01\uFF1F\u2026\n]+[.!?\u3002\uFF01\uFF1F\u2026]*\s*/g;
 
 const abortedError = () =>
   new TranslationError('aborted', 'Translation cancelled');
@@ -39,14 +39,33 @@ const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
+/**
+ * Cuts text into chunks of at most `limit` UTF-16 units without splitting a
+ * character in the middle. Iterating a string yields whole code points, so an
+ * emoji (a surrogate pair) always stays in one piece.
+ */
+const chunkByCodePoints = (text: string, limit: number): string[] => {
+  const chunks: string[] = [];
+  let current = '';
+  for (const char of text) {
+    if (current && current.length + char.length > limit) {
+      chunks.push(current);
+      current = '';
+    }
+    current += char;
+  }
+  if (current) {
+    chunks.push(current);
+  }
+  return chunks;
+};
+
 /** Splits one long text on sentence boundaries so it fits a request. */
 export const splitLongText = (text: string, limit: number): string[] => {
   if (text.length <= limit) {
     return [text];
   }
-  const sentences = text.match(/[^.!?\u3002\uFF01\uFF1F\u2026\n]+[.!?\u3002\uFF01\uFF1F\u2026]*\s*/g) ?? [
-    text,
-  ];
+  const sentences = text.match(SENTENCE_PATTERN) ?? [text];
   const pieces: string[] = [];
   let current = '';
   for (const sentence of sentences) {
@@ -55,9 +74,7 @@ export const splitLongText = (text: string, limit: number): string[] => {
         pieces.push(current);
         current = '';
       }
-      for (let i = 0; i < sentence.length; i += limit) {
-        pieces.push(sentence.slice(i, i + limit));
-      }
+      pieces.push(...chunkByCodePoints(sentence, limit));
     } else if (current.length + sentence.length > limit) {
       pieces.push(current);
       current = sentence;
