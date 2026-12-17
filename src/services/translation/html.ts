@@ -6,6 +6,9 @@ interface DomNode {
   data?: string;
   attribs?: Record<string, string>;
   children?: DomNode[];
+  parent?: DomNode | null;
+  prev?: DomNode | null;
+  next?: DomNode | null;
 }
 
 interface TextEntry {
@@ -81,6 +84,34 @@ const prepare = (html: string) => {
   return { $, entries };
 };
 
+/**
+ * Inserts nodes right after `node`. Cheerio's own after() does nothing for
+ * text nodes, so the sibling list and links are updated directly.
+ */
+const insertAfter = (node: DomNode, inserted: DomNode[]) => {
+  const parent = node.parent;
+  if (!parent?.children || !inserted.length) {
+    return;
+  }
+  const index = parent.children.indexOf(node);
+  if (index === -1) {
+    return;
+  }
+  const following = node.next ?? null;
+  parent.children.splice(index + 1, 0, ...inserted);
+  let previous: DomNode = node;
+  for (const item of inserted) {
+    item.parent = parent;
+    item.prev = previous;
+    previous.next = item;
+    previous = item;
+  }
+  previous.next = following;
+  if (following) {
+    following.prev = previous;
+  }
+};
+
 /** Visible text segments of a chapter, in document order. */
 export const extractTexts = (html: string): string[] =>
   prepare(html).entries.map(entry => entry.text);
@@ -113,9 +144,10 @@ export const applyTranslations = (
     const span = $('<span class="lnr-translation"></span>')
       .attr('dir', direction)
       .attr('lang', language)
-      .text(translation);
-    $(entry.node as never).after(span);
-    $(entry.node as never).after('<br>');
+      .text(translation)
+      .get(0) as unknown as DomNode;
+    const lineBreak = $('<br>').get(0) as unknown as DomNode;
+    insertAfter(entry.node, [lineBreak, span]);
   });
 
   if (mode === 'translated') {
