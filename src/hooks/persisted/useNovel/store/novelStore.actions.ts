@@ -264,8 +264,8 @@ export const createNovelStoreActions = ({
       } finally {
         if (requestId === deps.chapterRequestCoordinator.current()) {
           if (silent) {
-            if (get().fetching) {
-              set({ fetching: false });
+            if (get().loading || get().fetching) {
+              set({ loading: false, fetching: false });
             }
           } else {
             set({ loading: false, fetching: false });

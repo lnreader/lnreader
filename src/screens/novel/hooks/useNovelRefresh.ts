@@ -6,6 +6,7 @@ import {
   type UpdateNovelOptions,
 } from '@services/updates/LibraryUpdateQueries';
 import { isNovelRecentlyRefreshed } from '@services/updates/novelRefreshCooldown';
+import { withInteractiveSiteCheck } from '@plugins/helpers/challengeVerification';
 import type { RefreshNovelOptions } from '@hooks/persisted/useNovel/store/novelStore.types';
 import { LOCAL_PLUGIN_ID } from '@plugins/pluginManager';
 import { getString } from '@i18n/translations';
@@ -14,6 +15,7 @@ import { useLibraryActions } from '@components/Context/LibraryContext';
 
 interface UseNovelRefreshOptions {
   novel: NovelInfo | undefined;
+  loading?: boolean;
   downloadNewChapters: boolean;
   refreshNovelMetadata: boolean;
   refreshNovelOnOpen?: boolean;
@@ -29,8 +31,11 @@ interface InFlightUpdateEntry {
   upgradedToManual: boolean;
 }
 
+const inFlightUpdates = new Map<number, InFlightUpdateEntry>();
+
 export const useNovelRefresh = ({
   novel,
+  loading = false,
   downloadNewChapters,
   refreshNovelMetadata,
   refreshNovelOnOpen = false,
@@ -41,7 +46,6 @@ export const useNovelRefresh = ({
   const [updating, setUpdating] = useState(false);
   const { refetchLibrary } = useLibraryActions();
   const mountedRef = useRef(true);
-  const inFlightRef = useRef<InFlightUpdateEntry | null>(null);
   const autoRefreshedNovelIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -66,18 +70,21 @@ export const useNovelRefresh = ({
 
   const startUpdate = useCallback(
     (targetNovel: NovelInfo, manual: boolean): InFlightUpdateEntry => {
-      if (inFlightRef.current?.novelId === targetNovel.id) {
+      const existing = inFlightUpdates.get(targetNovel.id);
+      if (existing) {
         if (manual) {
-          inFlightRef.current.options.manual = true;
-          inFlightRef.current.upgradedToManual = true;
+          existing.options.manual = true;
+          existing.options.skipSiteCheck = false;
+          existing.upgradedToManual = true;
         }
-        return inFlightRef.current;
+        return existing;
       }
       const updateOptions: UpdateNovelOptions = {
         downloadNewChapters,
         refreshNovelMetadata,
         enqueue,
         manual,
+        skipSiteCheck: !manual,
       };
       const promise = updateNovel(
         targetNovel.pluginId,
@@ -85,8 +92,8 @@ export const useNovelRefresh = ({
         targetNovel.id,
         updateOptions,
       ).finally(() => {
-        if (inFlightRef.current?.promise === promise) {
-          inFlightRef.current = null;
+        if (inFlightUpdates.get(targetNovel.id)?.promise === promise) {
+          inFlightUpdates.delete(targetNovel.id);
         }
       });
       const entry: InFlightUpdateEntry = {
@@ -95,7 +102,7 @@ export const useNovelRefresh = ({
         options: updateOptions,
         upgradedToManual: false,
       };
-      inFlightRef.current = entry;
+      inFlightUpdates.set(targetNovel.id, entry);
       return entry;
     },
     [downloadNewChapters, enqueue, refreshNovelMetadata],
@@ -105,6 +112,7 @@ export const useNovelRefresh = ({
     if (
       !refreshNovelOnOpen ||
       downloadedOnlyMode ||
+      loading ||
       !novel ||
       novel.isLocal ||
       novel.pluginId === LOCAL_PLUGIN_ID ||
@@ -115,7 +123,8 @@ export const useNovelRefresh = ({
 
     autoRefreshedNovelIdRef.current = novel.id;
 
-    if (isNovelRecentlyRefreshed(novel.pluginId, novel.path)) {
+    const hasInFlight = inFlightUpdates.has(novel.id);
+    if (!hasInFlight && isNovelRecentlyRefreshed(novel.pluginId, novel.path)) {
       return;
     }
 
@@ -131,6 +140,7 @@ export const useNovelRefresh = ({
       .catch(() => {});
   }, [
     downloadedOnlyMode,
+    loading,
     novel,
     refreshNovelOnOpen,
     reloadAfterUpdate,
@@ -144,7 +154,10 @@ export const useNovelRefresh = ({
 
     setUpdating(true);
     try {
-      await startUpdate(novel, true).promise;
+      await withInteractiveSiteCheck(
+        novel.pluginId,
+        () => startUpdate(novel, true).promise,
+      );
       await reloadAfterUpdate(novel);
       if (mountedRef.current) {
         showToast(getString('novelScreen.updatedToast', { name: novel.name }));

@@ -262,4 +262,94 @@ describe('novelStore actions', () => {
     expect(state.loading).toBe(false);
     expect(state.fetching).toBe(false);
   });
+
+  it('clears pre-existing loading and fetching flags in silent refreshNovel on both success and error', async () => {
+    const setupWithLoading = () => {
+      const bootstrapDeferred = deferred<
+        | {
+            ok: true;
+            novel: NovelInfo;
+            pages: string[];
+            pageIndex: number;
+            chapters: ChapterInfo[];
+            batchInformation: {
+              batch: number;
+              total: number;
+              totalChapters: number;
+            };
+            firstUnreadChapter: ChapterInfo | undefined;
+            scanlators: string[];
+            lastReadChanged: boolean;
+          }
+        | { ok: false; reason: 'error' }
+      >();
+      const bootstrapNovelAsync = jest
+        .fn()
+        .mockReturnValue(bootstrapDeferred.promise);
+      let requestVersion = 0;
+
+      let state = {
+        novel,
+        novelPath: novel.path,
+        pluginId: novel.pluginId,
+        pages: ['1'],
+        pageIndex: 0,
+        novelSettings: {
+          sort: 'positionAsc',
+          filter: [],
+          showChapterTitles: true,
+        },
+        loading: true,
+        fetching: true,
+        chapters: [],
+        batchInformation: { batch: 0, total: 0, totalChapters: 0 },
+      } as unknown as NovelStoreState;
+
+      const set: SetState = partial => {
+        const update = typeof partial === 'function' ? partial(state) : partial;
+        state = { ...state, ...update };
+      };
+      const deps = {
+        bootstrapService: { bootstrapNovelAsync },
+        chapterRequestCoordinator: {
+          current: jest.fn(() => requestVersion),
+          invalidate: jest.fn(() => ++requestVersion),
+        },
+        transformChapters: (chapters: ChapterInfo[]) => chapters,
+      } as unknown as NovelStoreDependencies;
+      const actions = createNovelStoreActions({
+        set,
+        get: () => state,
+        deps,
+        defaultChapterSort: 'positionAsc',
+      });
+
+      return { actions, bootstrapDeferred, getState: () => state };
+    };
+
+    const successCase = setupWithLoading();
+    const successPromise = successCase.actions.refreshNovel({ silent: true });
+    expect(successCase.getState().loading).toBe(true);
+    successCase.bootstrapDeferred.resolve({
+      ok: true,
+      novel,
+      pages: ['1'],
+      pageIndex: 0,
+      chapters: [chapter(1)],
+      batchInformation: { batch: 0, total: 0, totalChapters: 1 },
+      firstUnreadChapter: chapter(1),
+      scanlators: [],
+      lastReadChanged: false,
+    });
+    await successPromise;
+    expect(successCase.getState().loading).toBe(false);
+    expect(successCase.getState().fetching).toBe(false);
+
+    const errorCase = setupWithLoading();
+    const errorPromise = errorCase.actions.refreshNovel({ silent: true });
+    errorCase.bootstrapDeferred.resolve({ ok: false, reason: 'error' });
+    await errorPromise;
+    expect(errorCase.getState().loading).toBe(false);
+    expect(errorCase.getState().fetching).toBe(false);
+  });
 });

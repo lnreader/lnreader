@@ -1,0 +1,189 @@
+import { fetchNovel, fetchPage } from '@services/plugin/fetch';
+import { getPlugin } from '@plugins/pluginManager';
+import { dbManager } from '@database/db';
+import { insertChapters } from '@database/queries/ChapterQueries';
+import { suppressSiteCheckForPlugin } from '@plugins/helpers/challengeVerification';
+import { updateNovel, type UpdateNovelOptions } from '../LibraryUpdateQueries';
+import { updateNovelSchedule } from '../novelSchedule';
+import { markNovelRefreshed } from '../novelRefreshCooldown';
+
+const mockGet = jest.fn();
+const mockAll = jest.fn();
+
+jest.mock('@services/plugin/fetch', () => ({
+  fetchNovel: jest.fn(),
+  fetchPage: jest.fn(),
+}));
+
+jest.mock('@plugins/pluginManager', () => ({
+  LOCAL_PLUGIN_ID: 'local',
+  getPlugin: jest.fn(),
+}));
+
+jest.mock('@database/db', () => ({
+  dbManager: {
+    select: jest.fn(() => ({
+      from: jest.fn(() => ({
+        where: jest.fn(() => ({
+          get: mockGet,
+          all: mockAll,
+        })),
+      })),
+    })),
+    write: jest.fn(async (cb: (tx: unknown) => Promise<void>) =>
+      cb({
+        update: jest.fn(() => ({
+          set: jest.fn(() => ({
+            where: jest.fn(() => ({
+              run: jest.fn(),
+            })),
+          })),
+        })),
+      }),
+    ),
+  },
+}));
+
+jest.mock('@database/queries/ChapterQueries', () => ({
+  insertChapters: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../novelSchedule', () => ({
+  updateNovelSchedule: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../novelRefreshCooldown', () => ({
+  markNovelRefreshed: jest.fn(),
+}));
+
+jest.mock('@plugins/helpers/challengeVerification', () => ({
+  suppressSiteCheckForPlugin: jest.fn(() => jest.fn()),
+}));
+
+const mockFetchNovel = fetchNovel as jest.MockedFunction<typeof fetchNovel>;
+const mockFetchPage = fetchPage as jest.MockedFunction<typeof fetchPage>;
+const mockGetPlugin = getPlugin as jest.MockedFunction<typeof getPlugin>;
+const mockInsertChapters = insertChapters as jest.MockedFunction<
+  typeof insertChapters
+>;
+const mockUpdateNovelSchedule = updateNovelSchedule as jest.MockedFunction<
+  typeof updateNovelSchedule
+>;
+const mockMarkNovelRefreshed = markNovelRefreshed as jest.MockedFunction<
+  typeof markNovelRefreshed
+>;
+const mockSuppressSiteCheck = suppressSiteCheckForPlugin as jest.MockedFunction<
+  typeof suppressSiteCheckForPlugin
+>;
+
+describe('LibraryUpdateQueries.updateNovel', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGet.mockReturnValue({ totalPages: 1, totalChapters: 5 });
+    mockAll.mockReturnValue([]);
+    mockGetPlugin.mockReturnValue(undefined);
+    mockFetchNovel.mockResolvedValue({
+      id: undefined,
+      name: 'Novel',
+      path: '/novel',
+      chapters: [],
+    });
+    mockFetchPage.mockResolvedValue({ chapters: [] });
+    void dbManager;
+  });
+
+  it('suppresses site checks during skipSiteCheck updates and always releases in finally', async () => {
+    const release = jest.fn();
+    mockSuppressSiteCheck.mockReturnValue(release);
+
+    await updateNovel('plugin-a', '/novel', 1, {
+      manual: false,
+      skipSiteCheck: true,
+    } as UpdateNovelOptions);
+
+    expect(mockSuppressSiteCheck).toHaveBeenCalledWith('plugin-a');
+    expect(mockFetchNovel).toHaveBeenCalledWith('plugin-a', '/novel', {
+      skipSiteCheck: true,
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(mockMarkNovelRefreshed).toHaveBeenCalledWith('plugin-a', '/novel');
+
+    release.mockClear();
+    mockFetchNovel.mockRejectedValueOnce(new Error('network error'));
+
+    await expect(
+      updateNovel('plugin-a', '/novel', 1, {
+        manual: false,
+        skipSiteCheck: true,
+      } as UpdateNovelOptions),
+    ).rejects.toThrow('network error');
+
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a follow-up manual schedule recalculation if options.manual flips while updateNovelSchedule is awaiting with no new chapters', async () => {
+    const options = { manual: false } as UpdateNovelOptions;
+    let resolveSchedule!: () => void;
+    mockUpdateNovelSchedule.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveSchedule = resolve;
+        }),
+    );
+
+    const pending = updateNovel('plugin-a', '/novel', 1, options);
+
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mockUpdateNovelSchedule).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNovelSchedule).toHaveBeenNthCalledWith(1, 1, {
+      foundRelease: false,
+      manual: false,
+    });
+
+    // Manual pull-to-refresh coalesces while updateNovelSchedule is awaiting
+    options.manual = true;
+    resolveSchedule();
+    await pending;
+
+    expect(mockUpdateNovelSchedule).toHaveBeenCalledTimes(2);
+    expect(mockUpdateNovelSchedule).toHaveBeenNthCalledWith(2, 1, {
+      foundRelease: false,
+      manual: true,
+    });
+  });
+
+  it('does not re-run updateNovelSchedule when foundRelease was already true', async () => {
+    mockFetchNovel.mockResolvedValue({
+      id: undefined,
+      name: 'Novel',
+      path: '/novel',
+      chapters: [{ name: 'Ch 6', path: '/ch/6', releaseTime: '2026-01-01' }],
+    });
+    mockAll.mockReturnValue([]);
+
+    const options = { manual: false } as UpdateNovelOptions;
+    let resolveSchedule!: () => void;
+    mockUpdateNovelSchedule.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveSchedule = resolve;
+        }),
+    );
+
+    const pending = updateNovel('plugin-a', '/novel', 1, options);
+
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mockInsertChapters).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNovelSchedule).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNovelSchedule).toHaveBeenNthCalledWith(1, 1, {
+      foundRelease: true,
+      manual: false,
+    });
+
+    options.manual = true;
+    resolveSchedule();
+    await pending;
+
+    expect(mockUpdateNovelSchedule).toHaveBeenCalledTimes(1);
+  });
+});

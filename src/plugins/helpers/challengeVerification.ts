@@ -36,6 +36,42 @@ const listeners = new Set<Listener>();
 const pendingByOrigin = new Map<string, Promise<boolean>>();
 const declinedUntil = new Map<string, number>();
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const suppressedPlugins = new Map<string, number>();
+const interactivePlugins = new Map<string, number>();
+
+export const suppressSiteCheckForPlugin = (pluginId: string): (() => void) => {
+  suppressedPlugins.set(pluginId, (suppressedPlugins.get(pluginId) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    const count = (suppressedPlugins.get(pluginId) ?? 0) - 1;
+    if (count > 0) {
+      suppressedPlugins.set(pluginId, count);
+    } else {
+      suppressedPlugins.delete(pluginId);
+    }
+  };
+};
+
+export const withInteractiveSiteCheck = async <T>(
+  pluginId: string,
+  task: () => Promise<T>,
+): Promise<T> => {
+  interactivePlugins.set(pluginId, (interactivePlugins.get(pluginId) ?? 0) + 1);
+  try {
+    return await task();
+  } finally {
+    const count = (interactivePlugins.get(pluginId) ?? 0) - 1;
+    if (count > 0) {
+      interactivePlugins.set(pluginId, count);
+    } else {
+      interactivePlugins.delete(pluginId);
+    }
+  }
+};
 
 const toPublic = (entry: Entry | null): ChallengeVerificationRequest | null =>
   entry
@@ -142,6 +178,7 @@ const originOf = (url: string): string | undefined => {
 export const requestChallengeVerification = (
   url: string,
   userAgent?: string,
+  pluginId?: string,
 ): Promise<boolean> => {
   const origin = originOf(url);
   if (
@@ -149,7 +186,10 @@ export const requestChallengeVerification = (
     !getSiteCheckPromptEnabled() ||
     listeners.size === 0 ||
     AppState.currentState !== 'active' ||
-    (declinedUntil.get(origin) ?? 0) > Date.now()
+    (declinedUntil.get(origin) ?? 0) > Date.now() ||
+    (pluginId !== undefined &&
+      (suppressedPlugins.get(pluginId) ?? 0) > 0 &&
+      (interactivePlugins.get(pluginId) ?? 0) === 0)
   ) {
     return Promise.resolve(false);
   }
@@ -222,5 +262,7 @@ export const resetChallengeVerificationForTests = () => {
   listeners.clear();
   pendingByOrigin.clear();
   declinedUntil.clear();
+  suppressedPlugins.clear();
+  interactivePlugins.clear();
   nextId = 1;
 };

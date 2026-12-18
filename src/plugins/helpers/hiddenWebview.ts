@@ -225,6 +225,7 @@ export const fetchViaWebviewForSite = (
   url: string,
   site?: string,
   options?: HiddenWebviewFetchOptions,
+  pluginId?: string,
 ): Promise<HiddenWebviewResponse> =>
   enqueueHiddenWebviewRequest(url, site, options).then(async res => {
     if (!isChallengeHtml(res.html)) {
@@ -233,6 +234,7 @@ export const fetchViaWebviewForSite = (
     const passed = await requestChallengeVerification(
       res.url || url,
       options?.userAgent,
+      pluginId,
     );
     if (!passed) {
       return res;

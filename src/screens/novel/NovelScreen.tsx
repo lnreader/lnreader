@@ -141,6 +141,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const setCustomNovelCover = useCustomNovelCover(novel, setNovel);
   const { updating, refresh: onRefresh } = useNovelRefresh({
     novel,
+    loading,
     downloadNewChapters,
     refreshNovelMetadata,
     refreshNovelOnOpen,

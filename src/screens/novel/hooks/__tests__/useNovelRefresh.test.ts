@@ -7,6 +7,7 @@ import {
   isNovelRecentlyRefreshed,
   markNovelRefreshed,
 } from '@services/updates/novelRefreshCooldown';
+import { withInteractiveSiteCheck } from '@plugins/helpers/challengeVerification';
 import { showToast } from '@utils/showToast';
 import { NovelInfo } from '@database/types';
 
@@ -17,6 +18,12 @@ jest.mock('@services/updates/LibraryUpdateQueries', () => ({
 jest.mock('@services/updates/novelRefreshCooldown', () => ({
   isNovelRecentlyRefreshed: jest.fn(() => false),
   markNovelRefreshed: jest.fn(),
+}));
+
+jest.mock('@plugins/helpers/challengeVerification', () => ({
+  withInteractiveSiteCheck: jest.fn(
+    (_pluginId: string, task: () => Promise<unknown>) => task(),
+  ),
 }));
 
 jest.mock('@plugins/pluginManager', () => ({
@@ -46,6 +53,10 @@ const mockIsNovelRecentlyRefreshed =
 const mockMarkNovelRefreshed = markNovelRefreshed as jest.MockedFunction<
   typeof markNovelRefreshed
 >;
+const mockWithInteractiveSiteCheck =
+  withInteractiveSiteCheck as jest.MockedFunction<
+    typeof withInteractiveSiteCheck
+  >;
 const mockShowToast = showToast as jest.MockedFunction<typeof showToast>;
 
 const novel = {
@@ -71,6 +82,7 @@ describe('useNovelRefresh', () => {
     mockIsNovelRecentlyRefreshed.mockReset();
     mockIsNovelRecentlyRefreshed.mockReturnValue(false);
     mockMarkNovelRefreshed.mockClear();
+    mockWithInteractiveSiteCheck.mockClear();
     mockUpdateNovel.mockClear();
     mockUpdateNovel.mockResolvedValue(undefined);
     mockUseLibraryActions.mockReturnValue({
@@ -95,7 +107,7 @@ describe('useNovelRefresh', () => {
       novel.pluginId,
       novel.path,
       novel.id,
-      expect.objectContaining({ enqueue, manual: true }),
+      expect.objectContaining({ enqueue, manual: true, skipSiteCheck: false }),
     );
     expect(reloadNovel).toHaveBeenCalledTimes(1);
     expect(refetchLibrary).toHaveBeenCalledTimes(1);
@@ -165,6 +177,7 @@ describe('useNovelRefresh', () => {
         refreshNovelMetadata: false,
         enqueue,
         manual: false,
+        skipSiteCheck: true,
       },
     );
     expect(mockMarkNovelRefreshed).not.toHaveBeenCalled();
@@ -329,7 +342,10 @@ describe('useNovelRefresh', () => {
     );
 
     expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
-    expect(mockUpdateNovel.mock.calls[0][3].manual).toBe(false);
+    expect(mockUpdateNovel.mock.calls[0][3]).toMatchObject({
+      manual: false,
+      skipSiteCheck: true,
+    });
 
     let manualPromise!: Promise<void>;
     act(() => {
@@ -338,7 +354,14 @@ describe('useNovelRefresh', () => {
 
     expect(result.current.updating).toBe(true);
     expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
-    expect(mockUpdateNovel.mock.calls[0][3].manual).toBe(true);
+    expect(mockWithInteractiveSiteCheck).toHaveBeenCalledWith(
+      novel.pluginId,
+      expect.any(Function),
+    );
+    expect(mockUpdateNovel.mock.calls[0][3]).toMatchObject({
+      manual: true,
+      skipSiteCheck: false,
+    });
 
     await act(async () => {
       resolveUpdate();
@@ -356,5 +379,121 @@ describe('useNovelRefresh', () => {
     mockIsNovelRecentlyRefreshed.mockReturnValue(true);
     await act(result.current.refresh);
     expect(mockUpdateNovel).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits until initial loading finishes before starting background auto-refresh', async () => {
+    const { rerender } = renderHook(
+      ({ isLoading }: { isLoading: boolean }) =>
+        useNovelRefresh({
+          novel,
+          loading: isLoading,
+          downloadNewChapters: false,
+          refreshNovelMetadata: false,
+          refreshNovelOnOpen: true,
+          enqueue,
+          reloadNovel,
+        }),
+      { initialProps: { isLoading: true } },
+    );
+
+    await act(flushPromises);
+    expect(mockUpdateNovel).not.toHaveBeenCalled();
+
+    rerender({ isLoading: false });
+    await act(flushPromises);
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares the in-flight update guard across remounts and allows retry after failure', async () => {
+    let resolveUpdate!: () => void;
+    mockUpdateNovel.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    const reloadNovelFirst = jest.fn().mockResolvedValue(undefined);
+    const reloadNovelSecond = jest.fn().mockResolvedValue(undefined);
+
+    const { unmount: unmountFirst } = renderHook(() =>
+      useNovelRefresh({
+        novel,
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel: reloadNovelFirst,
+      }),
+    );
+
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+    unmountFirst();
+
+    // Reopening before the first update settles must NOT launch a second updateNovel call.
+    const { unmount: unmountSecond } = renderHook(() =>
+      useNovelRefresh({
+        novel,
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel: reloadNovelSecond,
+      }),
+    );
+
+    await act(flushPromises);
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveUpdate();
+      await flushPromises();
+    });
+
+    expect(reloadNovelFirst).not.toHaveBeenCalled();
+    expect(reloadNovelSecond).toHaveBeenCalledTimes(1);
+    expect(reloadNovelSecond).toHaveBeenCalledWith({ silent: true });
+    unmountSecond();
+
+    // A failed in-flight update clears the shared guard so a later open can retry.
+    let rejectUpdate!: (err: Error) => void;
+    mockUpdateNovel.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectUpdate = reject;
+        }),
+    );
+
+    const { unmount: unmountThird } = renderHook(() =>
+      useNovelRefresh({
+        novel,
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel: reloadNovelFirst,
+      }),
+    );
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(2);
+    unmountThird();
+
+    await act(async () => {
+      rejectUpdate(new Error('network error'));
+      await flushPromises();
+    });
+
+    const { unmount: unmountFourth } = renderHook(() =>
+      useNovelRefresh({
+        novel,
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel: reloadNovelSecond,
+      }),
+    );
+    await act(flushPromises);
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(3);
+    unmountFourth();
   });
 });
