@@ -1,10 +1,5 @@
 import { createReaderLinkHandlers } from '../handleReaderLink';
 
-jest.mock('sanitize-html', () => ({
-  __esModule: true,
-  default: Object.assign(jest.fn(), { defaults: { allowedTags: ['p'] } }),
-}));
-
 const setup = (isNovel = false) => {
   const actions = {
     openNovel: jest.fn(() => isNovel),

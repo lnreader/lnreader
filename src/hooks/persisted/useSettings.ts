@@ -260,6 +260,7 @@ export interface ChapterGeneralSettings {
   invertVolumeButtons: boolean;
   pageReaderDisableAnimation: boolean;
   infiniteScroll: boolean;
+  swipeChapterAtEdge?: boolean;
 }
 
 export interface ReaderTheme {
@@ -406,6 +407,7 @@ export const initialChapterGeneralSettings: ChapterGeneralSettings = {
   invertVolumeButtons: false,
   pageReaderDisableAnimation: false,
   infiniteScroll: false,
+  swipeChapterAtEdge: false,
 };
 
 export const initialChapterReaderSettings: ChapterReaderSettings = {

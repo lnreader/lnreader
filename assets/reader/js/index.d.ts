@@ -30,6 +30,9 @@ export interface Reader {
   strings: {
     finished: string;
     nextChapter: string;
+    swipeNext: string;
+    swipePrevious: string;
+    releaseChapter: string;
     noNextChapter: string;
     removeText: string;
     replaceText: string;
@@ -38,10 +41,13 @@ export interface Reader {
   };
 
   setAdjacentChapters: (adjacent: {
+    chapterId?: number;
     nextChapter?: ChapterInfo;
     prevChapter?: ChapterInfo;
     strings?: Partial<Reader['strings']>;
   }) => void;
+  acceptsText: (element: Element, forSpeech: boolean) => boolean;
+  cancelEdgeSwipe: () => void;
 
   //layout props
   paddingTop: number;

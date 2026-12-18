@@ -43,6 +43,9 @@ const makeChapter = (id: number, progress: number) => ({
 
 const strings = {
   finished: 'Finished',
+  swipeNext: 'Swipe up',
+  swipePrevious: 'Swipe down',
+  releaseChapter: 'Release to open',
   noNextChapter: 'No next chapter',
   removeText: 'Remove',
   replaceText: 'Replace',
@@ -206,6 +209,156 @@ const loadReader = async ({
 
 const restoredTop = (progress: number) =>
   (CHAPTER_HEIGHT * progress) / 100 - VIEWPORT.height;
+
+const touchEdge = (
+  el: HTMLElement,
+  type: string,
+  y: number,
+  x = 180,
+  count = 1,
+) => {
+  const event = el.ownerDocument.createEvent('Event');
+  event.initEvent('touch' + type, true, true);
+  const touch = { screenX: x, screenY: y };
+  Object.assign(event, {
+    touches:
+      type === 'end' || type === 'cancel' ? [] : Array(count).fill(touch),
+    changedTouches: [touch],
+  });
+  el.dispatchEvent(event);
+};
+
+it.each(['next', 'prev'])(
+  'previews %s only from the edge and waits for release',
+  async direction => {
+    const page = await loadReader({
+      translationLanguage: 'ar',
+      initialHTML: '<p class="translated-text">مرحبا</p>',
+    });
+    const { reader, document } = page.window;
+    const next = direction === 'next';
+    const sign = next ? -1 : 1;
+    const send = (type: string, distance: number, x?: number, count?: number) =>
+      touchEdge(page.chapterElement(), type, 400 + sign * distance, x, count);
+    const preview = () => document.querySelector('.chapter-swipe-preview');
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      swipeChapterAtEdge: true,
+    };
+    reader.setAdjacentChapters({
+      chapterId: 1,
+      nextChapter: makeChapter(2, 0),
+      prevChapter: makeChapter(0, 100),
+    });
+    await settle(page.window);
+    expect(document.querySelector('.next-button')).toBeNull();
+    send('start', 0);
+    page.window.scrollTo({ top: next ? restoredTop(100) : 0 });
+    send('move', 140);
+    send('end', 140);
+    expect(preview()).toBeNull();
+    send('start', 0);
+    send('move', 40);
+    expect(preview()?.textContent).toContain(next ? 'Chapter 2' : 'Chapter 0');
+    send('end', 40);
+    expect(preview()).toBeNull();
+    send('start', 0);
+    send('move', 128);
+    send('end', 20);
+    send('start', 0);
+    send('move', 135, 320);
+    send('end', 135, 320);
+    send('start', 0);
+    send('move', 130, 180, 2);
+    send('end', 130);
+    send('start', 0);
+    send('move', 130);
+    send('cancel', 130);
+    send('start', 0);
+    send('move', 130);
+    expect(preview()?.textContent).toContain('Release to open');
+    const turns = () =>
+      page.posted.filter(p => ['next', 'prev', 'refresh'].includes(p.type));
+    expect(turns()).toEqual([]);
+    send('end', 130);
+    send('start', 0);
+    send('move', 130);
+    send('end', 130);
+    expect(turns()).toEqual([
+      { type: direction, chapterId: 1, targetId: next ? 2 : 0 },
+    ]);
+    expect(preview()).toBeNull();
+    page.close();
+  },
+);
+
+it('cancels a swipe when neighbours change and restores pull-to-refresh in button mode', async () => {
+  const page = await loadReader();
+  const { reader, document } = page.window;
+  const send = (type: string, y: number) =>
+    touchEdge(page.chapterElement(), type, y);
+  reader.generalSettings.val = {
+    ...reader.generalSettings.val,
+    swipeChapterAtEdge: true,
+  };
+  await settle(page.window);
+  page.window.scrollTo({ top: 0 });
+  send('start', 100);
+  send('move', 245);
+  expect(document.querySelector('.chapter-swipe-preview')).toBeNull();
+  send('end', 245);
+  reader.setAdjacentChapters({ prevChapter: makeChapter(5, 30) });
+  send('start', 100);
+  send('move', 245);
+  reader.setAdjacentChapters({ prevChapter: makeChapter(4, 0) });
+  send('end', 245);
+  expect(page.posted.some(e => e.type === 'prev' || e.type === 'refresh')).toBe(
+    false,
+  );
+  reader.generalSettings.val = {
+    ...reader.generalSettings.val,
+    swipeChapterAtEdge: false,
+  };
+  await settle(page.window);
+  send('start', 100);
+  send('move', 245);
+  send('end', 245);
+  expect(page.posted).toContainEqual({ type: 'refresh' });
+  page.close();
+});
+
+it('separates both sides in search and speech, including mode changes and inline pairs', async () => {
+  const page = await loadReader({
+    initialHTML:
+      '<p><span class="original-text">Hello <em>world</em></span><span class="translated-text">مرحبا</span></p>',
+    translationLanguage: 'ar',
+  });
+  const { reader, readerSearch, tts } = page.window;
+  const segments = () =>
+    readerSearch
+      .buildTextSegments()
+      .map((segment: { text: string }) => segment.text);
+  const speech = () => {
+    tts.initializeQueueFromChapter();
+    return tts.textQueue;
+  };
+  expect(speech()).toEqual(['Hello world', 'مرحبا']);
+  expect(segments()).toHaveLength(2);
+  reader.setTranslationStyle('', 'ar', 'original', 'translation');
+  expect(speech()).toEqual(['مرحبا']);
+  expect(segments()).toHaveLength(1);
+  readerSearch.search('Hello');
+  await settle(page.window);
+  expect(readerSearch.total).toBe(1);
+  reader.setTranslationStyle('.original-text {display:none!important}', 'ar');
+  await settle(page.window);
+  expect(readerSearch.total).toBe(0);
+  expect(speech()).toEqual(['مرحبا']);
+  readerSearch.search('مرحبا');
+  await settle(page.window);
+  expect(readerSearch.total).toBe(1);
+  page.close();
+});
 
 it('accepts a shorter horizontal swipe without treating diagonal scrolling as navigation', async () => {
   const page = await loadReader();

@@ -13,6 +13,9 @@ export type ChapterPayload = {
     noNextChapter: string;
     loadingNextChapter: string;
     nextChapterLoadFailed: string;
+    swipeNext: string;
+    swipePrevious: string;
+    releaseChapter: string;
     retry: string;
     removeText: string;
     replaceText: string;
@@ -41,6 +44,9 @@ export const buildChapterPayload = ({
     noNextChapter: getString('readerScreen.noNextChapter'),
     loadingNextChapter: getString('readerScreen.loadingNextChapter'),
     nextChapterLoadFailed: getString('readerScreen.nextChapterLoadFailed'),
+    swipeNext: getString('readerScreen.swipeNext'),
+    swipePrevious: getString('readerScreen.swipePrevious'),
+    releaseChapter: getString('readerScreen.releaseChapter'),
     retry: getString('common.retry'),
     removeText: getString('common.remove'),
     replaceText: getString('customCodeSettings.replace'),

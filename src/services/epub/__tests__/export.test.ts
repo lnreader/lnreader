@@ -1,6 +1,7 @@
 import { NOVEL_STORAGE } from '@utils/Storages';
 import NativeFile from '@modules/native-file';
 import { epub } from '@modules/nitro-epub';
+import { load } from 'cheerio';
 import type {
   BackgroundTaskMetadata,
   EpubExportData,
@@ -77,14 +78,25 @@ describe('exportEpub', () => {
     const legacy = root + '/2_ar.html';
     const original = '/novels/1/3/index.html';
     const files = new Map([
-      [scoped, '<p class="translated-text">مرحبا</p>'],
+      [
+        scoped,
+        '<p class="original-text">Hello<img src="https://example.org/a.png" onerror="bad()"></p><p class="translated-text" dir="auto">Alex مرحبا</p><script>bad()</script>',
+      ],
+      [data.chapters[0].htmlPath, '<img src="file:///novels/1/1/0.b64.png">'],
       [legacy, '<p class="translated-text">كتاب</p>'],
     ]);
     jest.mocked(NativeFile.exists).mockImplementation(async p => files.has(p));
     jest
       .mocked(NativeFile.readFile)
       .mockImplementation(async p => files.get(p) ?? '');
-    jest.mocked(NativeFile.mkdir).mockRejectedValueOnce(new Error('No space'));
+    const temp = '/mock/caches/epub-export-1234.epub.chapters';
+    jest.mocked(NativeFile.mkdir).mockImplementation(async path => {
+      if (path !== temp) throw new Error('Legacy migration unavailable');
+      files.set(path, '');
+    });
+    jest.mocked(NativeFile.writeFile).mockImplementation(async (path, text) => {
+      files.set(path, text);
+    });
     const chapters = [1, 2, 3].map(id => ({
       ...data.chapters[0],
       chapterId: String(id),
@@ -99,9 +111,94 @@ describe('exportEpub', () => {
       },
       progress.updateProgress,
     );
-    const sent = jest.mocked(epub.exportEpub).mock.calls.at(-1)![1];
-    expect(sent.map(ch => ch.htmlPath)).toEqual([scoped, legacy, original]);
+    const [metadata, sent] = jest.mocked(epub.exportEpub).mock.calls.at(-1)!;
+    expect(metadata.language).toBe('ar');
+    expect(data.metadata.language).toBe('en');
+    expect(sent.map(ch => ch.htmlPath)).toEqual([
+      temp + '/0.html',
+      temp + '/1.html',
+      original,
+    ]);
+    const $ = load(files.get(sent[0].htmlPath)!);
+    expect($('.translated-text[dir="rtl"][lang="ar"]').text()).toBe(
+      'Alex مرحبا',
+    );
+    expect($('.translated-text').attr('xml:lang')).toBe('ar');
+    expect($('.original-text[dir="ltr"][lang="en"]').text()).toBe('Hello');
+    expect($('img').attr('src')).toBe('file:///novels/1/1/0.b64.png');
+    expect($('.original-text img,script,[onerror]')).toHaveLength(0);
+    expect(files.get(scoped)).toContain('https://example.org');
+    expect(files.get(temp + '/1.html')).toContain('كتاب');
+    expect(NativeFile.unlink).toHaveBeenCalledWith(temp);
     expect(chapters[0].htmlPath).toBe(data.chapters[0].htmlPath);
+  });
+
+  it('keeps local EPUB illustrations in translated-only copies and discards unrelated file paths', async () => {
+    const html =
+      '<div class="original-text">Original<img src="file:///novels/1/a.png"><img src="file:///other/b.png"></div><p class="translated-text">نص</p>';
+    jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockImplementation(async path =>
+        path.includes('translation_cache') ? html : '',
+      );
+    jest.mocked(NativeFile.writeFile).mockResolvedValue(undefined);
+    await exportEpub(
+      {
+        ...data,
+        translation: {
+          pluginId: 'local',
+          provider: 'gtx',
+          language: 'ar',
+          mode: 'translated',
+        },
+      },
+      createProgressUpdater().updateProgress,
+    );
+    const [, body] = jest.mocked(NativeFile.writeFile).mock.calls.at(-1)!;
+    expect(body).not.toContain('Original');
+    expect(body).toContain('file:///novels/1/a.png');
+    expect(body).not.toContain('/other/');
+    expect(body).toContain('نص');
+  });
+
+  it('retains the source language when no translated chapters exist', async () => {
+    jest.mocked(NativeFile.exists).mockResolvedValue(false);
+    await exportEpub(
+      {
+        ...data,
+        translation: { pluginId: 'source', provider: 'gtx', language: 'ar' },
+      },
+      createProgressUpdater().updateProgress,
+    );
+    const [metadata, sent] = jest.mocked(epub.exportEpub).mock.calls.at(-1)!;
+    expect(metadata.language).toBe('en');
+    expect(sent).toEqual(data.chapters);
+  });
+
+  it('cleans unfinished translated copies if writing a chapter fails', async () => {
+    jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValue('<p class="translated-text">نص</p>');
+    jest
+      .mocked(NativeFile.writeFile)
+      .mockRejectedValueOnce(new Error('Disk full'));
+    await expect(
+      exportEpub(
+        {
+          ...data,
+          translation: { pluginId: 'source', provider: 'gtx', language: 'ar' },
+        },
+        createProgressUpdater().updateProgress,
+      ),
+    ).rejects.toThrow('Disk full');
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/mock/caches/epub-export-1234.epub.chapters',
+    );
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/mock/caches/epub-export-1234.epub',
+    );
   });
 
   it('replaces the named destination through NativeFile', async () => {

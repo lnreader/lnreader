@@ -43,6 +43,7 @@ import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
 import { translateHtml, TranslateProviderConfig } from '@utils/translate';
+import { repairCachedImages } from '@services/translate/chapterImages';
 import {
   findCachedTranslation,
   saveTranslationToCache,
@@ -415,11 +416,17 @@ export default function useChapter(
       const cached = await findCachedTranslation(key);
       if (signal?.aborted) return '';
       if (cached) {
-        return sanitizeChapterText(
+        const safe = sanitizeChapterText(
           novel.pluginId,
           novel.name,
           chap.name,
           cached.html,
+          true,
+        );
+        return repairCachedImages(
+          safe,
+          `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chap.id}/index.html`,
+          novel.pluginId === 'local',
         );
       }
       const html = await loadChapterHtml(chap);

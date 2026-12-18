@@ -8,7 +8,11 @@ import {
 
 export const TRANSLATE_SETTINGS = 'TRANSLATE_SETTINGS';
 
+export type TranslationScope = 'both' | 'original' | 'translation';
+
 export interface TranslateSettings {
+  searchScope?: TranslationScope;
+  speechScope?: TranslationScope;
   translateEnabled: boolean;
   translateMode: 'translated' | 'dual';
   translateTargetLanguage: string;

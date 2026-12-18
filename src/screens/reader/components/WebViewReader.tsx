@@ -71,6 +71,7 @@ import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 
 export type WebViewPostEvent = {
   type: string;
+  targetId?: number;
   data?: unknown;
   chapterId?: number;
   autoStartTTS?: boolean;
@@ -242,9 +243,18 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const translationLanguage = translation.translateEnabled
     ? translation.translateTargetLanguage
     : '';
+  const dual =
+    translation.translateEnabled && translation.translateMode === 'dual';
+  const speechScope = !translation.translateEnabled
+    ? 'original'
+    : dual
+      ? (translation.speechScope ?? 'both')
+      : 'translation';
   const translationScript = `window.reader?.setTranslationStyle?.(${serializeForScript(
     translationCSS,
-  )}, ${serializeForScript(translationLanguage || '')}); true;`;
+  )}, ${serializeForScript(translationLanguage || '')}, ${serializeForScript(
+    dual ? (translation.searchScope ?? 'both') : 'both',
+  )}, ${serializeForScript(dual ? (translation.speechScope ?? 'both') : 'both')}); true;`;
   useEffect(() => {
     webViewRef.current?.injectJavaScript(translationScript);
   }, [translationScript, webViewRef]);
@@ -271,6 +281,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   const ttsTransitionGenerationRef = useRef(0);
   const mountedRef = useRef(true);
   const activeChapterIdRef = useRef(chapter.id);
+  const swipeInFlight = useRef(false);
   const {
     command: runTtsCommand,
     cancelSleepTimer,
@@ -419,7 +430,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           settings.removeText,
           settings.replaceText,
         );
-        const queue = buildTtsQueueFromHtml(backgroundHtml);
+        const queue = buildTtsQueueFromHtml(backgroundHtml, speechScope);
         if (queue.length === 0) {
           stopTts();
           return;
@@ -467,6 +478,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     novel?.cover,
     novel?.name,
     sleepTimer.expired,
+    speechScope,
     stopTts,
     ttsState,
   ]);
@@ -1033,6 +1045,26 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         onMessage={(ev: { nativeEvent: { data: string } }) => {
           __DEV__ && onLogMessage(ev);
           const event: WebViewPostEvent = JSON.parse(ev.nativeEvent.data);
+          if (
+            (event.type === 'next' || event.type === 'prev') &&
+            event.targetId != null
+          ) {
+            const next = event.type === 'next';
+            const target = next ? nextChapter : prevChapter;
+            if (
+              swipeInFlight.current ||
+              event.chapterId !== chapter.id ||
+              target?.id !== event.targetId
+            ) {
+              return;
+            }
+            cancelTtsTransition();
+            swipeInFlight.current = true;
+            void navigateChapter(next ? 'NEXT' : 'PREV').finally(() => {
+              swipeInFlight.current = false;
+            });
+            return;
+          }
           switch (event.type) {
             case 'reader-ready':
               // The first push can arrive before core.js. Don't wait for remote

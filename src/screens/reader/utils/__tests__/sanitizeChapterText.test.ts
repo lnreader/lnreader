@@ -29,20 +29,6 @@ jest.mock('@i18n/translations', () => ({
   ),
 }));
 
-jest.mock('sanitize-html', () => {
-  const sanitize = Object.assign(
-    jest.fn((html: string) =>
-      html.replace(/<script\b[^>]*>[^]*?<\/script>/gi, ''),
-    ),
-    { defaults: { allowedTags: ['p'] } },
-  );
-
-  return {
-    __esModule: true,
-    default: sanitize,
-  };
-});
-
 const mockGetString = jest.mocked(getString);
 
 describe('sanitizeChapterText', () => {

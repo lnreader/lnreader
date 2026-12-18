@@ -1,5 +1,6 @@
 import type { TranslationProvider, TranslationRequestOptions } from '../types';
 import { gtxQueue } from './gtxQueue';
+import { translateParagraphs } from '../paragraphs';
 
 const MAX_CHARS_PER_BATCH = 4800;
 const SEPARATOR = '\n\n||||\n\n';
@@ -64,13 +65,15 @@ export const GtxProvider: TranslationProvider = {
   label: 'Google Translate (Free)',
   requiresKey: false,
   translateBatch: async (texts, targetLang, _apiKey, _extra, options) => {
-    const results: string[] = [];
-    for (const chunk of buildChunks(texts, MAX_CHARS_PER_BATCH)) {
-      const translated = await translateChunk(chunk, targetLang, options);
-      results.push(...translated);
-      options?.onChunkComplete?.();
-    }
-    return results;
+    return translateParagraphs(texts, MAX_CHARS_PER_BATCH, async parts => {
+      const results: string[] = [];
+      for (const chunk of buildChunks(parts, MAX_CHARS_PER_BATCH)) {
+        const translated = await translateChunk(chunk, targetLang, options);
+        results.push(...translated);
+        options?.onChunkComplete?.();
+      }
+      return results;
+    });
   },
 };
 
@@ -78,6 +81,14 @@ function* buildChunks(texts: string[], maxChars: number) {
   let current: string[] = [];
   let length = 0;
   for (const text of texts) {
+    // A literal scene divider must not be mistaken for a batch boundary.
+    if (/\|\s*\|\s*\|/.test(text)) {
+      if (current.length) yield current;
+      yield [text];
+      current = [];
+      length = 0;
+      continue;
+    }
     if (current.length && length + SEPARATOR.length + text.length > maxChars) {
       yield current;
       current = [];

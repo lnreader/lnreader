@@ -1,6 +1,25 @@
 import { buildTtsQueueFromHtml, normalizeTtsText } from '../ttsQueue';
 
 describe('background TTS queue', () => {
+  it('keeps the selected side across chapter transitions without joining nested pairs', () => {
+    const html =
+      '<li><span class="original-text">One</span><span class="translated-text">واحد</span><span class="original-text">Two</span><span class="translated-text">اثنان</span></li><p hidden>skip</p>';
+    expect(buildTtsQueueFromHtml(html, 'both')).toEqual([
+      'One',
+      'واحد',
+      'Two',
+      'اثنان',
+    ]);
+    expect(buildTtsQueueFromHtml(html, 'translation')).toEqual([
+      'واحد',
+      'اثنان',
+    ]);
+    expect(buildTtsQueueFromHtml(html, 'original')).toEqual(['One', 'Two']);
+    expect(buildTtsQueueFromHtml('<p>Fallback</p>', 'translation')).toEqual([
+      'Fallback',
+    ]);
+  });
+
   it('preserves paragraph order without duplicating inline markup', () => {
     expect(
       buildTtsQueueFromHtml(

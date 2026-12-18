@@ -1,3 +1,4 @@
+import { translatePaidBatch } from '../paragraphs';
 import { TranslationProvider } from '../types';
 
 const GLOBAL_ENDPOINT = 'https://api.cognitive.microsofttranslator.com';
@@ -18,11 +19,9 @@ export const MicrosoftProvider: TranslationProvider = {
     if (texts.length === 0) return [];
 
     const region = extra?.region;
-    const batches = buildBatches(texts, MAX_CHARS_PER_BATCH);
-    const results = await Promise.all(
-      batches.map(b => callMicrosoft(b, targetLang, apiKey, region)),
+    return translatePaidBatch(texts, MAX_CHARS_PER_BATCH, 100, b =>
+      callMicrosoft(b, targetLang, apiKey, region),
     );
-    return results.flat();
   },
 };
 
@@ -53,22 +52,5 @@ async function callMicrosoft(
     );
   }
   const data: { translations: { text: string }[] }[] = await res.json();
-  return data.map((r, idx) => r?.translations?.[0]?.text ?? texts[idx] ?? '');
-}
-
-function buildBatches(texts: string[], maxChars: number): string[][] {
-  const batches: string[][] = [];
-  let current: string[] = [];
-  let count = 0;
-  for (const t of texts) {
-    if (count + t.length > maxChars && current.length) {
-      batches.push(current);
-      current = [];
-      count = 0;
-    }
-    current.push(t);
-    count += t.length;
-  }
-  if (current.length) batches.push(current);
-  return batches;
+  return data.map(r => r?.translations?.[0]?.text ?? '');
 }

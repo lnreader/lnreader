@@ -1,5 +1,6 @@
 import { load, type CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import type { TranslationScope } from '@hooks/persisted/useTranslateSettings';
 
 const INLINE_NODE_NAMES = new Set([
   '#text',
@@ -69,7 +70,12 @@ const collectReadableText = (
   element: Element,
   queue: string[],
 ) => {
-  if (isReadable(element)) {
+  const block = $(element);
+  if (
+    block.is('.original-text, .translated-text') ||
+    (isReadable(element) &&
+      !block.find('.original-text, .translated-text').length)
+  ) {
     const readable = $(element).clone();
     readable.find('br').replaceWith(' ');
     const text = normalizeTtsText(readable.text());
@@ -82,10 +88,16 @@ const collectReadableText = (
 };
 
 /** Builds the same flat paragraph queue as the reader WebView without executing DOM scripts. */
-export const buildTtsQueueFromHtml = (html: string): string[] => {
+export const buildTtsQueueFromHtml = (
+  html: string,
+  scope: TranslationScope = 'both',
+): string[] => {
   const $ = load(`<div id="lnreader-tts-root">${html}</div>`, null, false);
   const root = $('#lnreader-tts-root').get(0);
   if (!root || !isElement(root)) return [];
+  $('script, style, [hidden]').remove();
+  if (scope === 'translation') $('.original-text').remove();
+  if (scope === 'original') $('.translated-text').remove();
   const queue: string[] = [];
   collectReadableText($, root, queue);
   return queue;

@@ -16,6 +16,7 @@ import BottomSheet, {
   useTabScrollables,
 } from '@components/BottomSheet/BottomSheet';
 import { List, SwitchItem, TopTabBar } from '@components';
+import { ChapterTransition } from '../ChapterTransition';
 import {
   useAppSettings,
   useChapterGeneralSettings,
@@ -156,14 +157,6 @@ const volumeButtonsPreferences: GeneralPreference[] = [
   },
 ];
 
-const scrollModePreferences: GeneralPreference[] = [
-  {
-    key: 'infiniteScroll',
-    label: 'infiniteScroll',
-    description: 'infiniteScrollDescription',
-  },
-];
-
 const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
   const theme = useTheme();
   const { setChapterGeneralSettings, ...settings } =
@@ -222,8 +215,7 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
           return (
             <React.Fragment key={item.key}>
               {renderPreference(item)}
-              {!settings.pageReader &&
-                scrollModePreferences.map(renderPreference)}
+              {!settings.pageReader && <ChapterTransition />}
             </React.Fragment>
           );
         }

@@ -1,3 +1,4 @@
+import { translatePaidBatch } from '../paragraphs';
 import { TranslationProvider } from '../types';
 
 const BASE_URL = 'https://translation.googleapis.com/language/translate/v2';
@@ -17,11 +18,9 @@ export const GoogleProvider: TranslationProvider = {
     if (!apiKey) throw new Error('Google Cloud API key not configured');
     if (texts.length === 0) return [];
 
-    const batches = buildBatches(texts, MAX_CHARS_PER_BATCH);
-    const results = await Promise.all(
-      batches.map(b => callGoogle(b, targetLang, apiKey)),
+    return translatePaidBatch(texts, MAX_CHARS_PER_BATCH, 128, b =>
+      callGoogle(b, targetLang, apiKey),
     );
-    return results.flat();
   },
 };
 
@@ -44,26 +43,7 @@ async function callGoogle(
   const data = await res.json();
   const translations = data?.data?.translations;
   if (!Array.isArray(translations)) {
-    return texts;
+    throw new Error('Incomplete translation batch');
   }
-  return translations.map(
-    (t: any, idx: number) => t?.translatedText ?? texts[idx] ?? '',
-  );
-}
-
-function buildBatches(texts: string[], maxChars: number): string[][] {
-  const batches: string[][] = [];
-  let current: string[] = [];
-  let count = 0;
-  for (const t of texts) {
-    if (count + t.length > maxChars && current.length) {
-      batches.push(current);
-      current = [];
-      count = 0;
-    }
-    current.push(t);
-    count += t.length;
-  }
-  if (current.length) batches.push(current);
-  return batches;
+  return translations.map((t: any) => t?.translatedText ?? '');
 }

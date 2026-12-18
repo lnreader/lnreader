@@ -268,6 +268,29 @@ const goToChapter = (
 };
 
 describe('WebViewReader chapter changes', () => {
+  it('accepts only the previewed neighbour and ignores duplicate swipes during navigation', async () => {
+    const view = renderLoadedReader();
+    const navigate = jest.fn().mockResolvedValue(undefined);
+    mockContext = {
+      ...mockContext,
+      nextChapter: makeChapter(2, true),
+      prevChapter: makeChapter(4, true),
+      navigateChapter: navigate,
+    };
+    view.rerender(ui());
+    post({ type: 'next', chapterId: 1, targetId: 3 });
+    post({ type: 'prev', chapterId: 3, targetId: 4 });
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => {
+      sendMessage({ type: 'next', chapterId: 1, targetId: 2 });
+      sendMessage({ type: 'next', chapterId: 1, targetId: 2 });
+    });
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('NEXT');
+    await postAsync({ type: 'prev', chapterId: 1, targetId: 4 });
+    expect(navigate).toHaveBeenLastCalledWith('PREV');
+  });
+
   beforeEach(() => {
     Object.assign(mockTranslation, defaultTranslation);
     mockInstalledPlugins.length = 0;

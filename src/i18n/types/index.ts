@@ -672,6 +672,10 @@ export interface StringMap {
   'readerScreen.bottomSheet.pageReader': 'string';
   'readerScreen.bottomSheet.pageReaderDescription': 'string';
   'readerScreen.bottomSheet.infiniteScroll': 'string';
+  'readerScreen.bottomSheet.chapterTransition': 'string';
+  'readerScreen.bottomSheet.chapterButton': 'string';
+  'readerScreen.bottomSheet.chapterSwipe': 'string';
+  'readerScreen.bottomSheet.chapterSwipeDescription': 'string';
   'readerScreen.bottomSheet.infiniteScrollDescription': 'string';
   'readerScreen.bottomSheet.invertVolumeButtons': 'string';
   'readerScreen.bottomSheet.invertVolumeButtonsDescription': 'string';
@@ -706,6 +710,9 @@ export interface StringMap {
   'readerScreen.imageSaved': 'string';
   'readerScreen.loadingNextChapter': 'string';
   'readerScreen.nextChapter': 'string';
+  'readerScreen.swipeNext': 'string';
+  'readerScreen.swipePrevious': 'string';
+  'readerScreen.releaseChapter': 'string';
   'readerScreen.nextChapterLoadFailed': 'string';
   'readerScreen.noNextChapter': 'string';
   'readerScreen.noPreviousChapter': 'string';
@@ -865,6 +872,11 @@ export interface StringMap {
   'translation.googleTranslate': 'string';
   'translation.targetLanguage': 'string';
   'translation.translationMode': 'string';
+  'translation.searchScope': 'string';
+  'translation.speechScope': 'string';
+  'translation.both': 'string';
+  'translation.original': 'string';
+  'translation.translated': 'string';
   'translation.translationTypography': 'string';
   'translation.italicText': 'string';
   'translation.underlinedText': 'string';

@@ -71,7 +71,9 @@ export type EpubExportData = {
   novelName: string;
   metadata: EpubExportMetadata;
   chapters: EpubExportChapter[];
-  translation?: Pick<TranslationKey, 'pluginId' | 'language' | 'provider'>;
+  translation?: Pick<TranslationKey, 'pluginId' | 'language' | 'provider'> & {
+    mode?: 'dual' | 'translated';
+  };
   destinationUri: string;
   fileName: string;
 };

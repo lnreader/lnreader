@@ -110,6 +110,45 @@ body {
   direction: ltr;
 }
 
+.chapter-swipe-preview {
+  position: fixed;
+  z-index: 1000;
+  inset-inline: 8%;
+  padding: 12px 16px 16px;
+  border-radius: 16px;
+  background: var(--readerSettings-theme);
+  color: var(--readerSettings-textColor);
+  box-shadow: 0 3px 18px #0004;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.chapter-swipe-preview.next {
+  bottom: max(40px, 6vh);
+}
+
+.chapter-swipe-preview.prev {
+  top: max(var(--StatusBar-currentHeight, 0px), 6vh);
+}
+
+.chapter-swipe-preview strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.chapter-swipe-preview div {
+  height: 4px;
+  margin-top: 8px;
+  background: currentColor;
+  border-radius: 4px;
+}
+
 .continuous-chapter-divider {
   margin: 48px var(--readerSettings-padding) 24px;
   padding-top: 24px;
@@ -256,11 +295,7 @@ td {
 mark.lnreader-search-match {
   border-radius: 2px;
   color: inherit;
-  background-color: color-mix(
-    in srgb,
-    var(--theme-tertiary) 55%,
-    transparent
-  );
+  background-color: color-mix(in srgb, var(--theme-tertiary) 55%, transparent);
 }
 
 mark.lnreader-search-match-active {

@@ -1,3 +1,4 @@
+import { sanitizeTranslationHtml, translationAttributes } from './chapterHtml';
 import * as cheerio from 'cheerio';
 import type {
   ProviderId,
@@ -21,24 +22,85 @@ const PROVIDERS = {
   microsoft: MicrosoftProvider,
 };
 
-interface TranslationItem {
-  el: any;
-  text: string;
-}
+const boundaries = new Set(
+  'p div section article aside main header footer nav h1 h2 h3 h4 h5 h6 blockquote pre li ol ul dl dt dd figure figcaption table thead tbody tfoot tr th td caption details summary address center hr br img audio video svg math'.split(
+    ' ',
+  ),
+);
+const media = new Set(['hr', 'br', 'img', 'audio', 'video', 'svg', 'math']);
+const standalone = /^(p|h[1-6]|div)$/;
 
-const hasDirectText = (el: any): boolean => {
-  const children = el.children || el.childNodes;
-  if (!children) return false;
-  for (const child of children) {
-    if (child.type === 'text' || child.nodeType === 3) {
-      const text = child.data || child.nodeValue || '';
-      if (text.trim().length > 0) {
-        return true;
-      }
+function collectParagraphs($: cheerio.CheerioAPI) {
+  const items: {
+    source: cheerio.Cheerio<cheerio.AnyNode>;
+    tag: string;
+    text: string;
+  }[] = [];
+  // Only split inline wrappers if they contain an actual boundary. A name in
+  // italics, for example, needs the same sentence context as the rest.
+  const split = new Set<cheerio.AnyNode>();
+  for (const node of $('body *').toArray()) {
+    if (!boundaries.has(node.name)) continue;
+    for (
+      let current: cheerio.AnyNode | null = node;
+      current && !split.has(current);
+      current = current.parent
+    ) {
+      split.add(current);
     }
   }
-  return false;
-};
+
+  function visit(parent: cheerio.Element) {
+    const container = $(parent);
+    let run: cheerio.AnyNode[] = [];
+    const flush = () => {
+      if (!run.length) return;
+      const nodes = $(run);
+      run = [];
+      const text = nodes.text().trim();
+      if (!text) return;
+      if (
+        standalone.test(parent.name) &&
+        nodes.length === parent.children.length
+      ) {
+        items.push({ source: container, tag: parent.name, text });
+      } else {
+        // Keep both sides inside list items, table cells and mixed paragraphs.
+        const tag = parent.name === 'body' ? 'p' : 'span';
+        nodes.wrapAll('<' + tag + '></' + tag + '>');
+        items.push({ source: nodes.first().parent(), tag, text });
+      }
+    };
+    for (const node of container.contents().toArray()) {
+      if (node.type === 'tag' && split.has(node)) {
+        flush();
+        if (!media.has(node.name)) visit(node);
+      } else if (node.type === 'text' || node.type === 'tag') {
+        run.push(node);
+      }
+    }
+    flush();
+  }
+  // Several sources return bare lines without paragraph markup. Keep line
+  // breaks in prose while ignoring indentation around inline tags.
+  for (const node of $('body, div, section, article, pre')
+    .contents()
+    .toArray()) {
+    if (node.type !== 'text' || !node.data.includes('\n')) continue;
+    const lines = node.data.split(/\r?\n/);
+    if (lines.filter(line => line.trim()).length < 2) continue;
+    const parts = $('<div></div>');
+    lines.forEach((line, index) => {
+      if (index) parts.append('<br>');
+      parts.append($('<span></span>').text(line));
+    });
+    for (const br of parts.find('br').toArray()) split.add(br);
+    $(node).replaceWith(parts.contents());
+  }
+  const body = $('body').get(0);
+  if (body) visit(body);
+  return items;
+}
 
 export const translateHtml = async (
   html: string,
@@ -46,87 +108,16 @@ export const translateHtml = async (
   providerConfig?: TranslateProviderConfig,
 ): Promise<string> => {
   const providerId = providerConfig?.providerId ?? 'gtx';
-
   if (!html.trim() || !targetLang.trim()) {
     throw new Error('Missing chapter text or target language');
   }
-
-  if (
-    html.includes('class="translated-text"') ||
-    html.includes('class=\\"translated-text\\"')
-  ) {
-    return html;
+  const $ = cheerio.load(sanitizeTranslationHtml(html));
+  if ($('.translated-text').text().trim()) {
+    return $('body').html() ?? '';
   }
-
-  const $ = cheerio.load(html);
-
-  const elements = $(
-    'p, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, div, span, section, article',
-  ).toArray();
-
-  const candidates: any[] = [];
-
-  for (const el of elements) {
-    const tagName = el.tagName ? el.tagName.toLowerCase() : '';
-    let isCandidate = false;
-    if (
-      [
-        'p',
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'h5',
-        'h6',
-        'li',
-        'blockquote',
-        'td',
-        'th',
-      ].includes(tagName)
-    ) {
-      isCandidate = true;
-    } else if (['div', 'span', 'section', 'article'].includes(tagName)) {
-      isCandidate = hasDirectText(el);
-    }
-    if (isCandidate) {
-      const text = $(el).text().trim();
-      if (text.length > 0) {
-        candidates.push(el);
-      }
-    }
-  }
-
-  const candidateSet = new Set(candidates);
-  const topCandidates: any[] = [];
-  for (const el of candidates) {
-    let parent = el.parent;
-    let hasCandidateAncestor = false;
-    while (parent) {
-      if (candidateSet.has(parent)) {
-        hasCandidateAncestor = true;
-        break;
-      }
-      parent = parent.parent;
-    }
-    if (!hasCandidateAncestor) {
-      topCandidates.push(el);
-    }
-  }
-
-  const items: TranslationItem[] = [];
-  for (const el of topCandidates) {
-    items.push({ el, text: $(el).text().trim() });
-  }
-
-  const texts = items.length
-    ? items.map(item => item.text)
-    : $('body')
-        .text()
-        .split(/\n+/)
-        .map(p => p.trim())
-        .filter(Boolean);
-  if (!texts.length) throw new Error('No translatable chapter text');
-
+  const items = collectParagraphs($);
+  if (!items.length) throw new Error('No translatable chapter text');
+  const texts = items.map(item => item.text);
   const translated = await PROVIDERS[providerId].translateBatch(
     texts,
     targetLang,
@@ -141,50 +132,13 @@ export const translateHtml = async (
   ) {
     throw new Error('No complete translation returned');
   }
-
-  if (!items.length) {
-    return texts
-      .map((original, i) => {
-        const source = $('<p class="original-text"></p>').text(original);
-        const target = $('<p class="translated-text" dir="auto"></p>').text(
-          translated[i].trim(),
-        );
-        return $.html(source) + '\n' + $.html(target);
-      })
-      .join('\n');
-  }
-  for (let i = 0; i < items.length; i++) {
-    applyTranslation($, items[i].el, translated[i].trim(), targetLang);
-  }
-  return $.html();
-};
-
-const applyTranslation = (
-  $: any,
-  el: any,
-  translatedText: string,
-  _targetLang: string,
-): void => {
-  if (!translatedText) return;
-
-  $(el).addClass('original-text');
-
-  const tagName = el.tagName ? el.tagName.toLowerCase() : 'p';
-  let wrapperTag = 'p';
-  if (tagName.startsWith('h')) {
-    wrapperTag = tagName === 'h1' ? 'h2' : tagName;
-  } else if (tagName === 'span') {
-    wrapperTag = 'span';
-  } else if (tagName === 'li') {
-    wrapperTag = 'li';
-  } else if (
-    tagName === 'div' ||
-    tagName === 'section' ||
-    tagName === 'article'
-  ) {
-    wrapperTag = 'div';
-  }
-
-  const translatedHtml = `<${wrapperTag} dir="auto" class="translated-text"></${wrapperTag}>`;
-  $(el).after($(translatedHtml).text(translatedText));
+  const attributes = translationAttributes(targetLang);
+  items.forEach(({ source, tag }, i) => {
+    const target = $('<' + tag + '></' + tag + '>')
+      .addClass('translated-text')
+      .attr(attributes)
+      .text(translated[i].trim());
+    source.addClass('original-text').after(target);
+  });
+  return $('body').html() ?? '';
 };

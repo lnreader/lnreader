@@ -135,6 +135,8 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
   const {
     translateEnabled,
     translateMode,
+    searchScope = 'both',
+    speechScope = 'both',
     translateTargetLanguage,
     translateColor,
     translateItalic,
@@ -303,6 +305,60 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
 
               {translateMode === 'dual' && (
                 <>
+                  {(['searchScope', 'speechScope'] as const).map(key => (
+                    <View key={key} style={styles.scopeSection}>
+                      <Text style={[styles.label, { color: theme.onSurface }]}>
+                        {getString(`translation.${key}`)}
+                      </Text>
+                      <View style={styles.scopeOptions}>
+                        {(['both', 'original', 'translation'] as const).map(
+                          scope => {
+                            const selected =
+                              (key === 'searchScope'
+                                ? searchScope
+                                : speechScope) === scope;
+                            return (
+                              <TouchableOpacity
+                                key={scope}
+                                accessibilityRole="radio"
+                                accessibilityState={{ checked: selected }}
+                                onPress={() =>
+                                  setTranslateSettings({ [key]: scope })
+                                }
+                                style={[
+                                  styles.modeButton,
+                                  {
+                                    marginLeft: 0,
+                                    borderColor: theme.outline,
+                                    backgroundColor: selected
+                                      ? theme.primary
+                                      : theme.surface,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.modeButtonText,
+                                    {
+                                      color: selected
+                                        ? theme.onPrimary
+                                        : theme.onSurface,
+                                    },
+                                  ]}
+                                >
+                                  {getString(
+                                    scope === 'translation'
+                                      ? 'translation.translated'
+                                      : `translation.${scope}`,
+                                  )}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          },
+                        )}
+                      </View>
+                    </View>
+                  ))}
                   <List.SubHeader theme={theme}>
                     {getString('translation.translationTypography')}
                   </List.SubHeader>
@@ -489,6 +545,8 @@ const styles = StyleSheet.create({
   modesContainer: {
     flexDirection: 'row',
   },
+  scopeSection: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  scopeOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   modesContainerScrollable: {
     flexDirection: 'row',
     justifyContent: 'flex-start',

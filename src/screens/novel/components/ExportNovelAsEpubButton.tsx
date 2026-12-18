@@ -6,6 +6,7 @@ import { type EpubExportChapter } from '@modules/nitro-epub';
 import NativeFile from '@modules/native-file';
 
 import { NovelInfo } from '@database/types';
+import { getPlugin } from '@plugins/pluginManager';
 import { useChapterReaderSettings, useTheme } from '@hooks/persisted';
 import { useBoolean } from '@hooks/index';
 import { showToast } from '@utils/showToast';
@@ -171,11 +172,12 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
                 pluginId: novel.pluginId,
                 language: translateSettings.translateTargetLanguage,
                 provider: translateSettings.translateProvider ?? 'gtx',
+                mode: translateSettings.translateMode,
               }
             : undefined,
           metadata: {
             title: novel.name,
-            language: 'en',
+            language: getPlugin(novel.pluginId)?.lang || 'und',
             coverPath: novel.cover || '',
             description: novel.summary || '',
             author: novel.author || '',
@@ -187,28 +189,35 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
                 ? `
                 .translated-text {
                   color: ${
-                    translateSettings.translateColor === 'inherit'
+                    translateSettings.translateMode !== 'dual' ||
+                    !/^#[0-9a-f]{6}$/i.test(translateSettings.translateColor)
                       ? 'inherit'
                       : translateSettings.translateColor
                   };
                   ${
+                    translateSettings.translateMode === 'dual' &&
                     translateSettings.translateItalic
                       ? 'font-style: italic;'
                       : ''
                   }
                   ${
+                    translateSettings.translateMode === 'dual' &&
                     translateSettings.translateUnderline
                       ? 'text-decoration: underline;'
                       : ''
                   }
                   ${
-                    translateSettings.translateTextAlign &&
-                    translateSettings.translateTextAlign !== 'origin'
+                    ['left', 'right', 'center', 'justify'].includes(
+                      translateSettings.translateTextAlign,
+                    )
                       ? `text-align: ${translateSettings.translateTextAlign};`
-                      : ''
+                      : 'text-align: start;'
                   }
                   display: block;
+                  unicode-bidi: isolate;
                 }
+                .translated-text[dir="rtl"] { direction: rtl; }
+                .translated-text[dir="ltr"] { direction: ltr; }
                 ${
                   translateSettings.translateMode === 'translated'
                     ? '.original-text { display: none !important; }'
