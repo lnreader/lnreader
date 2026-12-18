@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
+import DeviceInfo from 'react-native-device-info';
 
 import * as Linking from 'expo-linking';
 import { version } from '../../../package.json';
@@ -7,6 +9,15 @@ import { getString } from '@i18n/translations';
 import { setStringAsync } from 'expo-clipboard';
 import { useTheme } from '@hooks/persisted';
 import { List, SafeAreaView } from '@components';
+import {
+  checkForForkUpdate,
+  openApk,
+  FORK_REPOSITORY,
+  FORK_URL,
+  RELEASES_URL,
+  type AppRelease,
+} from '@components/AppUpdateChecker/forkRelease';
+import { showToast } from '@utils/showToast';
 import { MoreHeader } from './components/MoreHeader';
 import { AboutScreenProps } from '@navigators/types';
 import Config from '@env';
@@ -17,6 +28,22 @@ const BUILD_TYPE = Config.BUILD_TYPE;
 
 const AboutScreen = ({ navigation }: AboutScreenProps) => {
   const theme = useTheme();
+  const [checking, setChecking] = useState(false);
+  const [update, setUpdate] = useState<AppRelease | null>(null);
+
+  async function checkForUpdates() {
+    if (checking) return;
+    setChecking(true);
+    try {
+      const release = await checkForForkUpdate();
+      setUpdate(release);
+      if (!release) showToast(getString('aboutScreen.upToDate'));
+    } catch {
+      showToast(getString('aboutScreen.updateCheckFailed'));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   function getBuildName() {
     if (!GIT_HASH || !RELEASE_DATE || !BUILD_TYPE) {
@@ -31,6 +58,15 @@ const AboutScreen = ({ navigation }: AboutScreenProps) => {
       return `${BUILD_TYPE} ${version} (${localDateTime}) Commit: ${GIT_HASH}`;
     }
   }
+  const buildName = FORK_REPOSITORY
+    ? `${getBuildName()} · ${DeviceInfo.getBuildNumber()}`
+    : getBuildName();
+  const repositoryUrl = FORK_REPOSITORY
+    ? FORK_URL
+    : 'https://github.com/lnreader/lnreader';
+  const releaseUrl = FORK_REPOSITORY
+    ? RELEASES_URL
+    : `${repositoryUrl}/releases/tag/v${version}`;
   return (
     <SafeAreaView excludeTop>
       <MoreHeader
@@ -43,19 +79,35 @@ const AboutScreen = ({ navigation }: AboutScreenProps) => {
         <List.Section>
           <List.Item
             title={getString('aboutScreen.version')}
-            description={getBuildName()}
+            description={buildName}
             theme={theme}
             onPress={() => {
-              setStringAsync(getBuildName());
+              setStringAsync(buildName);
             }}
           />
+          {FORK_REPOSITORY && (
+            <List.Item
+              title={
+                checking
+                  ? getString('aboutScreen.checkingUpdates')
+                  : getString('aboutScreen.checkUpdates')
+              }
+              description={FORK_REPOSITORY}
+              onPress={checkForUpdates}
+              theme={theme}
+            />
+          )}
+          {update && (
+            <List.Item
+              title={getString('aboutScreen.downloadApk')}
+              description={update.name}
+              onPress={() => openApk(update.downloadUrl)}
+              theme={theme}
+            />
+          )}
           <List.Item
             title={getString('aboutScreen.whatsNew')}
-            onPress={() =>
-              Linking.openURL(
-                `https://github.com/lnreader/lnreader/releases/tag/v${version}`,
-              )
-            }
+            onPress={() => Linking.openURL(releaseUrl)}
             theme={theme}
           />
           <List.Divider theme={theme} />
@@ -73,10 +125,8 @@ const AboutScreen = ({ navigation }: AboutScreenProps) => {
           />
           <List.Item
             title={getString('aboutScreen.github')}
-            description="https://github.com/lnreader/lnreader"
-            onPress={() =>
-              Linking.openURL('https://github.com/lnreader/lnreader')
-            }
+            description={repositoryUrl}
+            onPress={() => Linking.openURL(repositoryUrl)}
             theme={theme}
           />
           <List.Item

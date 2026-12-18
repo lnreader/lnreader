@@ -3,6 +3,12 @@
  */
 
 export interface StringMap {
+  'aboutScreen.checkUpdates': 'string';
+  'aboutScreen.checkingUpdates': 'string';
+  'aboutScreen.downloadApk': 'string';
+  'aboutScreen.upToDate': 'string';
+  'aboutScreen.updateCheckFailed': 'string';
+  'aboutScreen.updateOpenFailed': 'string';
   'aboutScreen.website': 'string';
   'aboutScreen.discord': 'string';
   'aboutScreen.github': 'string';

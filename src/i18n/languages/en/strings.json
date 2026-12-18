@@ -1,5 +1,11 @@
 {
   "aboutScreen": {
+    "checkUpdates": "Check for updates",
+    "checkingUpdates": "Checking for updates…",
+    "downloadApk": "Download APK",
+    "upToDate": "LNReader Translation is up to date",
+    "updateCheckFailed": "Couldn’t check for updates. Try again later.",
+    "updateOpenFailed": "Couldn’t open the APK link. Check your browser.",
     "website": "Website",
     "discord": "Discord",
     "github": "GitHub",
