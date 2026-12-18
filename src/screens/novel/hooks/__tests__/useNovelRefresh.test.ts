@@ -496,4 +496,58 @@ describe('useNovelRefresh', () => {
     expect(mockUpdateNovel).toHaveBeenCalledTimes(3);
     unmountFourth();
   });
+
+  it('reloads a reopened screen silently even when the previous screen joined with manual refresh before unmounting', async () => {
+    let resolveUpdate!: () => void;
+    mockUpdateNovel.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    const reloadNovelFirst = jest.fn().mockResolvedValue(undefined);
+    const reloadNovelSecond = jest.fn().mockResolvedValue(undefined);
+
+    const { result, unmount: unmountFirst } = renderHook(() =>
+      useNovelRefresh({
+        novel,
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel: reloadNovelFirst,
+      }),
+    );
+
+    // Join the in-flight background update via pull-to-refresh, then leave Screen 1 before it finishes.
+    act(() => {
+      void result.current.refresh();
+    });
+    unmountFirst();
+
+    // Reopen the novel on Screen 2 while the shared update is still pending.
+    const { unmount: unmountSecond } = renderHook(() =>
+      useNovelRefresh({
+        novel,
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel: reloadNovelSecond,
+      }),
+    );
+
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveUpdate();
+      await flushPromises();
+    });
+
+    expect(reloadNovelFirst).not.toHaveBeenCalled();
+    expect(reloadNovelSecond).toHaveBeenCalledTimes(1);
+    expect(reloadNovelSecond).toHaveBeenCalledWith({ silent: true });
+    unmountSecond();
+  });
 });

@@ -1,6 +1,13 @@
+import { AppState } from 'react-native';
 import NativeFile from '@modules/native-file';
 import { getEnabledRepositoriesFromDb } from '@database/queries/RepositoryQueries';
 import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
+import {
+  completeChallengeVerification,
+  resetChallengeVerificationForTests,
+  subscribeChallengeVerification,
+  suppressSiteCheckForPlugin,
+} from '../helpers/challengeVerification';
 import {
   fetchPlugins,
   getPlugin,
@@ -379,5 +386,120 @@ describe('@libs/pluginError bridge', () => {
     });
 
     await expect(plugin!.parseChapter('ok')).resolves.toBe('true');
+  });
+
+  it('keeps popularNovels and searchNovels interactive even when background site checks are suppressed for the plugin', async () => {
+    jest.mocked(NativeFile.readFile).mockResolvedValueOnce(`
+      const { fetchApi } = require('@libs/fetch');
+
+      exports.default = {
+        id: 'site-check-plugin',
+        name: 'Site Check Plugin',
+        version: '1.0.0',
+        site: 'https://example.com',
+        popularNovels: async () => {
+          const res = await fetchApi('https://example.com/popular');
+          return [{ name: await res.text(), path: '/p' }];
+        },
+        searchNovels: async term => {
+          const res = await fetchApi('https://example.com/search?q=' + term);
+          return [{ name: await res.text(), path: '/s' }];
+        },
+        parseNovel: async () => {
+          const res = await fetchApi('https://example.com/novel');
+          return { id: undefined, name: await res.text(), path: '/n', chapters: [] };
+        },
+      };
+    `);
+
+    const plugin = await loadPlugin('site-check-plugin');
+    expect(plugin).toBeDefined();
+
+    const prevAppState = AppState.currentState;
+    Object.defineProperty(AppState, 'currentState', {
+      value: 'active',
+      configurable: true,
+    });
+    resetChallengeVerificationForTests();
+
+    const seen: string[] = [];
+    const unsubscribe = subscribeChallengeVerification(req => {
+      if (!req) return;
+      seen.push(req.url);
+      Promise.resolve().then(() => completeChallengeVerification(req.id, true));
+    });
+
+    const originalFetch = globalThis.fetch;
+    let passedChallenge = false;
+    const challengeResp = (url: string) => ({
+      status: 403,
+      url,
+      ok: false,
+      headers: {
+        get: (k: string) => {
+          const lower = k.toLowerCase();
+          if (lower === 'cf-mitigated') return 'challenge';
+          if (lower === 'server') return 'cloudflare';
+          return null;
+        },
+      },
+      text: async () => 'challenge',
+      clone: () => challengeResp(url),
+    });
+    const okResp = (url: string, body: string) => ({
+      status: 200,
+      url,
+      ok: true,
+      headers: { get: () => null },
+      text: async () => body,
+      clone: () => okResp(url, body),
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (!passedChallenge) {
+        return challengeResp(url);
+      }
+      return okResp(url, url.includes('popular') ? 'Popular OK' : 'Search OK');
+    }) as unknown as typeof fetch;
+
+    const release = suppressSiteCheckForPlugin('site-check-plugin');
+    try {
+      // Direct parseNovel during active suppression must NOT trigger challenge verification
+      const novelRes = await plugin!.parseNovel('/novel');
+      expect(novelRes.name).toBe('challenge');
+      expect(seen).toHaveLength(0);
+
+      // popularNovels & searchNovels must enter interactive verification despite suppression
+      globalThis.fetch = jest.fn(async (url: string) => {
+        if (seen.length === 0) {
+          return challengeResp(url);
+        }
+        passedChallenge = true;
+        return okResp(
+          url,
+          url.includes('popular') ? 'Popular OK' : 'Search OK',
+        );
+      }) as unknown as typeof fetch;
+
+      await expect(plugin!.popularNovels(1)).resolves.toEqual([
+        { name: 'Popular OK', path: '/p' },
+      ]);
+      expect(seen).toEqual(['https://example.com/popular']);
+
+      seen.length = 0;
+      passedChallenge = false;
+      await expect(plugin!.searchNovels('term', 1)).resolves.toEqual([
+        { name: 'Search OK', path: '/s' },
+      ]);
+      expect(seen).toEqual(['https://example.com/search?q=term']);
+    } finally {
+      release();
+      unsubscribe();
+      resetChallengeVerificationForTests();
+      globalThis.fetch = originalFetch;
+      Object.defineProperty(AppState, 'currentState', {
+        value: prevAppState,
+        configurable: true,
+      });
+    }
   });
 });

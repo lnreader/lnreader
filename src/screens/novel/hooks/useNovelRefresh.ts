@@ -28,7 +28,6 @@ interface InFlightUpdateEntry {
   novelId: number;
   promise: Promise<void>;
   options: UpdateNovelOptions;
-  upgradedToManual: boolean;
 }
 
 const inFlightUpdates = new Map<number, InFlightUpdateEntry>();
@@ -47,6 +46,7 @@ export const useNovelRefresh = ({
   const { refetchLibrary } = useLibraryActions();
   const mountedRef = useRef(true);
   const autoRefreshedNovelIdRef = useRef<number | null>(null);
+  const manualOwnedPromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -75,7 +75,6 @@ export const useNovelRefresh = ({
         if (manual) {
           existing.options.manual = true;
           existing.options.skipSiteCheck = false;
-          existing.upgradedToManual = true;
         }
         return existing;
       }
@@ -100,7 +99,6 @@ export const useNovelRefresh = ({
         novelId: targetNovel.id,
         promise,
         options: updateOptions,
-        upgradedToManual: false,
       };
       inFlightUpdates.set(targetNovel.id, entry);
       return entry;
@@ -132,7 +130,7 @@ export const useNovelRefresh = ({
     const entry = startUpdate(targetNovel, false);
     void entry.promise
       .then(async () => {
-        if (entry.upgradedToManual) {
+        if (manualOwnedPromiseRef.current === entry.promise) {
           return;
         }
         await reloadAfterUpdate(targetNovel, { silent: true });
@@ -153,11 +151,14 @@ export const useNovelRefresh = ({
     }
 
     setUpdating(true);
+    let ownedPromise: Promise<void> | null = null;
     try {
-      await withInteractiveSiteCheck(
-        novel.pluginId,
-        () => startUpdate(novel, true).promise,
-      );
+      await withInteractiveSiteCheck(novel.pluginId, () => {
+        const entry = startUpdate(novel, true);
+        ownedPromise = entry.promise;
+        manualOwnedPromiseRef.current = entry.promise;
+        return entry.promise;
+      });
       await reloadAfterUpdate(novel);
       if (mountedRef.current) {
         showToast(getString('novelScreen.updatedToast', { name: novel.name }));
@@ -171,6 +172,9 @@ export const useNovelRefresh = ({
         );
       }
     } finally {
+      if (manualOwnedPromiseRef.current === ownedPromise) {
+        manualOwnedPromiseRef.current = null;
+      }
       if (mountedRef.current) {
         setUpdating(false);
       }

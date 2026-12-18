@@ -30,6 +30,7 @@ import {
   fetchProto,
   fetchText,
 } from './helpers/fetch';
+import { withInteractiveSiteCheck } from './helpers/challengeVerification';
 import {
   fetchViaWebviewForSite,
   HiddenWebviewFetchOptions,
@@ -121,6 +122,19 @@ const initPlugin = (pluginId: string, rawCode: string) => {
       if (!hasUserAgent) {
         plugin.imageRequestInit.headers['User-Agent'] = getUserAgent();
       }
+    }
+
+    if (typeof plugin.popularNovels === 'function') {
+      const originalPopularNovels = plugin.popularNovels.bind(plugin);
+      plugin.popularNovels = (...args) =>
+        withInteractiveSiteCheck(pluginId, () =>
+          originalPopularNovels(...args),
+        );
+    }
+    if (typeof plugin.searchNovels === 'function') {
+      const originalSearchNovels = plugin.searchNovels.bind(plugin);
+      plugin.searchNovels = (...args) =>
+        withInteractiveSiteCheck(pluginId, () => originalSearchNovels(...args));
     }
 
     return plugin;
