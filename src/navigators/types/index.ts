@@ -87,6 +87,7 @@ export type SettingsStackParamList = {
   CustomCode: undefined;
   CodeSnippets: { snippetIndex: number; isJS: boolean } | undefined;
   GenreTaxonomy: undefined;
+  TranslationSettings: undefined;
 };
 
 export type NovelScreenProps = NativeStackScreenProps<
@@ -196,6 +197,10 @@ export type LibrarySettingsScreenProps = CompositeScreenProps<
 export type GenreTaxonomyScreenProps = CompositeScreenProps<
   NativeStackScreenProps<SettingsStackParamList, 'GenreTaxonomy'>,
   NativeStackScreenProps<MoreStackParamList, 'SettingsStack'>
+>;
+export type TranslationSettingsScreenProps = NativeStackScreenProps<
+  SettingsStackParamList,
+  'TranslationSettings'
 >;
 
 export type RespositorySettingsScreenProps = CompositeScreenProps<
