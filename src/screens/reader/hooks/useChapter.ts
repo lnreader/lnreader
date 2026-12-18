@@ -42,6 +42,13 @@ import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
 import { useIsFocused } from '@react-navigation/native';
+import { translateChapter } from '@services/translation/chapterTranslator';
+import {
+  getTranslationMode,
+  getTranslationSettings,
+  setNovelTranslationMode,
+} from '@services/translation/settings';
+import type { TranslationViewMode } from '@services/translation/types';
 
 type AdjacentChapters = [
   nextChapter: ChapterInfo | undefined,
@@ -224,6 +231,33 @@ export default function useChapter(
   );
 
   /**
+   * Translates sanitized chapter HTML when the novel is set to a translated
+   * mode. A failed translation never blocks reading: the original is shown.
+   */
+  const translateForReader = useCallback(
+    async (html: string, chap: ChapterInfo): Promise<string> => {
+      const mode = getTranslationMode(novel.id);
+      if (mode === 'original' || !html.trim()) {
+        return html;
+      }
+      try {
+        return await translateChapter({
+          novelId: novel.id,
+          chapterId: chap.id,
+          html,
+          settings: getTranslationSettings(),
+          mode,
+        });
+      } catch (e: any) {
+        recordNonFatalError('reader.translateChapter', e);
+        showToast('Translation failed. Showing the original chapter.');
+        return html;
+      }
+    },
+    [novel.id],
+  );
+
+  /**
    * Returns render-ready (sanitized) chapter HTML, reusing the novel-scoped
    * cache. Sanitizing before caching keeps `sanitize-html` – which is the most
    * expensive synchronous step of a chapter load – off the critical path for
@@ -237,7 +271,7 @@ export default function useChapter(
         return cached;
       }
 
-      const pending = loadChapterText(chap).then(text => {
+      const pending = loadChapterText(chap).then(async text => {
         const sanitized = sanitizeChapterText(
           novel.pluginId,
           novel.name,
@@ -247,7 +281,7 @@ export default function useChapter(
         if (!text.trim() && chapterTextCache.read(chap.id) === pending) {
           chapterTextCache.remove(chap.id);
         }
-        return sanitized;
+        return translateForReader(sanitized, chap);
       });
       chapterTextCache.write(chap.id, pending);
       // Never keep a failed load in the cache, otherwise a retry would
@@ -261,7 +295,13 @@ export default function useChapter(
 
       return pending;
     },
-    [chapterTextCache, loadChapterText, novel.name, novel.pluginId],
+    [
+      chapterTextCache,
+      loadChapterText,
+      novel.name,
+      novel.pluginId,
+      translateForReader,
+    ],
   );
 
   const prefetchChapter = useCallback(
@@ -747,6 +787,27 @@ export default function useChapter(
   }, [chapterTextCache, getChapter]);
 
   /**
+   * Switches between the original, translated and bilingual text of this
+   * novel. The chapters already prepared in the old mode are dropped from the
+   * cache so they are built again in the new one.
+   */
+  const setTranslationMode = useCallback(
+    (mode: TranslationViewMode) => {
+      setNovelTranslationMode(novel.id, mode);
+      chapterTextCache.remove(chapterRef.current.id);
+      for (const adjacent of adjacentChapterRef.current) {
+        if (adjacent) {
+          chapterTextCache.remove(adjacent.id);
+        }
+      }
+      setLoading(true);
+      setError('');
+      getChapter();
+    },
+    [chapterTextCache, getChapter, novel.id],
+  );
+
+  /**
    * Everything except `hidden`, which toggles on every tap on the page. Keeping
    * it out of this object is what lets the WebView, the drawer and the searchbar
    * skip re-rendering when the reader UI is shown or hidden.
@@ -773,6 +834,7 @@ export default function useChapter(
       searchChapterText,
       clearChapterSearch,
       refetch,
+      setTranslationMode,
       setChapter,
       setLoading,
       getChapter,
@@ -798,6 +860,7 @@ export default function useChapter(
       searchChapterText,
       clearChapterSearch,
       refetch,
+      setTranslationMode,
       getChapter,
       onUserInteraction,
       isTTSReadingRef,
