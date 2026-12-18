@@ -10,12 +10,16 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkInfo
 import androidx.work.await
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object BackgroundTaskScheduler {
     const val TASK_ID = "taskId"
+    const val ATTEMPT = "attempt"
 
     suspend fun enqueue(context: Context, taskId: String): UUID {
         val task = BackgroundTaskDatabase.get(context).tasks().get(taskId)
@@ -40,6 +44,32 @@ object BackgroundTaskScheduler {
             request,
         )
         return request.id
+    }
+
+    // Check Room against WorkManager on app startup/resume. Never enqueue a
+    // second copy of work already waiting for network or Android's scheduler.
+    suspend fun reconcileDownloads(context: Context, dao: BackgroundTaskDao) {
+        val manager = WorkManager.getInstance(context)
+        for (row in dao.getActive()) {
+            if (row.state != BackgroundTaskState.RUNNING ||
+                (row.type != "DOWNLOAD_CHAPTER" && row.type != "TRANSLATE_NOVEL") ||
+                TaskExecutionRegistry.isActive(row.id)
+            ) continue
+            val task = dao.get(row.id) ?: continue
+            val workId = task.workId ?: continue
+            val info = try {
+                manager.getWorkInfoByIdFlow(UUID.fromString(workId)).first()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Unknown scheduler state is not evidence that the work stopped.
+                android.util.Log.w("LNReaderTasks", "Unable to check work status", error)
+                continue
+            }
+            if (info?.state == WorkInfo.State.RUNNING || TaskExecutionRegistry.isActive(row.id)) continue
+            if (dao.requeueInterrupted(row.id, workId, row.attempt, System.currentTimeMillis()) == 0) continue
+            if (info == null || info.state.isFinished) enqueue(context, row.id)
+        }
     }
 
     suspend fun cancel(context: Context, taskId: String, isRunning: Boolean) {
@@ -156,6 +186,7 @@ object BackgroundTaskScheduler {
         "S3_RESTORE",
         "MIGRATE_NOVEL",
         "DOWNLOAD_CHAPTER",
+        "TRANSLATE_NOVEL",
     )
 
     private const val LIBRARY_UPDATE_TASK_TYPE = "UPDATE_LIBRARY"

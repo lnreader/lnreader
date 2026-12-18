@@ -68,6 +68,7 @@ export const GtxProvider: TranslationProvider = {
     for (const chunk of buildChunks(texts, MAX_CHARS_PER_BATCH)) {
       const translated = await translateChunk(chunk, targetLang, options);
       results.push(...translated);
+      options?.onChunkComplete?.();
     }
     return results;
   },

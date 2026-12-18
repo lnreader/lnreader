@@ -321,3 +321,141 @@ it('keeps paid translation independent of Google Free cooldowns', async () => {
   ).resolves.toContain('نص');
   expect(network).toHaveBeenCalledTimes(2);
 });
+
+const prepareBatch = (ids: number[]) => {
+  mockLookup.mockImplementation(async (id: number) => ({
+    id,
+    novelId: 1,
+    name: 'Chapter ' + id,
+    path: String(id),
+    isDownloaded: false,
+  }));
+  mockSource.mockImplementation(
+    async (path: string) => '<p>Book original ' + path + '</p>',
+  );
+  return {
+    ...novel,
+    chapters: ids.map(chapterId => ({
+      chapterId,
+      chapterName: 'Chapter ' + chapterId,
+    })),
+  };
+};
+
+it('reports progress within a single chapter taking over five minutes without caching partial text', async () => {
+  const source = Array.from(
+    { length: 32 },
+    (_, i) => '<p>' + i + 'a'.repeat(4700) + '</p>',
+  ).join('');
+  const status = jest.fn();
+  network.mockImplementation(async () => {
+    await new Promise(resolve => setTimeout(resolve, 10_000));
+    return reply('translated text');
+  });
+  const work = translateForStorage(811, source, settings, undefined, status);
+  await tick(301_000);
+  expect(status).toHaveBeenCalledTimes(2);
+  expect(files.has(cachePath(811))).toBe(false);
+  await tick(20_000);
+  await work;
+  expect(files.has(cachePath(811))).toBe(true);
+});
+
+it('stops sending chapters when translation is disabled during download', async () => {
+  const job = prepareBatch([801, 802, 803]);
+  network.mockImplementationOnce(async () => {
+    jest
+      .mocked(getMMKVObject)
+      .mockImplementation(key =>
+        key === TRANSLATE_SETTINGS
+          ? { ...settings, translateEnabled: false }
+          : undefined,
+      );
+    return reply('translated chapter');
+  });
+  const work = downloadChapters(job, update, context);
+  await tick(5000);
+  await work;
+  expect(mockSource).toHaveBeenCalledTimes(3);
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(files.has(cachePath(801))).toBe(true);
+  expect(files.has(cachePath(802))).toBe(false);
+});
+
+it('finishes all originals while Google waits, keeps a heartbeat and resumes only unfinished translations', async () => {
+  const ids = [651, 652, 653, 654];
+  const job = prepareBatch(ids);
+  const controller = new AbortController();
+  network
+    .mockResolvedValueOnce(reply('أول'))
+    .mockResolvedValueOnce(reply('', 429, '420'));
+  const first = downloadChapters(job, update, {
+    ...context,
+    signal: controller.signal,
+  }).catch(error => error);
+  await tick(301000);
+  expect(mockSource).toHaveBeenCalledTimes(ids.length);
+  expect(
+    [...files.keys()].filter(path => path.endsWith('/index.html')),
+  ).toHaveLength(ids.length);
+  expect(files.get(cachePath(651))).toContain('أول');
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(
+    progress.filter(p => p.progressText?.includes('paused')).length,
+  ).toBeGreaterThan(2);
+  expect(progress.at(-1)).toMatchObject({
+    downloadedCount: 4,
+    progress: 0.625,
+    isRunning: true,
+  });
+  const checkpoint = context.updateCheckpoint.mock.calls.at(-1)![0];
+  expect(JSON.parse(checkpoint)).toMatchObject({
+    nextIndex: 4,
+    translationIndex: 1,
+    failures: [],
+  });
+  controller.abort();
+  await first;
+  const resumed = downloadChapters(job, update, { ...context, checkpoint });
+  await tick(125000);
+  await resumed;
+  expect(mockSource).toHaveBeenCalledTimes(ids.length);
+  expect(network).toHaveBeenCalledTimes(5);
+  expect(files.get(cachePath(651))).toContain('أول');
+  for (const id of ids.slice(1)) {
+    expect(files.get(cachePath(id))).toContain('Book original ' + id);
+    expect(files.get(cachePath(id))).toContain('مرحبا');
+  }
+  expect(progress.at(-1)).toMatchObject({ progress: 1, isRunning: false });
+  expect(JSON.parse(context.updateCheckpoint.mock.calls.at(-1)![0])).toEqual({
+    nextIndex: 4,
+    failures: [],
+  });
+});
+
+it('does not translate failed originals or redownload successful chapters after a source failure', async () => {
+  const job = prepareBatch([711, 712, 713]);
+  mockSource.mockRejectedValueOnce(new Error('Bad response'));
+  const work = downloadChapters(job, update, context).catch(error => error);
+  await tick(4000);
+  expect((await work).message).toContain('1 of 3 chapters failed');
+  expect(files.has(cachePath(711))).toBe(false);
+  expect(files.has(cachePath(712))).toBe(true);
+  expect(files.has(cachePath(713))).toBe(true);
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(context.postWarning).toHaveBeenCalledTimes(1);
+});
+
+it('continues saving originals after Google exhausts the retry budget without repeating the ban per chapter', async () => {
+  const job = prepareBatch([721, 722, 723, 724]);
+  network.mockResolvedValue(reply('', 429, '10'));
+  const work = downloadChapters(job, update, context).catch(error => error);
+  await tick(30000);
+  expect((await work).message).toContain('4 translations unfinished');
+  expect(mockSource).toHaveBeenCalledTimes(4);
+  expect(network).toHaveBeenCalledTimes(3);
+  expect(
+    [...files.keys()].filter(path => path.endsWith('/index.html')),
+  ).toHaveLength(4);
+  expect(context.postWarning).toHaveBeenCalledTimes(1);
+});

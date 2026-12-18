@@ -1,8 +1,13 @@
 import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
+import {
+  backgroundDelay as delay,
+  backgroundTimer,
+} from '@utils/backgroundDelay';
 import type { TranslationRequestOptions } from '../types';
 
 const COOLDOWN_KEY = 'GTX_COOLDOWN';
-const REQUEST_GAP_MS = 1000;
+const REQUEST_GAP_MS = 300;
+const RECOVERY_GAP_MS = 1000;
 const TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 
@@ -30,25 +35,10 @@ function retryAfterMs(header: string | null, now: number) {
 
 const cancelled = () => new Error('Translation cancelled');
 
-function delay(ms: number, signal?: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) return reject(cancelled());
-    const abort = () => {
-      clearTimeout(timer);
-      reject(cancelled());
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', abort);
-      resolve();
-    }, ms);
-    signal?.addEventListener('abort', abort, { once: true });
-  });
-}
-
 async function waitUntil(until: number, signal?: AbortSignal) {
-  // Avoid timer overflow on a long Retry-After date.
+  // Limit the lifetime of a native wait even if the caller cancels.
   while (until > Date.now()) {
-    await delay(Math.min(until - Date.now(), 2_147_483_647), signal);
+    await delay(Math.min(until - Date.now(), 60_000), signal);
   }
 }
 
@@ -78,6 +68,7 @@ export class GtxQueue {
   private tail = Promise.resolve();
   private pending = new Map<string, Pending>();
   private nextStart = 0;
+  private gap = REQUEST_GAP_MS;
   private cooldown: Cooldown = { until: 0, strikes: 0 };
 
   private readCooldown() {
@@ -136,8 +127,14 @@ export class GtxQueue {
       } catch (error) {
         if (signal?.aborted || attempt >= MAX_ATTEMPTS) throw error;
         if (error instanceof GtxCooldownError && onCooldown) {
-          onCooldown(error.retryAt);
-          await waitUntil(error.retryAt, signal);
+          // A long server-directed wait is progress, not a dead worker.
+          do {
+            onCooldown(error.retryAt);
+            await waitUntil(
+              Math.min(Date.now() + 120_000, error.retryAt),
+              signal,
+            );
+          } while (Date.now() < error.retryAt);
         } else if (error instanceof TransientError) {
           await delay(1000 * 2 ** (attempt - 1), signal);
         } else {
@@ -154,7 +151,9 @@ export class GtxQueue {
     const { until } = this.readCooldown();
     if (until > Date.now()) throw new GtxCooldownError(until);
 
-    this.nextStart = Date.now() + REQUEST_GAP_MS;
+    // Resume cautiously after a server restriction, including after restart.
+    if (this.cooldown.strikes) this.gap = RECOVERY_GAP_MS;
+    this.nextStart = Date.now() + this.gap;
     const controller = new AbortController();
     // Include response decoding in the deadline even if a fetch adapter ignores abort.
     let interrupt: (error: Error) => void;
@@ -166,17 +165,19 @@ export class GtxQueue {
       controller.abort();
     };
     signal.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(() => {
+    const cancelTimeout = backgroundTimer(TIMEOUT_MS, () => {
       interrupt(new TransientError('Google Free timed out'));
       controller.abort();
-    }, TIMEOUT_MS);
+    });
     try {
-      return await Promise.race([
+      const result = await Promise.race([
         this.fetchText(text, target, controller.signal),
         interrupted,
       ]);
+      this.gap = Math.max(REQUEST_GAP_MS, this.gap - 175);
+      return result;
     } finally {
-      clearTimeout(timer);
+      cancelTimeout();
       signal.removeEventListener('abort', abort);
     }
   }
@@ -216,7 +217,7 @@ export class GtxQueue {
       ) {
         const strikes = Math.min(this.cooldown.strikes + 1, 5);
         const duration = wait || Math.min(60_000 * 2 ** (strikes - 1), 900_000);
-        const until = now + Math.max(duration, REQUEST_GAP_MS);
+        const until = now + Math.max(duration, RECOVERY_GAP_MS);
         this.setCooldown({ until, strikes });
         throw new GtxCooldownError(until);
       }

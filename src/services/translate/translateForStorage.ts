@@ -3,7 +3,7 @@ import {
   type TranslateSettings,
 } from '@hooks/persisted/useTranslateSettings';
 import { getString } from '@i18n/translations';
-import { sleep } from '@utils/sleep';
+import { backgroundDelay as sleep } from '@utils/backgroundDelay';
 import {
   translateHtml,
   saveTranslationToCache,
@@ -30,21 +30,33 @@ export async function translateForStorage(
   html: string,
   settings: TranslateSettings,
   signal: AbortSignal | undefined,
-  onWait: (message: string) => void,
+  onStatus: (message: string) => void,
 ) {
   const target = settings.translateTargetLanguage;
   const providerId = settings.translateProvider ?? 'gtx';
+  let lastProgress = Date.now();
+  let inCooldown = false;
   const config: TranslateProviderConfig = {
     providerId,
     apiKey: getProviderApiKey(providerId),
     extra: {},
     signal,
-    onCooldown: retryAt =>
-      onWait(
+    // Successful batches count as progress even if one large chapter takes
+    // longer than the worker stall timeout. Avoid a notification per request.
+    onChunkComplete: () => {
+      if (!inCooldown && Date.now() - lastProgress < 120_000) return;
+      inCooldown = false;
+      lastProgress = Date.now();
+      onStatus(getString('notifications.TRANSLATE_NOVEL'));
+    },
+    onCooldown: retryAt => {
+      inCooldown = true;
+      onStatus(
         getString('translation.googleWaiting', {
           time: new Date(retryAt).toLocaleString(),
         }),
-      ),
+      );
+    },
   };
   if (providerId === 'deepl') {
     config.extra = { plan: settings.deeplPlan ?? 'free' };
@@ -66,7 +78,7 @@ export async function translateForStorage(
         if (providerId === 'gtx' || attempt >= 3 || signal?.aborted) {
           throw error;
         }
-        await sleep(1000 * attempt);
+        await sleep(1000 * attempt, signal);
         continue;
       }
       if (signal?.aborted) throw new Error('Translation cancelled');

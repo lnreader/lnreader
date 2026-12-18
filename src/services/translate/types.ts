@@ -4,6 +4,7 @@ export interface TranslationRequestOptions {
   signal?: AbortSignal;
   /** Background jobs can wait. An interactive reader needs the original immediately. */
   onCooldown?: (retryAt: number) => void;
+  onChunkComplete?: () => void;
 }
 
 export interface TranslationProvider {

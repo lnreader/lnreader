@@ -19,6 +19,7 @@ android {
 }
 
 dependencies {
+  testImplementation 'junit:junit:4.13.2'
   implementation 'com.facebook.react:react-android'
   implementation 'androidx.room:room-runtime:2.7.0'
   implementation 'androidx.room:room-ktx:2.7.0'

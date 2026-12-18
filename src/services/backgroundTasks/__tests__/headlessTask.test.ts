@@ -48,7 +48,7 @@ describe('runHeadlessBackgroundTask', () => {
     jest.clearAllMocks();
   });
 
-  it('loads the persisted task using only the task ID', async () => {
+  it('loads the persisted task using its ID and attempt', async () => {
     const task = {
       name: 'LOCAL_RESTORE' as const,
       data: { sourceUri: 'file://backup.zip' },
@@ -57,7 +57,7 @@ describe('runHeadlessBackgroundTask', () => {
       .mocked(NativeBackgroundTasks.getTask)
       .mockResolvedValue(createRecord(JSON.stringify(task), 'checkpoint-1'));
 
-    await runHeadlessBackgroundTask({ taskId: 'task-1' });
+    await runHeadlessBackgroundTask({ attempt: 1, taskId: 'task-1' });
 
     expect(NativeBackgroundTasks.getTask).toHaveBeenCalledWith('task-1');
     expect(initializeDatabase).toHaveBeenCalledTimes(1);
@@ -66,6 +66,7 @@ describe('runHeadlessBackgroundTask', () => {
       'task-1',
       task,
       'checkpoint-1',
+      1,
     );
   });
 
@@ -90,22 +91,37 @@ describe('runHeadlessBackgroundTask', () => {
       .mocked(NativeBackgroundTasks.getTask)
       .mockResolvedValue(createRecord(payload));
 
-    await runHeadlessBackgroundTask({ taskId: 'task-1' });
+    await runHeadlessBackgroundTask({ attempt: 1, taskId: 'task-1' });
 
-    expect(backgroundTasks.run).toHaveBeenCalledWith('task-1', task, undefined);
+    expect(backgroundTasks.run).toHaveBeenCalledWith(
+      'task-1',
+      task,
+      undefined,
+      1,
+    );
+  });
+
+  it('ignores a redelivered Android intent from a previous attempt', async () => {
+    jest
+      .mocked(NativeBackgroundTasks.getTask)
+      .mockResolvedValue({ ...createRecord('{}'), attempt: 2 });
+    await runHeadlessBackgroundTask({ taskId: 'task-1', attempt: 1 });
+    expect(backgroundTasks.run).not.toHaveBeenCalled();
+    expect(NativeBackgroundTasks.fail).not.toHaveBeenCalled();
   });
 
   it('fails the native execution when task preparation fails', async () => {
     jest.mocked(NativeBackgroundTasks.getTask).mockResolvedValue(null);
 
     await expect(
-      runHeadlessBackgroundTask({ taskId: 'missing-task' }),
+      runHeadlessBackgroundTask({ attempt: 1, taskId: 'missing-task' }),
     ).rejects.toThrow('Unknown background task: missing-task');
 
     expect(NativeBackgroundTasks.fail).toHaveBeenCalledWith(
       'missing-task',
       'Unknown background task: missing-task',
       false,
+      1,
     );
     expect(backgroundTasks.run).not.toHaveBeenCalled();
   });

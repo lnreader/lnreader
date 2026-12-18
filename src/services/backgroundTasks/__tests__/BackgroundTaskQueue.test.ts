@@ -1,3 +1,4 @@
+import { DeviceEventEmitter } from 'react-native';
 import NativeBackgroundTasks from '@modules/native-background-tasks';
 import { setMMKVObject } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
@@ -102,6 +103,7 @@ describe('BackgroundTaskQueue completion notifications', () => {
     expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
       'restore-1',
       'Backup restored with warnings',
+      0,
     );
   });
 
@@ -117,6 +119,7 @@ describe('BackgroundTaskQueue completion notifications', () => {
       'restore-2',
       'Failed: Invalid backup',
       false,
+      0,
     );
   });
 
@@ -142,6 +145,7 @@ describe('BackgroundTaskQueue completion notifications', () => {
     expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
       'restore-3',
       'Completed',
+      0,
     );
     expect(NativeBackgroundTasks.fail).not.toHaveBeenCalled();
   });
@@ -271,11 +275,13 @@ describe('BackgroundTaskQueue completion notifications', () => {
       'first',
       -1,
       'file://first.zip',
+      0,
     );
     expect(NativeBackgroundTasks.updateProgress).toHaveBeenCalledWith(
       'second',
       -1,
       'file://second.zip',
+      0,
     );
 
     resolvers.forEach(resolve => resolve());
@@ -389,6 +395,38 @@ describe('BackgroundTaskQueue subscriptions', () => {
       novelIds: new Set(),
     });
     expect(mockStoredTasks).toEqual([]);
+  });
+
+  it('stops the old download on a worker interruption and ignores late callbacks after restart', async () => {
+    const queue = new BackgroundTaskQueue();
+    let settle!: () => void;
+    let signal: AbortSignal | undefined;
+    jest
+      .mocked(executeBackgroundTask)
+      .mockImplementationOnce(async (_task, _meta, _enqueue, context) => {
+        signal = context.signal;
+        await new Promise<void>(resolve => {
+          settle = resolve;
+        });
+      })
+      .mockResolvedValueOnce(undefined);
+    const old = queue.run('retry-test', downloadTask, undefined, 1);
+    DeviceEventEmitter.emit('LNReaderTaskInterrupted', {
+      taskId: 'retry-test',
+      action: 'retry',
+      attempt: 1,
+    });
+    expect(signal?.aborted).toBe(true);
+    await queue.run('retry-test', downloadTask, 'checkpoint', 2);
+    settle();
+    await old;
+    expect(NativeBackgroundTasks.complete).toHaveBeenCalledTimes(1);
+    expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
+      'retry-test',
+      'Completed',
+      2,
+    );
+    expect(NativeBackgroundTasks.fail).not.toHaveBeenCalled();
   });
 
   it('drops chapters from the download index as soon as the task processes them', async () => {

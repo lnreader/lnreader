@@ -1,3 +1,4 @@
+import { parseDownloadCheckpoint } from '../download/downloadCheckpoint';
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
 import { getString } from '@i18n/translations';
 import type {
@@ -70,7 +71,7 @@ export const getDownloadProgressKey = (
     .map(
       task =>
         `${task.id}:${task.state ?? 'queued'}:${
-          task.meta.progress ?? 'pending'
+          task.meta.downloadedCount ?? task.meta.progress ?? 'pending'
         }`,
     )
     .join('|');
@@ -80,16 +81,14 @@ export type DownloadIndex = {
   novelIds: Set<number>;
 };
 
-/**
- * `downloadChapters` reports `index / chapters.length` as its progress just
- * before each chapter, so the progress also says how many chapters the task
- * has already processed. Native task records report -1 for no progress.
- */
+/** Keep source availability independent of combined translation progress. */
 export const getProcessedChapterCount = ({
   task,
   meta,
 }: QueuedBackgroundTask) => {
-  if (task?.name !== 'DOWNLOAD_CHAPTER' || !meta?.progress) return 0;
+  if (task?.name !== 'DOWNLOAD_CHAPTER') return 0;
+  if (meta?.downloadedCount !== undefined) return meta.downloadedCount;
+  if (!meta?.progress) return 0;
   const total = task.data.chapters.length;
   return Math.min(Math.max(Math.round(meta.progress * total), 0), total);
 };
@@ -245,6 +244,13 @@ export const fromNativeTaskRecord = (
       name: record.title,
       isRunning: record.state === 'running',
       progress: record.progress,
+      ...(task.name === 'DOWNLOAD_CHAPTER' &&
+        record.checkpoint && {
+          downloadedCount: parseDownloadCheckpoint(
+            record.checkpoint,
+            task.data.chapters.length,
+          ).nextIndex,
+        }),
       progressText: record.progressText,
     },
   };

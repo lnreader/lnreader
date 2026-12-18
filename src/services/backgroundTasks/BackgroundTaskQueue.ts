@@ -28,7 +28,8 @@ const makeTemporaryId = () =>
   `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export class BackgroundTaskQueue {
-  private interruptedTasks = new Map<string, 'pause' | 'cancel'>();
+  private interruptedTasks = new Map<string, 'pause' | 'cancel' | 'retry'>();
+  private attempts = new Map<string, number>();
   private translationControllers = new Map<string, AbortController>();
   private notificationPermissionRequest?: Promise<boolean>;
   /**
@@ -44,13 +45,25 @@ export class BackgroundTaskQueue {
   constructor() {
     DeviceEventEmitter.addListener(
       'LNReaderTaskInterrupted',
-      ({ taskId, action }: { taskId: string; action: 'pause' | 'cancel' }) => {
+      ({
+        taskId,
+        action,
+        attempt,
+      }: {
+        taskId: string;
+        action: 'pause' | 'cancel' | 'retry';
+        attempt?: number;
+      }) => {
+        if (attempt !== undefined && this.attempts.get(taskId) !== attempt) {
+          return;
+        }
         this.interrupt(taskId, action);
       },
     );
   }
 
-  private interrupt(taskId: string, action: 'pause' | 'cancel') {
+  private interrupt(taskId: string, action: 'pause' | 'cancel' | 'retry') {
+    if (action === 'retry' && this.interruptedTasks.has(taskId)) return;
     this.interruptedTasks.set(taskId, action);
     this.translationControllers.get(taskId)?.abort();
   }
@@ -88,6 +101,7 @@ export class BackgroundTaskQueue {
   };
 
   async refresh() {
+    const before = this.getSnapshot();
     const summaries = await NativeBackgroundTasks.getTasks();
     const queue: QueuedBackgroundTask[] = [];
 
@@ -102,6 +116,9 @@ export class BackgroundTaskQueue {
       }
     }
 
+    // Never overwrite a newer progress update or drop a not-yet-persisted enqueue.
+    if (this.getSnapshot() !== before) return this.getSnapshot();
+    queue.push(...before.filter(item => item.id.startsWith('pending-')));
     this.store(queue);
     return queue;
   }
@@ -169,7 +186,20 @@ export class BackgroundTaskQueue {
     this.store([]);
   }
 
-  async run(taskId: string, task: BackgroundTask, checkpoint?: string) {
+  async run(
+    taskId: string,
+    task: BackgroundTask,
+    checkpoint?: string,
+    attempt = 0,
+  ) {
+    const previous = this.attempts.get(taskId);
+    if (previous !== undefined) {
+      if (previous >= attempt) return;
+      this.translationControllers.get(taskId)?.abort();
+      this.interruptedTasks.delete(taskId);
+    }
+    this.attempts.set(taskId, attempt);
+    const ownsTask = () => this.attempts.get(taskId) === attempt;
     const queue = this.getSnapshot();
     if (!queue.some(item => item.id === taskId)) {
       this.store([
@@ -194,12 +224,16 @@ export class BackgroundTaskQueue {
     try {
       await executeBackgroundTask(
         task,
-        transformer => this.updateProgress(taskId, transformer),
+        transformer => {
+          if (!ownsTask()) throw new Error('Superseded background task');
+          this.updateProgress(taskId, transformer, attempt);
+        },
         this.enqueueSilently,
         {
           signal: controller?.signal,
           checkpoint,
           postWarning: async (title, message) => {
+            if (!ownsTask() || controller?.signal.aborted) return;
             try {
               await NativeBackgroundTasks.postWarning(taskId, title, message);
             } catch {
@@ -207,34 +241,44 @@ export class BackgroundTaskQueue {
             }
           },
           updateCheckpoint: value => {
-            if (this.interruptedTasks.get(taskId) === 'cancel') {
-              this.throwIfInterrupted(taskId);
-            }
-            return NativeBackgroundTasks.updateCheckpoint(taskId, value);
+            if (!ownsTask()) throw new Error('Superseded background task');
+            this.throwIfInterrupted(taskId);
+            return NativeBackgroundTasks.updateCheckpoint(
+              taskId,
+              value,
+              attempt,
+            );
           },
         },
       );
+      if (!ownsTask()) return;
       this.throwIfInterrupted(taskId);
       const completedTask = this.getSnapshot().find(item => item.id === taskId);
       await NativeBackgroundTasks.complete(
         taskId,
         completedTask?.meta.completionText ??
           getString('notifications.taskCompleted'),
+        attempt,
       );
     } catch (error) {
+      if (!ownsTask() || this.interruptedTasks.get(taskId) === 'retry') return;
       await NativeBackgroundTasks.fail(
         taskId,
         getString('notifications.taskFailed', {
           error: error instanceof Error ? error.message : String(error),
         }),
         false,
+        attempt,
       );
       if (!this.interruptedTasks.has(taskId)) {
         throw error;
       }
     } finally {
-      this.translationControllers.delete(taskId);
-      this.finishLocalExecution(taskId);
+      if (ownsTask()) {
+        this.attempts.delete(taskId);
+        this.translationControllers.delete(taskId);
+        this.finishLocalExecution(taskId);
+      }
     }
   }
 
@@ -297,6 +341,7 @@ export class BackgroundTaskQueue {
   private updateProgress(
     taskId: string,
     transformer: (meta: BackgroundTaskMetadata) => BackgroundTaskMetadata,
+    attempt: number,
   ) {
     this.throwIfInterrupted(taskId);
 
@@ -313,6 +358,7 @@ export class BackgroundTaskQueue {
       taskId,
       meta.progress ?? -1,
       meta.progressText ?? '',
+      attempt,
     ).catch(() => undefined);
   }
 
@@ -323,14 +369,21 @@ export class BackgroundTaskQueue {
 
   private finishLocalExecution(taskId: string) {
     const interruption = this.interruptedTasks.get(taskId);
-    if (interruption === 'pause') {
+    if (interruption === 'pause' || interruption === 'retry') {
       this.store(
         this.getSnapshot().map(item =>
           item.id === taskId
             ? {
                 ...item,
-                state: 'paused',
-                meta: { ...item.meta, isRunning: false },
+                state: interruption === 'pause' ? 'paused' : 'queued',
+                meta: {
+                  ...item.meta,
+                  isRunning: false,
+                  progressText:
+                    interruption === 'retry'
+                      ? getString('common.preparing')
+                      : item.meta.progressText,
+                },
               }
             : item,
         ),

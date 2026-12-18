@@ -72,13 +72,13 @@ interface BackgroundTaskDao {
     )
     suspend fun markCancelled(id: String, updatedAt: Long): Int
 
-    @Query("UPDATE background_tasks SET state = :state, updatedAt = :updatedAt WHERE id = :id AND state = 'running'")
-    suspend fun finishRunning(id: String, state: String, updatedAt: Long): Int
+    @Query("UPDATE background_tasks SET state = :state, updatedAt = :updatedAt WHERE id = :id AND state = 'running' AND attempt = :attempt")
+    suspend fun finishRunning(id: String, state: String, updatedAt: Long, attempt: Int): Int
 
     @Query(
         "UPDATE background_tasks " +
             "SET state = :state, progress = :progress, progressText = :progressText, updatedAt = :updatedAt " +
-            "WHERE id = :id AND state = 'running'",
+            "WHERE id = :id AND state = 'running' AND attempt = :attempt",
     )
     suspend fun finishRunningWithProgress(
         id: String,
@@ -86,6 +86,7 @@ interface BackgroundTaskDao {
         progress: Double?,
         progressText: String?,
         updatedAt: Long,
+        attempt: Int,
     ): Int
 
     @Query("SELECT COUNT(*) FROM background_tasks WHERE type = :type AND state = 'running'")
@@ -115,14 +116,33 @@ interface BackgroundTaskDao {
     )
     suspend fun markRunning(id: String, state: String, updatedAt: Long): Int
 
+    @Query(
+        "UPDATE background_tasks SET attempt = attempt + 1, updatedAt = :updatedAt " +
+            "WHERE id = :id AND workId = :workId AND state = 'running'",
+    )
+    suspend fun reclaimRunning(id: String, workId: String, updatedAt: Long): Int
+
+    @Query(
+        "UPDATE background_tasks SET state = 'queued', progressText = NULL, updatedAt = :updatedAt " +
+            "WHERE id = :id AND workId = :workId AND attempt = :attempt AND state = 'running'",
+    )
+    suspend fun requeueInterrupted(id: String, workId: String, attempt: Int, updatedAt: Long): Int
+
     @Transaction
     suspend fun tryMarkRunning(
         id: String,
         state: String,
         updatedAt: Long,
         maxConcurrentDownloads: Int,
+        workId: String,
     ): Int {
         val task = get(id) ?: return 0
+        if (task.workId != workId) return 0
+        // After process death WorkManager restarts the same request, while
+        // Room still holds its running row and last committed checkpoint.
+        if (task.canReclaim(workId)) {
+            return reclaimRunning(id, workId, updatedAt)
+        }
         if (task.state != BackgroundTaskState.QUEUED) return 0
 
         if (
@@ -153,11 +173,11 @@ interface BackgroundTaskDao {
         return markRunning(id, state, updatedAt)
     }
 
-    @Query("UPDATE background_tasks SET progress = :progress, progressText = :progressText, updatedAt = :updatedAt WHERE id = :id AND state = 'running'")
-    suspend fun updateProgress(id: String, progress: Double?, progressText: String?, updatedAt: Long): Int
+    @Query("UPDATE background_tasks SET progress = :progress, progressText = :progressText, updatedAt = :updatedAt WHERE id = :id AND state = 'running' AND attempt = :attempt")
+    suspend fun updateProgress(id: String, progress: Double?, progressText: String?, updatedAt: Long, attempt: Int): Int
 
-    @Query("UPDATE background_tasks SET checkpoint = :checkpoint, updatedAt = :updatedAt WHERE id = :id AND state = 'running'")
-    suspend fun updateCheckpoint(id: String, checkpoint: String?, updatedAt: Long): Int
+    @Query("UPDATE background_tasks SET checkpoint = :checkpoint, updatedAt = :updatedAt WHERE id = :id AND state = 'running' AND attempt = :attempt")
+    suspend fun updateCheckpoint(id: String, checkpoint: String?, updatedAt: Long, attempt: Int): Int
 
     @Query("UPDATE background_tasks SET workId = :workId, updatedAt = :updatedAt WHERE id = :id")
     suspend fun assignWork(id: String, workId: String, updatedAt: Long)

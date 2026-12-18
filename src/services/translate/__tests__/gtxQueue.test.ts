@@ -63,13 +63,43 @@ describe('Google Free request queue', () => {
       expect.objectContaining({ method: 'POST', body: 'q=hello%20%26%20%2B' }),
     );
     finish(response());
-    await tick(999);
+    await tick(299);
     expect(network).toHaveBeenCalledTimes(2);
     await tick(1);
     await expect(Promise.all([one, same, other, last])).resolves.toEqual(
       Array(4).fill('مرحبا'),
     );
     expect(network).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts 100 distinct short requests in 29.7 seconds with instant responses', async () => {
+    const starts: number[] = [];
+    network.mockImplementation(async () => {
+      starts.push(Date.now() - start);
+      return response();
+    });
+    const work = Promise.all(
+      Array.from({ length: 100 }, (_, i) => queue.request('text' + i, 'ar')),
+    );
+    await tick(29_700);
+    expect(starts).toEqual(Array.from({ length: 100 }, (_, i) => i * 300));
+    await work;
+  });
+
+  it('spaces healthy starts at 300ms and gradually accelerates after a restriction', async () => {
+    const starts: number[] = [];
+    network.mockImplementation(async () => {
+      starts.push(Date.now() - start);
+      return starts.length === 3 ? response(429, '5') : response();
+    });
+    const work = Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        queue.request('line' + i, 'ar', { onCooldown: jest.fn() }),
+      ),
+    );
+    await tick(10_000);
+    await work;
+    expect(starts).toEqual([0, 300, 600, 5600, 6600, 7425, 8075, 8550, 8850]);
   });
 
   it.each(['90', new Date(start + 90_000).toUTCString()])(

@@ -139,6 +139,7 @@ export type BackgroundTaskMetadata = {
   progress: number | undefined;
   progressText: string | undefined;
   completionText?: string;
+  downloadedCount?: number;
 };
 
 export type TaskProgressUpdater = (
@@ -165,4 +166,5 @@ export type QueuedBackgroundTask = {
 
 export type HeadlessBackgroundTaskData = {
   taskId: string;
+  attempt: number;
 };

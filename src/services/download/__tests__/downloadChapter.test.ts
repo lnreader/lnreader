@@ -7,7 +7,7 @@ import type {
   BackgroundTaskMetadata,
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
-import { sleep } from '@utils/sleep';
+import { backgroundDelay as sleep } from '@utils/backgroundDelay';
 import { downloadChapters } from '../downloadChapter';
 
 const mockParseChapter = jest.fn<Promise<string>, [string]>();
@@ -28,8 +28,8 @@ jest.mock('@plugins/helpers/fetch', () => ({ downloadFile: jest.fn() }));
 jest.mock('@plugins/pluginManager', () => ({
   getPlugin: () => ({ id: 'source', parseChapter: mockParseChapter }),
 }));
-jest.mock('@utils/sleep', () => ({
-  sleep: jest.fn().mockResolvedValue(undefined),
+jest.mock('@utils/backgroundDelay', () => ({
+  backgroundDelay: jest.fn().mockResolvedValue(undefined),
 }));
 
 const batch = {
@@ -126,6 +126,20 @@ describe('download rate-limit retry', () => {
     mockParseChapter.mockReset();
   });
 
+  it('checkpoints the original before a long source cooldown and keeps reporting progress', async () => {
+    jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(325_000);
+    mockParseChapter.mockResolvedValueOnce('<p>Chapter text</p>');
+    const report = jest.fn();
+    await downloadChapters(singleChapterBatch, report, setupContext());
+    expect(updateCheckpoint.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(sleep).mock.invocationCallOrder[0],
+    );
+    expect(jest.mocked(sleep).mock.calls.map(([ms]) => ms)).toEqual([
+      60_000, 60_000, 60_000, 60_000, 60_000, 25_000,
+    ]);
+    expect(report.mock.calls.length).toBeGreaterThanOrEqual(6);
+  });
+
   it('keeps the transient network retry when fast download has no cooldown', async () => {
     jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(0);
     mockParseChapter
@@ -133,7 +147,7 @@ describe('download rate-limit retry', () => {
       .mockResolvedValueOnce('<p>Chapter text</p>');
     await downloadChapters(singleChapterBatch, jest.fn(), setupContext());
     expect(mockParseChapter).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(1000);
+    expect(sleep).toHaveBeenCalledWith(1000, expect.anything());
     expect(postWarning).not.toHaveBeenCalled();
   });
 
@@ -153,7 +167,7 @@ describe('download rate-limit retry', () => {
     ).resolves.toBeUndefined();
 
     expect(mockParseChapter).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(3500);
+    expect(sleep).toHaveBeenCalledWith(3500, expect.anything());
     expect(postWarning).not.toHaveBeenCalled();
     expect(updateCheckpoint).toHaveBeenCalledWith(
       JSON.stringify({ nextIndex: 1, failures: [] }),
@@ -177,7 +191,7 @@ describe('download rate-limit retry', () => {
     );
 
     expect(mockParseChapter).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(3500);
+    expect(sleep).toHaveBeenCalledWith(3500, expect.anything());
     expect(postWarning).toHaveBeenCalledTimes(1);
     expect(postWarning).toHaveBeenCalledWith(
       'Chapter download failed for Test Novel',
