@@ -154,6 +154,33 @@ async function indexStyledFiles() {
 }
 let styledFiles: Promise<Map<string, string>> | undefined;
 
+async function legacyTranslationPath(key: TranslationKey) {
+  const name = `${key.chapterId}_${key.language}`;
+  const flat = `${root}/${name}.html`;
+  if (await NativeFile.exists(flat)) return flat;
+  const index = (styledFiles ??= indexStyledFiles());
+  let styled: string | undefined;
+  try {
+    styled = (await index).get(name);
+  } catch {
+    // Retry the index on the next lookup after a transient storage error.
+    if (styledFiles === index) styledFiles = undefined;
+    return undefined;
+  }
+  // Migration or a per-novel clear can remove a previously indexed file.
+  return styled && (await NativeFile.exists(styled)) ? styled : undefined;
+}
+
+// Prefetch only needs an existence hint. Defer reading, validating and
+// migrating the actual HTML until the user opens the chapter.
+export async function hasTranslationFile(key: TranslationKey) {
+  return (
+    (await NativeFile.exists(getTranslationCachePath(key))) ||
+    (await NativeFile.exists(unlabelledPath(key, key.language))) ||
+    !!(await legacyTranslationPath(key))
+  );
+}
+
 export const findCachedTranslation = async (key: TranslationKey) => {
   let path: string;
   try {
@@ -163,8 +190,6 @@ export const findCachedTranslation = async (key: TranslationKey) => {
     return null;
   }
   const neutral = unlabelledPath(key, key.language);
-  const name = `${key.chapterId}_${key.language}`;
-  let legacy = `${root}/${name}.html`;
   for (const candidate of [path, neutral]) {
     const hit = await readTranslation(candidate).catch(() => null);
     if (hit) return hit;
@@ -172,16 +197,8 @@ export const findCachedTranslation = async (key: TranslationKey) => {
 
   // Migrate only the chapter being used. Serialize with clears and other
   // migrations and re-check inside the lock when concurrent readers miss.
-  try {
-    if (!(await NativeFile.exists(legacy))) {
-      styledFiles ??= indexStyledFiles();
-      const styled = (await styledFiles).get(name);
-      if (!styled) return null;
-      legacy = styled;
-    }
-  } catch {
-    return null;
-  }
+  const legacy = await legacyTranslationPath(key).catch(() => undefined);
+  if (!legacy) return null;
   return mutate(async () => {
     const hit = await readTranslation(neutral).catch(() => null);
     if (hit) return hit;

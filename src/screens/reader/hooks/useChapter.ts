@@ -46,6 +46,7 @@ import { translateHtml, TranslateProviderConfig } from '@utils/translate';
 import { repairCachedImages } from '@services/translate/chapterImages';
 import {
   findCachedTranslation,
+  hasTranslationFile,
   saveTranslationToCache,
   translationKey,
 } from '@services/translate/translationCache';
@@ -278,21 +279,35 @@ export default function useChapter(
     [chapterTextCache, loadChapterText, novel.name, novel.pluginId],
   );
 
+  const getTranslationKey = useCallback(
+    (chapterId: number) =>
+      translationKey({ id: novel.id, pluginId: novel.pluginId }, chapterId, {
+        translateTargetLanguage,
+        translateProvider,
+      }),
+    [novel.id, novel.pluginId, translateTargetLanguage, translateProvider],
+  );
+
   const prefetchChapter = useCallback(
-    (chap?: ChapterInfo) => {
-      if (!chap || chapterTextCache.read(chap.id)) {
+    (chap: ChapterInfo, isStale: () => boolean) => {
+      if (chapterTextCache.read(chap.id)) {
         return;
       }
       // Deliberately deferred: prefetching during the current chapter's load
       // competes with it for the JS thread, storage and the network.
-      runWhenIdle(() => {
-        const pending = loadChapterHtml(chap);
-        if (typeof pending !== 'string') {
-          pending.catch(() => {});
+      const prefetch = async () => {
+        if (isStale()) return;
+        if (translateEnabled) {
+          const key = getTranslationKey(chap.id);
+          if ((await hasTranslationFile(key)) || isStale()) return;
         }
+        await loadChapterHtml(chap);
+      };
+      runWhenIdle(() => {
+        void prefetch().catch(() => {});
       });
     },
-    [chapterTextCache, loadChapterHtml],
+    [chapterTextCache, loadChapterHtml, translateEnabled, getTranslationKey],
   );
 
   /**
@@ -386,7 +401,7 @@ export default function useChapter(
         if (isStale() || !neighbour) return;
         const [next, prev] = adjacentChapterRef.current;
         publish(forward ? [neighbour, prev] : [next, neighbour]);
-        if (forward) prefetchChapter(neighbour);
+        if (forward) prefetchChapter(neighbour, isStale);
       };
       // Either lookup may fail independently while the chapter remains readable.
       await Promise.allSettled([resolve('NEXT'), resolve('PREV')]);
@@ -401,16 +416,20 @@ export default function useChapter(
   );
 
   const translationRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => translationRequest.current?.abort(), []);
+  const initialLoadRef = useRef(false);
+  useEffect(
+    () => () => {
+      initialLoadRef.current = false;
+      loadIdRef.current++;
+      translationRequest.current?.abort();
+    },
+    [],
+  );
 
   const translateChapter = useCallback(
     async (chap: ChapterInfo, signal?: AbortSignal) => {
       if (!translateEnabled) return loadChapterHtml(chap);
-      const key = translationKey(
-        { id: novel.id, pluginId: novel.pluginId },
-        chap.id,
-        { translateTargetLanguage, translateProvider },
-      );
+      const key = getTranslationKey(chap.id);
       // Dual HTML contains both texts. It can be read even if the original
       // was never downloaded and the source is unreachable.
       const cached = await findCachedTranslation(key);
@@ -472,6 +491,7 @@ export default function useChapter(
       }
     },
     [
+      getTranslationKey,
       loadChapterHtml,
       novel.id,
       novel.pluginId,
@@ -811,7 +831,6 @@ export default function useChapter(
     };
   }, [chapter.id, chapter.path, incognitoMode, isChapterForNovel, setLastRead]);
 
-  const initialLoadRef = useRef(false);
   useEffect(() => {
     if (initialLoadRef.current) {
       return;

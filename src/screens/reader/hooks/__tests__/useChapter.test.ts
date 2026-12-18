@@ -308,6 +308,72 @@ describe('useChapter', () => {
     fetchSpy.mockRestore();
   });
 
+  it('does not fetch the next original when both chapters are cached only as dual translations', async () => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+      translateMode: 'dual',
+    });
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    const bilingual =
+      '<p class="original-text">Example</p><p class="translated-text">مثال</p>';
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith('/ar.gtx.html'));
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith('/ar.gtx.html')) return bilingual;
+      throw new Error('No downloaded original');
+    });
+    mockFetchChapter.mockRejectedValue(new Error('Offline'));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(NativeFile.exists).toHaveBeenCalledWith(
+        expect.stringContaining('/' + nextChapter.id + '/ar.gtx.html'),
+      ),
+    );
+    expect(result.current.nextChapter).toEqual(nextChapter);
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await result.current.navigateChapter('NEXT');
+    });
+    expect(result.current.chapterText).toBe('SANITIZED:' + bilingual);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
+  it('discards a delayed prefetch when the reader closes during the cache check', async () => {
+    mockUseNovelActions.mockReturnValue(createStore().state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+    });
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    const pending = createDeferred<boolean>();
+    const suffix = '/' + nextChapter.id + '/ar.gtx.html';
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path =>
+        path.endsWith(suffix) ? pending.promise : path.endsWith('/ar.gtx.html'),
+      );
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValueOnce('<p class="translated-text">مثال</p>');
+    const { unmount } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(NativeFile.exists).toHaveBeenCalledWith(
+        expect.stringContaining(suffix),
+      ),
+    );
+    unmount();
+    pending.resolve(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
   it('renders a downloaded chapter from storage without touching the network', async () => {
     const store = createStore();
     mockUseNovelActions.mockReturnValue(store.state);

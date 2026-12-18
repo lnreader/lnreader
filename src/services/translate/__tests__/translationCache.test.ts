@@ -10,6 +10,7 @@ import {
   clearTranslationCache,
   findCachedTranslation,
   getTranslationCachePath,
+  hasTranslationFile,
   saveTranslationToCache,
   type TranslationKey,
 } from '../translationCache';
@@ -122,6 +123,29 @@ it('finds the older dual layout once without rescanning a library for every miss
     expect(await findCachedTranslation({ ...key, chapterId: id })).toBeNull();
   }
   expect(NativeFile.readDir).toHaveBeenCalledTimes(1);
+});
+
+it('recognizes older translations during prefetch without reading or migrating them', async () => {
+  const legacy = root + '/47_ar_dual_ffffff_true_false_origin.html';
+  files.set(legacy, html);
+  expect(await hasTranslationFile(key)).toBe(true);
+  expect(NativeFile.readFile).not.toHaveBeenCalled();
+  expect(NativeFile.moveFile).not.toHaveBeenCalled();
+  await clearChapterTranslationCache(key);
+  expect(await hasTranslationFile(key)).toBe(false);
+});
+
+it('can reopen legacy dual translations after a temporary directory read failure', async () => {
+  const legacy = root + '/47_ar_dual_ffffff_true_false_origin.html';
+  files.set(legacy, html);
+  jest
+    .mocked(NativeFile.readDir)
+    .mockRejectedValueOnce(new Error('Storage busy'));
+  expect(await findCachedTranslation(key)).toBeNull();
+  expect(files.get(legacy)).toBe(html);
+
+  expect(await findCachedTranslation(key)).toEqual({ path: migrated, html });
+  expect(NativeFile.readDir).toHaveBeenCalledTimes(2);
 });
 
 it('returns the original legacy path on disk failure, removes the temporary file and retries later', async () => {

@@ -450,6 +450,55 @@ it('finishes all originals while Google waits, keeps a heartbeat and resumes onl
   });
 });
 
+it('resumes a large two-stage batch mid-download across a disconnect and Google backoff', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => 10001 + i);
+  const job = prepareBatch(ids);
+  const controller = new AbortController();
+  const interrupted = 301;
+  mockSource.mockImplementation(async (path: string) => {
+    if (path === String(ids[interrupted]) && !controller.signal.aborted) {
+      controller.abort();
+      throw new Error('Connection lost');
+    }
+    return '<p>Book original ' + path + '</p>';
+  });
+  await expect(
+    downloadChapters(job, update, {
+      ...context,
+      signal: controller.signal,
+    }),
+  ).rejects.toThrow('Download interrupted');
+  const checkpoint = context.updateCheckpoint.mock.calls.at(-1)![0];
+  expect(JSON.parse(checkpoint)).toMatchObject({
+    nextIndex: interrupted,
+    translationIndex: 1,
+    failures: [],
+  });
+
+  network
+    .mockRejectedValueOnce(new TypeError('Offline'))
+    .mockResolvedValueOnce(reply('', 429, '65'));
+  const resumed = downloadChapters(job, update, { ...context, checkpoint });
+  await tick(65_000);
+  expect(network).toHaveBeenCalledTimes(3);
+  expect(mockSource).toHaveBeenCalledTimes(ids.length + 1);
+  await tick(400_000);
+  await resumed;
+  expect(network).toHaveBeenCalledTimes(ids.length + 2);
+  expect(context.postWarning).not.toHaveBeenCalled();
+  expect(JSON.parse(context.updateCheckpoint.mock.calls.at(-1)![0])).toEqual({
+    nextIndex: ids.length,
+    failures: [],
+  });
+  expect(
+    ids.filter(id => {
+      const text = files.get(cachePath(id));
+      return !text?.includes('Book original ' + id) || !text.includes('مرحبا');
+    }),
+  ).toEqual([]);
+  expect(progress.at(-1)).toMatchObject({ progress: 1, isRunning: false });
+}, 60_000);
+
 it('does not translate failed originals or redownload successful chapters after a source failure', async () => {
   const job = prepareBatch([711, 712, 713]);
   mockSource.mockRejectedValueOnce(new Error('Bad response'));
