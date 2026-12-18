@@ -53,7 +53,10 @@ const SettingsStack = () => {
       <Stack.Screen name="CustomCode" component={SettingsCustomCode} />
       <Stack.Screen name="CodeSnippets" component={CodeSnippetsScreen} />
       <Stack.Screen name="GenreTaxonomy" component={GenreTaxonomyScreen} />
-      <Stack.Screen name="TranslationSettings" component={TranslationSettings} />
+      <Stack.Screen
+        name="TranslationSettings"
+        component={TranslationSettings}
+      />
     </Stack.Navigator>
   );
 };

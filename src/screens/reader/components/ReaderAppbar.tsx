@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import color from 'color';
+import { useNavigation } from '@react-navigation/native';
 
 import { Text } from 'react-native-paper';
 import { IconButtonV2, Menu } from '../../../components';
@@ -16,6 +17,8 @@ import { useNovelLayout } from '@screens/novel/NovelContext';
 import ReaderSearchbar from './ReaderSearchbar';
 import { ReaderSearchResult } from '../types';
 import { getString } from '@i18n/translations';
+import { useTranslationMode } from '@services/translation/settings';
+import type { TranslationViewMode } from '@services/translation/types';
 
 interface ReaderAppbarProps {
   theme: ThemeColors;
@@ -52,14 +55,39 @@ const ReaderAppbar = ({
   openInBrowser,
   shareChapter,
 }: ReaderAppbarProps) => {
-  const { chapter, novel, refetch } = useChapterContext();
+  const { chapter, novel, refetch, setTranslationMode } = useChapterContext();
   const { statusBarHeight } = useNovelLayout();
+  const navigation = useNavigation();
+  const translationMode = useTranslationMode(novel.id);
+  const translateActive = translationMode !== 'original';
   const [menuVisible, setMenuVisible] = useState(false);
+  const [translateMenuVisible, setTranslateMenuVisible] = useState(false);
 
   const runMenuAction = useCallback((action: () => void) => {
     setMenuVisible(false);
     action();
   }, []);
+
+  const chooseTranslationMode = useCallback(
+    (mode: TranslationViewMode) => {
+      setTranslateMenuVisible(false);
+      if (mode !== translationMode) {
+        setTranslationMode(mode);
+      }
+    },
+    [setTranslationMode, translationMode],
+  );
+
+  const openTranslationSettings = useCallback(() => {
+    setTranslateMenuVisible(false);
+    navigation.navigate('MoreStack', {
+      screen: 'SettingsStack',
+      params: { screen: 'TranslationSettings' },
+    });
+  }, [navigation]);
+
+  const modeTitle = (mode: TranslationViewMode, label: string) =>
+    translationMode === mode ? `✓ ${label}` : label;
 
   const entering = () => {
     'worklet';
@@ -142,6 +170,38 @@ const ReaderAppbar = ({
           color={searchVisible ? theme.primary : theme.onSurface}
           theme={theme}
         />
+        <Menu
+          visible={translateMenuVisible}
+          onDismiss={() => setTranslateMenuVisible(false)}
+          anchor={
+            <IconButtonV2
+              accessibilityLabel="Translate"
+              name="translate"
+              size={24}
+              padding={12}
+              onPress={() => setTranslateMenuVisible(true)}
+              color={translateActive ? theme.primary : theme.onSurface}
+              theme={theme}
+            />
+          }
+        >
+          <Menu.Item
+            title={modeTitle('original', 'Original')}
+            onPress={() => chooseTranslationMode('original')}
+          />
+          <Menu.Item
+            title={modeTitle('translated', 'Translated')}
+            onPress={() => chooseTranslationMode('translated')}
+          />
+          <Menu.Item
+            title={modeTitle('bilingual', 'Original + translation')}
+            onPress={() => chooseTranslationMode('bilingual')}
+          />
+          <Menu.Item
+            title="Translation settings"
+            onPress={openTranslationSettings}
+          />
+        </Menu>
         <IconButtonV2
           name={bookmarked ? 'bookmark' : 'bookmark-outline'}
           size={24}
