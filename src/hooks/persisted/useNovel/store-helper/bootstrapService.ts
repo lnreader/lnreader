@@ -27,6 +27,7 @@ import {
   fetchPage as defaultFetchPage,
 } from '@services/plugin/fetch';
 import { getString as defaultGetString } from '@i18n/translations';
+import { markNovelRefreshed as defaultMarkNovelRefreshed } from '@services/updates/novelRefreshCooldown';
 import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
@@ -103,6 +104,7 @@ const defaultBootstrapServiceDependencies = {
   getLastReadChapterSync: defaultGetLastReadChapterSync,
   getNovelScanlatorsSync: defaultGetNovelScanlatorsSync,
   getString: defaultGetString,
+  markNovelRefreshed: defaultMarkNovelRefreshed,
 } as const;
 export type BootstrapServiceDependencies =
   typeof defaultBootstrapServiceDependencies;
@@ -193,6 +195,7 @@ export const createBootstrapService = (
           throw new Error(deps.getString('updatesScreen.unableToGetNovel'));
         });
       await deps.insertNovelAndChapters(pluginId, sourceNovel);
+      deps.markNovelRefreshed(pluginId, novelPath);
       tmpNovel = deps.getNovelByPath(novelPath, pluginId);
 
       if (!tmpNovel) {

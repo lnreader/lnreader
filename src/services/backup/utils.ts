@@ -3,6 +3,7 @@ import { WEBDAV_BACKUP_CONFIG } from '@hooks/persisted/useWebDavBackup';
 import { S3_BACKUP_CONFIG } from '@hooks/persisted/useS3Backup';
 import { OLD_TRACKED_NOVEL_PREFIX } from '@hooks/persisted/migrations/trackerMigration';
 import { LAST_UPDATE_TIME } from '@hooks/persisted/useUpdates';
+import { NOVEL_REFRESH_TIMESTAMPS_KEY } from '@services/updates/novelRefreshCooldown';
 import { MMKVStorage } from '@utils/mmkv/mmkv';
 import { version } from '../../../package.json';
 import {
@@ -345,6 +346,7 @@ const EXCLUDED_BACKUP_MMKV_KEYS = new Set([
   S3_BACKUP_CONFIG,
   LAST_UPDATE_TIME,
   INSTALLED_PLUGINS_KEY,
+  NOVEL_REFRESH_TIMESTAMPS_KEY,
 ]);
 
 const backupMMKVData = () => {

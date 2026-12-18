@@ -521,6 +521,8 @@
     "novelSort": "Novel Sort",
     "refreshMetadata": "Automatically refresh metadata",
     "refreshMetadataDescription": "Check for new cover and details when updating library",
+    "refreshNovelOnOpen": "Refresh novel on open",
+    "refreshNovelOnOpenDesc": "Automatically check for chapter updates in the background when opening a novel (at most once per hour)",
     "smartUpdate": "Smart update",
     "smartUpdateSkipCompleted": "Skip entries with \"Completed\" status",
     "smartUpdateSkipNotDue": "Predict next release time",

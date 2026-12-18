@@ -10,6 +10,7 @@ import { eq, and, inArray } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
 import { insertChapters } from '@database/queries/ChapterQueries';
 import { updateNovelSchedule } from './novelSchedule';
+import { markNovelRefreshed } from './novelRefreshCooldown';
 
 /**
  * Update novel metadata in the database including cover image.
@@ -269,6 +270,7 @@ const updateNovel = async (
     foundRelease: oldTotalChapters > 0 && newChapters > 0,
     manual,
   });
+  markNovelRefreshed(pluginId, novelPath);
 };
 
 /**

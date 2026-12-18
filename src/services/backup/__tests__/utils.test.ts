@@ -883,18 +883,24 @@ describe('selective backup data', () => {
     });
   });
 
-  it('omits the installed-plugin registry when plugin files are excluded', async () => {
+  it('omits the installed-plugin registry and refresh cooldown timestamps from backup settings', async () => {
     jest
       .mocked(MMKVStorage.getAllKeys)
-      .mockReturnValueOnce(['INSTALL_PLUGINS', 'OTHER_SETTING']);
+      .mockReturnValueOnce([
+        'INSTALL_PLUGINS',
+        'NOVEL_REFRESH_TIMESTAMPS',
+        'OTHER_SETTING',
+      ]);
     jest
       .mocked(MMKVStorage.getString)
       .mockImplementation(key =>
         key === 'INSTALL_PLUGINS'
           ? '[{"id":"source"}]'
-          : key === 'OTHER_SETTING'
-            ? 'kept'
-            : undefined,
+          : key === 'NOVEL_REFRESH_TIMESTAMPS'
+            ? '{"plugin\\u0000/novel":123}'
+            : key === 'OTHER_SETTING'
+              ? 'kept'
+              : undefined,
       );
 
     await prepareBackupData('/cache', {

@@ -25,6 +25,7 @@ export const initialAppSettings = {
   updateLibraryOnLaunch: false,
   downloadNewChapters: false,
   refreshNovelMetadata: false,
+  refreshNovelOnOpen: false,
   hideBackdrop: false,
   defaultChapterSort: 'positionAsc',
 };

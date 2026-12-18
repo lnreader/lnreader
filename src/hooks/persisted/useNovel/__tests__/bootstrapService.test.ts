@@ -217,6 +217,31 @@ describe('bootstrapService', () => {
     expect(result).toEqual({ ok: false, reason: 'missing-novel' });
   });
 
+  it('marks novel refreshed after fetching and inserting a novel missing from db', async () => {
+    setupDbFirstSuccess();
+    mockGetNovelByPath
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(mockNovel);
+    mockFetchNovel.mockResolvedValue({ ...mockNovel, chapters: [] } as never);
+    mockInsertNovelAndChapters.mockResolvedValue(mockNovel.id);
+    const markNovelRefreshed = jest.fn();
+    const service = createBootstrapService({
+      markNovelRefreshed,
+    } as never);
+
+    const result = await service.bootstrapNovelAsync({
+      novel: undefined,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(markNovelRefreshed).toHaveBeenCalledWith(PLUGIN_ID, NOVEL_PATH);
+  });
+
   it('returns error result when underlying data operation throws', async () => {
     setupDbFirstSuccess();
     mockGetChapterCount.mockRejectedValue(new Error('db failed'));

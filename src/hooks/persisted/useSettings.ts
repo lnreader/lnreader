@@ -111,6 +111,7 @@ export interface AppSettings {
   updateLibraryOnLaunch: boolean;
   downloadNewChapters: boolean;
   refreshNovelMetadata: boolean;
+  refreshNovelOnOpen: boolean;
 
   /**
    * Download settings
@@ -349,6 +350,7 @@ const initialAppSettings: AppSettings = {
   updateLibraryOnLaunch: false,
   downloadNewChapters: false,
   refreshNovelMetadata: false,
+  refreshNovelOnOpen: false,
 
   /**
    * Novel settings
