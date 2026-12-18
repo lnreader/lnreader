@@ -20,7 +20,7 @@ import type { ChapterFilterKey } from '@database/constants';
 import NovelAppbar from './components/NovelAppbar';
 import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
-import { EmptyView, SafeAreaView } from '@components';
+import { ConfirmationDialog, EmptyView, SafeAreaView } from '@components';
 import { useNovelActions, useNovelValue } from './NovelContext';
 import type { NativeChapterListRef } from '@components/NativeChapterList';
 import { useCustomNovelCover } from './hooks/useCustomNovelCover';
@@ -108,6 +108,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const chapterListRef = useRef<NativeChapterListRef | null>(null);
 
   const deleteDownloadsSnackbar = useBoolean();
+  const [clearNovelId, setClearNovelId] = useState<number>();
+  const askToClear = useCallback(() => setClearNovelId(novel?.id), [novel?.id]);
   const {
     value: setCategoriesModalVisible,
     setTrue: showSetCategoriesModal,
@@ -228,7 +230,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
               deleteChapters={deleteDownloadedChapters}
               downloadChapters={downloadAvailableChapters}
               translateChapters={translateChapters}
-              clearNovelTranslations={clearNovelTranslations}
+              clearNovelTranslations={askToClear}
               showEditInfoModal={showEditInfoModal}
               setCustomNovelCover={setCustomNovelCover}
               downloadCustomChapterModal={openDlChapterModal}
@@ -265,6 +267,20 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             </Animated.View>
           )}
         </Portal>
+        {novel && clearNovelId === novel.id && (
+          <ConfirmationDialog
+            visible
+            title={getString('novelScreen.removeTranslations')}
+            message={
+              getString('translation.confirmClearNovel', { name: novel.name }) +
+              '\n\n' +
+              getString('translation.clearWarning')
+            }
+            confirmLabel={getString('common.clear')}
+            onConfirm={clearNovelTranslations}
+            onDismiss={() => setClearNovelId(undefined)}
+          />
+        )}
         <SafeAreaView excludeTop excludeBottom>
           {showNovelError ? (
             <EmptyView

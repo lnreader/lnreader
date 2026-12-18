@@ -229,7 +229,7 @@ interface ReaderBottomSheetV2Props {
   bottomSheetRef: RefObject<BottomSheetRef | null>;
   novel: { id: number; pluginId: string };
   chapterId?: number;
-  getChapter: () => void;
+  getChapter: () => Promise<unknown>;
 }
 
 const routes = [

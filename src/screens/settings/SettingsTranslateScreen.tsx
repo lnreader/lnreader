@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View, TouchableOpacity } from 'react-native';
 import { Portal, Text, TextInput, Modal } from 'react-native-paper';
 import { Appbar, Button, List, SafeAreaView } from '@components';
@@ -15,6 +15,10 @@ import {
 } from '@screens/reader/components/ReaderBottomSheet/TranslateTab';
 import SettingSwitch from './components/SettingSwitch';
 import { getString } from '@i18n/translations';
+import {
+  TranslationLayout,
+  MatchReaderStyle,
+} from '@screens/reader/components/TranslationLayout';
 import { PROVIDER_LIST, ProviderId } from '@services/translate/types';
 import { showToast } from '@utils/showToast';
 
@@ -44,7 +48,6 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
   const theme = useTheme();
   const {
     translateEnabled,
-    translateMode,
     translateTargetLanguage,
     translateProvider,
     translateColor,
@@ -68,13 +71,6 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
   const currentProvider = PROVIDER_LIST.find(
     p => p.id === (translateProvider ?? 'gtx'),
   )!;
-
-  // Load the current API key when modal opens
-  useEffect(() => {
-    if (apiKeyModalVisible) {
-      setApiKeyInput(getProviderApiKey(translateProvider ?? 'gtx'));
-    }
-  }, [apiKeyModalVisible, translateProvider]);
 
   const getLanguageLabel = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
@@ -145,67 +141,7 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
                 {getString('translation.defaultTranslationLayout')}
               </List.SubHeader>
 
-              <View style={styles.segmentedRow}>
-                <Text style={[styles.label, { color: theme.onSurface }]}>
-                  {getString('translation.translationMode')}
-                </Text>
-                <View style={styles.modesContainer}>
-                  <TouchableOpacity
-                    style={[
-                      styles.modeButton,
-                      { borderColor: theme.outline },
-                      translateMode === 'dual' && {
-                        backgroundColor: theme.primary,
-                        borderColor: theme.primary,
-                      },
-                    ]}
-                    onPress={() =>
-                      setTranslateSettings({ translateMode: 'dual' })
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.modeButtonText,
-                        {
-                          color:
-                            translateMode === 'dual'
-                              ? theme.onPrimary
-                              : theme.onSurface,
-                        },
-                      ]}
-                    >
-                      {getString('translation.dualText')}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.modeButton,
-                      { borderColor: theme.outline },
-                      translateMode === 'translated' && {
-                        backgroundColor: theme.primary,
-                        borderColor: theme.primary,
-                      },
-                    ]}
-                    onPress={() =>
-                      setTranslateSettings({ translateMode: 'translated' })
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.modeButtonText,
-                        {
-                          color:
-                            translateMode === 'translated'
-                              ? theme.onPrimary
-                              : theme.onSurface,
-                        },
-                      ]}
-                    >
-                      {getString('translation.translatedOnly')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <TranslationLayout />
 
               <View style={styles.segmentedRowNoPadding}>
                 <Text style={[styles.label, { color: theme.onSurface }]}>
@@ -263,6 +199,7 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
               <List.SubHeader theme={theme}>
                 {getString('translation.translationTypography')}
               </List.SubHeader>
+              <MatchReaderStyle />
 
               <SettingSwitch
                 label={getString('translation.italicText')}
@@ -348,7 +285,10 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
                         getProviderApiKey(translateProvider ?? 'gtx').slice(-4)
                       : getString('translation.apiKeyDesc')
                   }
-                  onPress={() => setApiKeyModalVisible(true)}
+                  onPress={() => {
+                    setApiKeyInput(getProviderApiKey(currentProvider.id));
+                    setApiKeyModalVisible(true);
+                  }}
                   theme={theme}
                 />
               )}
@@ -615,13 +555,6 @@ const styles = StyleSheet.create({
   regionScrollList: {
     marginTop: 8,
   },
-  segmentedRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
   segmentedRowNoPadding: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -637,25 +570,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  modesContainer: {
-    flexDirection: 'row',
-  },
   modesContainerScrollable: {
     flexDirection: 'row',
     justifyContent: 'flex-start',
     gap: 8,
     paddingRight: 16,
-  },
-  modeButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginLeft: 8,
-  },
-  modeButtonText: {
-    fontSize: 13,
-    fontWeight: '500',
   },
   colorList: {
     alignItems: 'center',

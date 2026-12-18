@@ -11,12 +11,10 @@ import { useTheme, useTranslateSettings } from '@hooks/persisted';
 import { List, Button, SwitchItem } from '@components/index';
 import { Portal, Modal } from 'react-native-paper';
 import { ToggleButton } from '@components/Common/ToggleButton';
-import {
-  clearTranslationCache,
-  clearChapterTranslationCache,
-} from '@services/translate/translationCache';
+import { PROVIDER_LIST } from '@services/translate/types';
+import { TranslationActions } from './TranslationActions';
 import { getString } from '@i18n/translations';
-import { showToast } from '@utils/showToast';
+import { TranslationLayout, MatchReaderStyle } from '../TranslationLayout';
 
 export const LANGUAGES = [
   { label: 'English', code: 'en' },
@@ -122,7 +120,7 @@ interface TranslateTabProps {
   scrollRef: React.Ref<ScrollViewInstance>;
   novel: { id: number; pluginId: string };
   chapterId?: number;
-  getChapter: () => void;
+  getChapter: () => Promise<unknown>;
 }
 
 const TranslateTab: React.FC<TranslateTabProps> = ({
@@ -134,6 +132,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
   const theme = useTheme();
   const {
     translateEnabled,
+    translateProvider = 'gtx',
     translateMode,
     searchScope = 'both',
     speechScope = 'both',
@@ -144,7 +143,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
     translateTextAlign,
     setTranslateSettings,
   } = useTranslateSettings();
-  // chapter can be undefined before the context fully populates (context default is {}).
+  const provider = PROVIDER_LIST.find(item => item.id === translateProvider);
 
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
 
@@ -163,7 +162,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
       >
         <View style={styles.section}>
           <List.SubHeader theme={theme}>
-            {getString('translation.googleTranslate')}
+            {provider?.label ?? getString('translation.title')}
           </List.SubHeader>
 
           <SwitchItem
@@ -189,67 +188,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
                 </Text>
               </TouchableOpacity>
 
-              <View style={styles.segmentedRow}>
-                <Text style={[styles.label, { color: theme.onSurface }]}>
-                  {getString('translation.translationMode')}
-                </Text>
-                <View style={styles.modesContainer}>
-                  <TouchableOpacity
-                    style={[
-                      styles.modeButton,
-                      { borderColor: theme.outline },
-                      translateMode === 'dual' && {
-                        backgroundColor: theme.primary,
-                        borderColor: theme.primary,
-                      },
-                    ]}
-                    onPress={() =>
-                      setTranslateSettings({ translateMode: 'dual' })
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.modeButtonText,
-                        {
-                          color:
-                            translateMode === 'dual'
-                              ? theme.onPrimary
-                              : theme.onSurface,
-                        },
-                      ]}
-                    >
-                      {getString('translation.dualText')}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.modeButton,
-                      { borderColor: theme.outline },
-                      translateMode === 'translated' && {
-                        backgroundColor: theme.primary,
-                        borderColor: theme.primary,
-                      },
-                    ]}
-                    onPress={() =>
-                      setTranslateSettings({ translateMode: 'translated' })
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.modeButtonText,
-                        {
-                          color:
-                            translateMode === 'translated'
-                              ? theme.onPrimary
-                              : theme.onSurface,
-                        },
-                      ]}
-                    >
-                      {getString('translation.translatedOnly')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <TranslationLayout />
 
               <View style={styles.segmentedRowNoPadding}>
                 <Text style={[styles.label, { color: theme.onSurface }]}>
@@ -362,6 +301,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
                   <List.SubHeader theme={theme}>
                     {getString('translation.translationTypography')}
                   </List.SubHeader>
+                  <MatchReaderStyle />
 
                   <SwitchItem
                     label={getString('translation.italicText')}
@@ -432,55 +372,13 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
             </>
           )}
 
-          <List.SubHeader theme={theme}>
-            {getString('translation.advanced')}
-          </List.SubHeader>
-          <TouchableOpacity
-            style={[
-              styles.settingItem,
-              !chapterId && styles.settingItemDisabled,
-            ]}
-            disabled={!chapterId}
-            onPress={async () => {
-              try {
-                await clearChapterTranslationCache({
-                  novelId: novel.id,
-                  pluginId: novel.pluginId,
-                  chapterId: chapterId!,
-                });
-                getChapter();
-                showToast(getString('translation.clearChapterTranslation'));
-              } catch {
-                showToast(getString('translation.clearFailed'));
-              }
-            }}
-          >
-            <Text style={[styles.label, { color: theme.onSurface }]}>
-              {getString('translation.clearChapterTranslation')}
-            </Text>
-            <Text style={[styles.value, { color: theme.primary }]}>
-              {getString('common.clear')}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.settingItem}
-            onPress={async () => {
-              try {
-                await clearTranslationCache();
-                getChapter();
-                showToast(getString('translation.clearTranslationCache'));
-              } catch {
-                showToast(getString('translation.clearFailed'));
-              }
-            }}
-          >
-            <Text style={[styles.label, { color: theme.onSurface }]}>
-              {getString('translation.clearTranslationCache')}
-            </Text>
-            <Text style={[styles.value, { color: theme.primary }]}>
-              {getString('common.clear')}
-            </Text>
-          </TouchableOpacity>
+          <TranslationActions
+            key={`${novel.pluginId}:${novel.id}:${chapterId}`}
+            novel={novel}
+            chapterId={chapterId}
+            enabled={translateEnabled}
+            getChapter={getChapter}
+          />
         </View>
 
         <View style={styles.bottomSpacing} />
@@ -517,16 +415,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
   },
-  settingItemDisabled: {
-    opacity: 0.4,
-  },
-  segmentedRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
   segmentedRowNoPadding: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -541,9 +429,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-  },
-  modesContainer: {
-    flexDirection: 'row',
   },
   scopeSection: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
   scopeOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
