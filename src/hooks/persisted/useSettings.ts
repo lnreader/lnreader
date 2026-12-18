@@ -91,7 +91,6 @@ export interface AppSettings {
    * Library settings
    */
 
-  downloadedOnlyMode: boolean;
   useLibraryFAB: boolean;
 
   /**
@@ -333,7 +332,6 @@ const initialAppSettings: AppSettings = {
    * Library settings
    */
 
-  downloadedOnlyMode: false,
   useLibraryFAB: false,
 
   /**
