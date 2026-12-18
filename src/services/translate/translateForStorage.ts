@@ -4,11 +4,11 @@ import {
 } from '@hooks/persisted/useTranslateSettings';
 import { getString } from '@i18n/translations';
 import { backgroundDelay as sleep } from '@utils/backgroundDelay';
+import { translateHtml, type TranslateProviderConfig } from '@utils/translate';
 import {
-  translateHtml,
   saveTranslationToCache,
-  type TranslateProviderConfig,
-} from '@utils/translate';
+  type TranslationKey,
+} from './translationCache';
 
 // Paid providers retain their shared four-chapter limit. GTX is paced per HTTP
 // request, including reader requests, so it never takes one of these slots.
@@ -26,14 +26,13 @@ async function acquirePaidSlot() {
 }
 
 export async function translateForStorage(
-  chapterId: number,
+  key: TranslationKey,
   html: string,
   settings: TranslateSettings,
   signal: AbortSignal | undefined,
   onStatus: (message: string) => void,
 ) {
-  const target = settings.translateTargetLanguage;
-  const providerId = settings.translateProvider ?? 'gtx';
+  const { language: target, provider: providerId } = key;
   let lastProgress = Date.now();
   let inCooldown = false;
   const config: TranslateProviderConfig = {
@@ -82,7 +81,7 @@ export async function translateForStorage(
         continue;
       }
       if (signal?.aborted) throw new Error('Translation cancelled');
-      await saveTranslationToCache(chapterId, target, result);
+      await saveTranslationToCache(key, result);
       return;
     }
   } finally {

@@ -313,6 +313,7 @@ export const ChapterContent = ({
       {readerSheetMounted ? (
         <ReaderBottomSheetV2
           bottomSheetRef={readerSheetRef}
+          novel={novel}
           chapterId={chapter?.id}
           getChapter={getChapter}
         />

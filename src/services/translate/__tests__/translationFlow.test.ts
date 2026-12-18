@@ -4,7 +4,8 @@ import {
   TRANSLATE_SETTINGS,
 } from '@hooks/persisted/useTranslateSettings';
 import { getMMKVObject, getSecureString } from '@utils/mmkv/mmkv';
-import { getTranslationCachePath, translateHtml } from '@utils/translate';
+import { translateHtml } from '@utils/translate';
+import { getTranslationCachePath, translationKey } from '../translationCache';
 import type {
   BackgroundTaskMetadata,
   TaskProgressUpdater,
@@ -53,7 +54,11 @@ const novel = { novelName: 'Book', novelId: 1 };
 let time = Date.UTC(2026, 0, 1);
 let network: jest.SpiedFunction<typeof fetch>;
 let files: Map<string, string>;
-const cachePath = (id: number) => getTranslationCachePath(id, 'ar');
+const keyFor = (id: number) =>
+  translationKey({ id: 1, pluginId: 'source' }, id, settings);
+const cachePath = (id: number) => getTranslationCachePath(keyFor(id));
+const cachedHtml =
+  '<p class="original-text">Hello</p><p class="translated-text">مرحبا</p>';
 const progress: BackgroundTaskMetadata[] = [];
 const update: TaskProgressUpdater = transform => {
   progress.push(
@@ -148,7 +153,7 @@ it('retries a damaged separator in halves only, never as dozens of individual re
     '',
   );
   const work = translateForStorage(
-    23,
+    keyFor(23),
     many,
     settings,
     undefined,
@@ -167,7 +172,7 @@ it('does not cache a successful first chunk if the second fails', async () => {
     .mockResolvedValueOnce(reply('أول'))
     .mockResolvedValueOnce(reply('', 400));
   const work = translateForStorage(
-    23,
+    keyFor(23),
     `<p>${'a'.repeat(4700)}</p><p>${'b'.repeat(500)}</p>`,
     settings,
     undefined,
@@ -182,13 +187,19 @@ it('does not cache a successful first chunk if the second fails', async () => {
 it('does not write an echoed original as a translation', async () => {
   network.mockResolvedValueOnce(reply('Unchanged'));
   await expect(
-    translateForStorage(32, '<p>Unchanged</p>', settings, undefined, jest.fn()),
+    translateForStorage(
+      keyFor(32),
+      '<p>Unchanged</p>',
+      settings,
+      undefined,
+      jest.fn(),
+    ),
   ).rejects.toThrow('No complete translation');
   expect(files.size).toBe(0);
 });
 
 it('resumes after a long cooldown without dropping pending chapters or rewriting completed chapters', async () => {
-  files.set(cachePath(1), 'existing cached chapter');
+  files.set(cachePath(1), cachedHtml);
   network.mockResolvedValueOnce(reply('', 429, '120'));
   const run = translateNovel(
     { ...novel, chapterIds: [1, 2, 3, 4] },
@@ -201,7 +212,7 @@ it('resumes after a long cooldown without dropping pending chapters or rewriting
   expect(progress.at(-1)?.progressText).toMatch(/paused/);
   await tick(5000);
   await run;
-  expect(files.get(cachePath(1))).toBe('existing cached chapter');
+  expect(files.get(cachePath(1))).toBe(cachedHtml);
   for (const id of [2, 3, 4]) {
     expect(files.get(cachePath(id))).toContain('مرحبا');
   }
@@ -212,13 +223,13 @@ it('resumes after a long cooldown without dropping pending chapters or rewriting
 
 it('lists cached and undownloaded chapters separately when no work was needed', async () => {
   mockLookup.mockResolvedValueOnce({ id: 1, novelId: 1, isDownloaded: false });
-  files.set(cachePath(2), 'existing');
+  files.set(cachePath(2), cachedHtml);
   await translateNovel({ ...novel, chapterIds: [1, 2] }, update, context);
   expect(progress.at(-1)?.completionText).toBe(
     '0 translated, 1 already cached, 1 not downloaded',
   );
   expect(network).not.toHaveBeenCalled();
-  expect(files.get(cachePath(2))).toBe('existing');
+  expect(files.get(cachePath(2))).toBe(cachedHtml);
 });
 
 it('cleans up partial writes without reporting success or repeating the request', async () => {
@@ -352,7 +363,13 @@ it('reports progress within a single chapter taking over five minutes without ca
     await new Promise(resolve => setTimeout(resolve, 10_000));
     return reply('translated text');
   });
-  const work = translateForStorage(811, source, settings, undefined, status);
+  const work = translateForStorage(
+    keyFor(811),
+    source,
+    settings,
+    undefined,
+    status,
+  );
   await tick(301_000);
   expect(status).toHaveBeenCalledTimes(2);
   expect(files.has(cachePath(811))).toBe(false);

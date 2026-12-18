@@ -245,6 +245,34 @@ describe('useChapter', () => {
     );
   });
 
+  it('reads a legacy dual translation offline when there is no downloaded original and migration fails', async () => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+    });
+    mockFetchChapter.mockRejectedValue(new Error('offline'));
+    const legacy = '/translation_cache/' + initialChapter.id + '_ar.html';
+    const text =
+      '<p class="original-text">Example</p><p class="translated-text">مثال</p>';
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith(legacy));
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith(legacy)) return text;
+      throw new Error('No downloaded file');
+    });
+    jest.mocked(NativeFile.mkdir).mockRejectedValueOnce(new Error('No space'));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.chapterText).toBe('SANITIZED:' + text);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+    expect(NativeFile.unlink).not.toHaveBeenCalled();
+    expect(NativeFile.writeFile).not.toHaveBeenCalled();
+  });
+
   it('opens cached Arabic dual text for a downloaded chapter offline', async () => {
     const fetchSpy = jest
       .spyOn(global, 'fetch')
@@ -262,17 +290,22 @@ describe('useChapter', () => {
     const bilingual =
       '<p class="original-text">Hello</p><p class="translated-text">مرحبا</p>';
     jest.mocked(NativeFile.exists).mockResolvedValueOnce(true);
-    jest
-      .mocked(NativeFile.readFile)
-      .mockResolvedValueOnce('<p>Hello</p>')
-      .mockResolvedValueOnce(bilingual);
+    jest.mocked(NativeFile.readFile).mockResolvedValueOnce(bilingual);
 
     const { result } = renderHook(() => useFlatChapter(chapter));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.chapterText).toBe(bilingual);
+    expect(result.current.chapterText).toBe('SANITIZED:' + bilingual);
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+    expect(NativeFile.readFile).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '/translation_cache/v2/plugin.reader/7/' + chapter.id + '/ar.gtx.html',
+      ),
+    );
+    expect(store.chapterTextCache.write).not.toHaveBeenCalled();
     expect(mockFetchChapter).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 
   it('renders a downloaded chapter from storage without touching the network', async () => {
@@ -799,6 +832,9 @@ describe('useChapter', () => {
         translateTargetLanguage: 'ar',
         translateMode: 'dual',
       });
+      mockSanitizeChapterText.mockImplementation(
+        (_plugin, _novel, _chapter, html) => html,
+      );
       const dual = (text: string) =>
         '<p class="original-text">' +
         text +

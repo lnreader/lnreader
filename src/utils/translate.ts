@@ -1,6 +1,4 @@
 import * as cheerio from 'cheerio';
-import NativeFile from '@modules/native-file';
-import { NOVEL_STORAGE } from '@utils/Storages';
 import type {
   ProviderId,
   TranslationRequestOptions,
@@ -21,103 +19,6 @@ const PROVIDERS = {
   google: GoogleProvider,
   deepl: DeepLProvider,
   microsoft: MicrosoftProvider,
-};
-
-const CACHE_DIR = `${NOVEL_STORAGE}/translation_cache`;
-let writeId = 0;
-
-export const getTranslationCachePath = (
-  chapterId: number,
-  targetLang: string,
-): string => {
-  return `${CACHE_DIR}/${chapterId}_${targetLang}.html`;
-};
-
-export const getCachedTranslation = async (
-  chapterId: number,
-  targetLang: string,
-): Promise<string | null> => {
-  try {
-    const path = getTranslationCachePath(chapterId, targetLang);
-    if (await NativeFile.exists(path)) {
-      return await NativeFile.readFile(path);
-    }
-  } catch {}
-  return null;
-};
-
-export const saveTranslationToCache = async (
-  chapterId: number,
-  targetLang: string,
-  html: string,
-): Promise<void> => {
-  if (!(await NativeFile.exists(CACHE_DIR))) {
-    await NativeFile.mkdir(CACHE_DIR);
-  }
-  // Readers must never open a partially written chapter if a write is interrupted.
-  const path = getTranslationCachePath(chapterId, targetLang);
-  const temporary = `${path}.${Date.now()}-${++writeId}.part`;
-  try {
-    await NativeFile.writeFile(temporary, html);
-    await NativeFile.moveFile(temporary, path);
-  } catch (error) {
-    try {
-      await NativeFile.unlink(temporary);
-    } catch {
-      // Preserve the original write error even when the temporary file is gone.
-    }
-    throw error;
-  }
-};
-
-export const clearTranslationCache = async (): Promise<void> => {
-  try {
-    if (await NativeFile.exists(CACHE_DIR)) {
-      await NativeFile.unlink(CACHE_DIR);
-    }
-  } catch {}
-};
-
-export const clearNovelTranslationCache = async (
-  chapters: any[],
-): Promise<void> => {
-  try {
-    if (!(await NativeFile.exists(CACHE_DIR))) {
-      return;
-    }
-    const files = await NativeFile.readDir(CACHE_DIR);
-
-    // Create a set of chapter IDs for O(1) lookup
-    const chapterIdSet = new Set(chapters.map(c => c.id.toString()));
-
-    for (const file of files) {
-      // Filename format: chapterId_targetLang.html
-      const parts = file.name.split('_');
-      if (parts.length > 0) {
-        const chapterIdStr = parts[0];
-        if (chapterIdSet.has(chapterIdStr)) {
-          await NativeFile.unlink(file.path);
-        }
-      }
-    }
-  } catch {}
-};
-
-export const clearChapterTranslationCache = async (
-  chapterId: number,
-): Promise<void> => {
-  try {
-    if (!(await NativeFile.exists(CACHE_DIR))) {
-      return;
-    }
-    const files = await NativeFile.readDir(CACHE_DIR);
-    const prefix = `${chapterId}_`;
-    for (const file of files) {
-      if (file.name.startsWith(prefix)) {
-        await NativeFile.unlink(file.path);
-      }
-    }
-  } catch {}
 };
 
 interface TranslationItem {

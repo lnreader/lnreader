@@ -35,7 +35,7 @@ import {
   getAllNovelChapters,
   getUnreadNovelChapters,
 } from '@database/queries/ChapterQueries';
-import { clearNovelTranslationCache } from '@utils/translate';
+import { clearNovelTranslationCache } from '@services/translate/translationCache';
 import { showToast } from '@utils/showToast';
 
 const Novel = ({ route, navigation }: NovelScreenProps) => {
@@ -187,9 +187,18 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
 
   const clearNovelTranslations = useCallback(async () => {
     if (!novel) return;
-    await clearNovelTranslationCache(chapters);
-    showToast(getString('novelScreen.removeTranslationsSuccess'));
-  }, [novel, chapters]);
+    try {
+      // The displayed chapter list may be filtered and only contains one page.
+      const all = await getAllNovelChapters(novel.id);
+      await clearNovelTranslationCache(
+        novel,
+        all.map(c => c.id),
+      );
+      showToast(getString('novelScreen.removeTranslationsSuccess'));
+    } catch {
+      showToast(getString('translation.clearFailed'));
+    }
+  }, [novel]);
   const snackbarTheme = useMemo(() => ({ colors: theme }), [theme]);
   const titleStyle = useMemo(
     () => ({ color: theme.onSurface }),

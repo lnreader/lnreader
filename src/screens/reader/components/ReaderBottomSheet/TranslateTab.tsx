@@ -14,7 +14,7 @@ import { ToggleButton } from '@components/Common/ToggleButton';
 import {
   clearTranslationCache,
   clearChapterTranslationCache,
-} from '@utils/translate';
+} from '@services/translate/translationCache';
 import { getString } from '@i18n/translations';
 import { showToast } from '@utils/showToast';
 
@@ -120,11 +120,13 @@ export const LanguagePickerModal: React.FC<LanguagePickerModalProps> = ({
 
 interface TranslateTabProps {
   scrollRef: React.Ref<ScrollViewInstance>;
+  novel: { id: number; pluginId: string };
   chapterId?: number;
   getChapter: () => void;
 }
 
 const TranslateTab: React.FC<TranslateTabProps> = ({
+  novel,
   chapterId,
   getChapter,
   scrollRef,
@@ -384,9 +386,17 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
             ]}
             disabled={!chapterId}
             onPress={async () => {
-              await clearChapterTranslationCache(chapterId!);
-              getChapter();
-              showToast(getString('translation.clearChapterTranslation'));
+              try {
+                await clearChapterTranslationCache({
+                  novelId: novel.id,
+                  pluginId: novel.pluginId,
+                  chapterId: chapterId!,
+                });
+                getChapter();
+                showToast(getString('translation.clearChapterTranslation'));
+              } catch {
+                showToast(getString('translation.clearFailed'));
+              }
             }}
           >
             <Text style={[styles.label, { color: theme.onSurface }]}>
@@ -399,9 +409,13 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
           <TouchableOpacity
             style={styles.settingItem}
             onPress={async () => {
-              await clearTranslationCache();
-              getChapter();
-              showToast(getString('translation.clearTranslationCache'));
+              try {
+                await clearTranslationCache();
+                getChapter();
+                showToast(getString('translation.clearTranslationCache'));
+              } catch {
+                showToast(getString('translation.clearFailed'));
+              }
             }}
           >
             <Text style={[styles.label, { color: theme.onSurface }]}>

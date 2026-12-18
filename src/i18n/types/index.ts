@@ -870,6 +870,7 @@ export interface StringMap {
   'translation.underlinedText': 'string';
   'translation.textColor': 'string';
   'translation.advanced': 'string';
+  'translation.clearFailed': 'string';
   'translation.clearChapterTranslation': 'string';
   'translation.clearTranslationCache': 'string';
   'translation.translateTo': 'string';

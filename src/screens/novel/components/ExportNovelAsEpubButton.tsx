@@ -19,7 +19,6 @@ import {
   TranslateSettings,
   initialTranslateSettings,
 } from '@hooks/persisted/useTranslateSettings';
-import { getTranslationCachePath } from '@utils/translate';
 
 import ExportEpubModal, { EpubExportOptions } from './ExportEpubModal';
 
@@ -140,36 +139,24 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
         getMMKVObject<TranslateSettings>(TRANSLATE_SETTINGS) ??
         initialTranslateSettings;
 
-      const epubChapters: EpubExportChapter[] = await Promise.all(
-        chapters.map(async (chapter, index) => {
+      const epubChapters: EpubExportChapter[] = chapters.map(
+        (chapter, index) => {
           const chapterNumber = chapter.chapterNumber ?? index + 1;
           const numberedTitle = getString('novelScreen.chapterChapnum', {
             num: chapterNumber,
           });
           const sourceTitle = chapter.name?.trim();
 
-          let finalHtmlPath = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`;
-
-          if (translateSettings.translateEnabled) {
-            const cachePath = getTranslationCachePath(
-              chapter.id,
-              translateSettings.translateTargetLanguage,
-            );
-            if (await NativeFile.exists(cachePath)) {
-              finalHtmlPath = cachePath;
-            }
-          }
-
           return {
             title:
               options.includeChapterNumber && sourceTitle
                 ? `${numberedTitle} — ${sourceTitle}`
                 : sourceTitle || numberedTitle,
-            htmlPath: finalHtmlPath,
+            htmlPath: `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`,
             novelId: novel.id.toString(),
             chapterId: chapter.id.toString(),
           };
-        }),
+        },
       );
 
       backgroundTasks.enqueue({
@@ -179,6 +166,13 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
           destinationUri: resolvedDestinationUri,
           fileName,
           chapters: epubChapters,
+          translation: translateSettings.translateEnabled
+            ? {
+                pluginId: novel.pluginId,
+                language: translateSettings.translateTargetLanguage,
+                provider: translateSettings.translateProvider ?? 'gtx',
+              }
+            : undefined,
           metadata: {
             title: novel.name,
             language: 'en',

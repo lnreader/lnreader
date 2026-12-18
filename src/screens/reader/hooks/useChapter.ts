@@ -42,12 +42,12 @@ import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
 import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
+import { translateHtml, TranslateProviderConfig } from '@utils/translate';
 import {
-  translateHtml,
-  getCachedTranslation,
+  findCachedTranslation,
   saveTranslationToCache,
-  TranslateProviderConfig,
-} from '@utils/translate';
+  translationKey,
+} from '@services/translate/translationCache';
 import { getProviderApiKey } from '@hooks/persisted/useTranslateSettings';
 import { GtxCooldownError } from '@services/translate/providers/gtxQueue';
 import { useIsFocused } from '@react-navigation/native';
@@ -403,14 +403,27 @@ export default function useChapter(
   useEffect(() => () => translationRequest.current?.abort(), []);
 
   const translateChapter = useCallback(
-    async (chap: ChapterInfo, html: string, signal?: AbortSignal) => {
-      if (!translateEnabled) return html;
-      const cachedTr = await getCachedTranslation(
+    async (chap: ChapterInfo, signal?: AbortSignal) => {
+      if (!translateEnabled) return loadChapterHtml(chap);
+      const key = translationKey(
+        { id: novel.id, pluginId: novel.pluginId },
         chap.id,
-        translateTargetLanguage,
+        { translateTargetLanguage, translateProvider },
       );
+      // Dual HTML contains both texts. It can be read even if the original
+      // was never downloaded and the source is unreachable.
+      const cached = await findCachedTranslation(key);
+      if (signal?.aborted) return '';
+      if (cached) {
+        return sanitizeChapterText(
+          novel.pluginId,
+          novel.name,
+          chap.name,
+          cached.html,
+        );
+      }
+      const html = await loadChapterHtml(chap);
       if (signal?.aborted) return html;
-      if (cachedTr) return cachedTr;
       try {
         const providerId = translateProvider ?? 'gtx';
         const apiKey = getProviderApiKey(providerId);
@@ -433,11 +446,7 @@ export default function useChapter(
         );
         if (signal?.aborted) return html;
         try {
-          await saveTranslationToCache(
-            chap.id,
-            translateTargetLanguage,
-            finalText,
-          );
+          await saveTranslationToCache(key, finalText);
         } catch {
           showToast(getString('translation.saveFailed'));
         }
@@ -456,6 +465,10 @@ export default function useChapter(
       }
     },
     [
+      loadChapterHtml,
+      novel.id,
+      novel.pluginId,
+      novel.name,
       translateEnabled,
       translateTargetLanguage,
       translateProvider,
@@ -475,13 +488,15 @@ export default function useChapter(
       markChapterRequest();
 
       try {
-        // Start the text load first: it is the only thing needed to paint,
-        // but resolve DB identity before awaiting it so a stale route ID
+        // Start original-only reads immediately. For translation, resolve the
+        // database identity before looking up either text so a stale route ID
         // failing offline never masks a downloaded chapter under its new ID.
         const hadCachedRequested =
           chapterTextCache.read(requested.id) !== undefined;
-        const htmlPromise = loadChapterHtml(requested);
-        if (typeof htmlPromise !== 'string') {
+        const htmlPromise = translateEnabled
+          ? undefined
+          : loadChapterHtml(requested);
+        if (htmlPromise && typeof htmlPromise !== 'string') {
           htmlPromise.catch(() => {});
         }
         const dbChapterById = navChapter
@@ -512,18 +527,12 @@ export default function useChapter(
         }
 
         const chap = dbChapter ?? requested;
-        const original = identityChanged
-          ? await loadChapterHtml(dbChapter!)
-          : await htmlPromise;
-        if (isStale() || canCommit?.() === false) {
-          return;
-        }
-
-        let html = original;
-        if (translateEnabled) {
-          html = await translateChapter(chap, original, controller?.signal);
-          if (isStale() || canCommit?.() === false) return;
-        }
+        const html = translateEnabled
+          ? await translateChapter(chap, controller?.signal)
+          : identityChanged
+            ? await loadChapterHtml(chap)
+            : await htmlPromise!;
+        if (isStale() || canCommit?.() === false) return;
 
         documentChaptersRef.current = new Map([[chap.id, chap]]);
         documentHtmlRef.current = new Map([[chap.id, html]]);
@@ -689,8 +698,7 @@ export default function useChapter(
       if (!next) {
         return null;
       }
-      const original = await loadChapterHtml(next);
-      const html = await translateChapter(next, original, signal);
+      const html = await translateChapter(next, signal);
       if (signal?.aborted || documentChapters !== documentChaptersRef.current) {
         return null;
       }
@@ -698,7 +706,7 @@ export default function useChapter(
       documentHtmlRef.current.set(next.id, html);
       return { chapter: next, html };
     },
-    [loadChapterHtml, loadNextPageChapter, translateChapter],
+    [loadNextPageChapter, translateChapter],
   );
 
   /**

@@ -14,7 +14,7 @@ import {
   TranslateSettings,
   initialTranslateSettings,
 } from '@hooks/persisted/useTranslateSettings';
-import { getCachedTranslation } from '@utils/translate';
+import { findCachedTranslation, translationKey } from './translationCache';
 import { GtxCooldownError } from './providers/gtxQueue';
 import { translateForStorage } from './translateForStorage';
 
@@ -63,12 +63,8 @@ export const translateNovel = async (
       skipped++;
       return;
     }
-    if (
-      await getCachedTranslation(
-        chapter.id,
-        translateSettings.translateTargetLanguage,
-      )
-    ) {
+    const key = translationKey(novel, chapter.id, translateSettings);
+    if (await findCachedTranslation(key)) {
       cached++;
       return;
     }
@@ -82,15 +78,9 @@ export const translateNovel = async (
     } else {
       throw new Error('Downloaded chapter unavailable');
     }
-    await translateForStorage(
-      chapter.id,
-      text,
-      translateSettings,
-      signal,
-      message => {
-        setMeta(meta => ({ ...meta, progressText: message }));
-      },
-    );
+    await translateForStorage(key, text, translateSettings, signal, message => {
+      setMeta(meta => ({ ...meta, progressText: message }));
+    });
   };
 
   // Claim work only when a worker is ready. A long Google cooldown must never

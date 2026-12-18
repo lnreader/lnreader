@@ -1,3 +1,4 @@
+import type { TranslationKey } from '@services/translate/translationCache';
 import type { DriveFile } from '@api/drive/types';
 import type { NovelInfo } from '@database/types';
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
@@ -70,6 +71,7 @@ export type EpubExportData = {
   novelName: string;
   metadata: EpubExportMetadata;
   chapters: EpubExportChapter[];
+  translation?: Pick<TranslationKey, 'pluginId' | 'language' | 'provider'>;
   destinationUri: string;
   fileName: string;
 };

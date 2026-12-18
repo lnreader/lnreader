@@ -1007,6 +1007,7 @@
     "underlinedText": "Underlined Text",
     "textColor": "Text Color",
     "advanced": "Advanced",
+    "clearFailed": "Could not clear all selected translations. Try again.",
     "clearChapterTranslation": "Clear Chapter Translation",
     "clearTranslationCache": "Clear Translation Cache",
     "translateTo": "Translate to %{language}",

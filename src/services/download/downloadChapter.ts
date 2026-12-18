@@ -24,7 +24,10 @@ import {
   TranslateSettings,
   initialTranslateSettings,
 } from '@hooks/persisted/useTranslateSettings';
-import { getCachedTranslation } from '@utils/translate';
+import {
+  findCachedTranslation,
+  translationKey,
+} from '@services/translate/translationCache';
 import { translateForStorage } from '@services/translate/translateForStorage';
 
 const createChapterFolder = async (
@@ -147,16 +150,15 @@ async function translateDownloadedChapter(
   signal: AbortSignal,
   onWait: (message: string) => void,
 ) {
-  if (await getCachedTranslation(chapterId, settings.translateTargetLanguage)) {
-    return;
-  }
   const chapter = await getChapter(chapterId);
   const novel = chapter && (await getNovelById(chapter.novelId));
   if (!chapter || !novel) throw new Error('Downloaded chapter unavailable');
+  const key = translationKey(novel, chapterId, settings);
+  if (await findCachedTranslation(key)) return;
   const path = `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapterId}/index.html`;
   const html = await NativeFile.readFile(path);
   checkRunning(signal);
-  await translateForStorage(chapterId, html, settings, signal, onWait);
+  await translateForStorage(key, html, settings, signal, onWait);
 }
 
 const isRateLimitError = (error: unknown): boolean => {

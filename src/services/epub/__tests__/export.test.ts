@@ -1,3 +1,4 @@
+import { NOVEL_STORAGE } from '@utils/Storages';
 import NativeFile from '@modules/native-file';
 import { epub } from '@modules/nitro-epub';
 import type {
@@ -68,6 +69,39 @@ describe('exportEpub', () => {
     });
     jest.mocked(NativeFile.exists).mockResolvedValue(true);
     jest.mocked(NativeFile.unlink).mockResolvedValue(undefined);
+  });
+
+  it('uses scoped and old translations at export time and falls back to the original for missing chapters', async () => {
+    const root = NOVEL_STORAGE + '/translation_cache';
+    const scoped = root + '/v2/source/1/1/ar.gtx.html';
+    const legacy = root + '/2_ar.html';
+    const original = '/novels/1/3/index.html';
+    const files = new Map([
+      [scoped, '<p class="translated-text">مرحبا</p>'],
+      [legacy, '<p class="translated-text">كتاب</p>'],
+    ]);
+    jest.mocked(NativeFile.exists).mockImplementation(async p => files.has(p));
+    jest
+      .mocked(NativeFile.readFile)
+      .mockImplementation(async p => files.get(p) ?? '');
+    jest.mocked(NativeFile.mkdir).mockRejectedValueOnce(new Error('No space'));
+    const chapters = [1, 2, 3].map(id => ({
+      ...data.chapters[0],
+      chapterId: String(id),
+      htmlPath: '/novels/1/' + id + '/index.html',
+    }));
+    const progress = createProgressUpdater();
+    await exportEpub(
+      {
+        ...data,
+        chapters,
+        translation: { pluginId: 'source', language: 'ar', provider: 'gtx' },
+      },
+      progress.updateProgress,
+    );
+    const sent = jest.mocked(epub.exportEpub).mock.calls.at(-1)![1];
+    expect(sent.map(ch => ch.htmlPath)).toEqual([scoped, legacy, original]);
+    expect(chapters[0].htmlPath).toBe(data.chapters[0].htmlPath);
   });
 
   it('replaces the named destination through NativeFile', async () => {

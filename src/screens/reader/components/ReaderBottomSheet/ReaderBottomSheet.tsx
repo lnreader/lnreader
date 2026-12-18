@@ -235,6 +235,7 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
 
 interface ReaderBottomSheetV2Props {
   bottomSheetRef: RefObject<BottomSheetRef | null>;
+  novel: { id: number; pluginId: string };
   chapterId?: number;
   getChapter: () => void;
 }
@@ -252,6 +253,7 @@ const renderLazyPlaceholder = () => <View style={styles.flex} />;
 
 const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
   bottomSheetRef,
+  novel,
   chapterId,
   getChapter,
 }) => {
@@ -276,6 +278,7 @@ const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
           return (
             <TranslateTab
               scrollRef={scrollRef}
+              novel={novel}
               chapterId={chapterId}
               getChapter={getChapter}
             />
@@ -284,7 +287,7 @@ const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
           return <TTSTab scrollRef={scrollRef} />;
       }
     },
-    [register, chapterId, getChapter],
+    [register, novel, chapterId, getChapter],
   );
 
   const renderTabBar = useCallback(

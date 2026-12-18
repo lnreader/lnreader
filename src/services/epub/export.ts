@@ -1,3 +1,4 @@
+import { findCachedTranslation } from '@services/translate/translationCache';
 import NativeFile from '@modules/native-file';
 import { epub } from '@modules/nitro-epub';
 
@@ -19,11 +20,30 @@ const sanitizeEpubFileName = (fileName: string) => {
 
 const PROGRESS_UPDATE_INTERVAL_MS = 250;
 
+// Resolve paths in the worker after queueing. Keep only one chapter of
+// translation HTML in memory and never contact a translation provider.
+async function resolveExportChapters({
+  chapters,
+  translation,
+}: EpubExportData) {
+  if (!translation) return chapters;
+  const result: EpubExportData['chapters'] = [];
+  for (const chapter of chapters) {
+    const cached = await findCachedTranslation({
+      ...translation,
+      novelId: Number(chapter.novelId),
+      chapterId: Number(chapter.chapterId),
+    });
+    result.push(cached ? { ...chapter, htmlPath: cached.path } : chapter);
+  }
+  return result;
+}
+
 export const exportEpub = async (
   data: EpubExportData,
   updateProgress: TaskProgressUpdater,
 ) => {
-  const { chapters, destinationUri, fileName, metadata } = data;
+  const { destinationUri, fileName, metadata } = data;
   const tempEpubPath = `${
     NativeFile.ExternalCachesDirectoryPath
   }/epub-export-${Date.now()}.epub`;
@@ -37,6 +57,7 @@ export const exportEpub = async (
       progressText: getString('novelScreen.epub.preparingExport'),
     }));
 
+    const chapters = await resolveExportChapters(data);
     const result = await epub.exportEpub(
       metadata,
       chapters,
