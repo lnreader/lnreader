@@ -199,8 +199,7 @@ const updateNovel = async (
   if (pluginId === LOCAL_PLUGIN_ID) {
     return;
   }
-  const { downloadNewChapters, refreshNovelMetadata, enqueue, manual } =
-    options;
+  const { downloadNewChapters, refreshNovelMetadata, enqueue } = options;
 
   const { totalPages: oldTotalPages, totalChapters: oldTotalChapters } =
     await getStoredNovelCounts(novelId);
@@ -265,10 +264,12 @@ const updateNovel = async (
     }
   }
 
-  // A novel's first fetch is its back catalogue, not a release
+  // A novel's first fetch is its back catalogue, not a release.
+  // Read options.manual at schedule time so a manual refresh coalesced onto
+  // an in-flight background fetch still triggers schedule recomputation.
   await updateNovelSchedule(novelId, {
     foundRelease: oldTotalChapters > 0 && newChapters > 0,
-    manual,
+    manual: options.manual,
   });
   markNovelRefreshed(pluginId, novelPath);
 };

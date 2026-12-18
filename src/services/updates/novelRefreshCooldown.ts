@@ -8,6 +8,12 @@ type RefreshTimestampMap = Record<string, number>;
 const getNovelKey = (pluginId: string, novelPath: string): string =>
   `${pluginId}\0${novelPath}`;
 
+const isWithinCooldown = (ts: unknown, now: number): ts is number =>
+  typeof ts === 'number' &&
+  Number.isFinite(ts) &&
+  now - ts >= 0 &&
+  now - ts < AUTO_REFRESH_COOLDOWN_MS;
+
 const readTimestamps = (): RefreshTimestampMap => {
   try {
     const raw = MMKVStorage.getString(NOVEL_REFRESH_TIMESTAMPS_KEY);
@@ -28,32 +34,20 @@ export const isNovelRecentlyRefreshed = (
   pluginId: string,
   novelPath: string,
   now: number = Date.now(),
-  cooldownMs: number = AUTO_REFRESH_COOLDOWN_MS,
 ): boolean => {
   const last = readTimestamps()[getNovelKey(pluginId, novelPath)];
-  return (
-    typeof last === 'number' &&
-    Number.isFinite(last) &&
-    now - last >= 0 &&
-    now - last < cooldownMs
-  );
+  return isWithinCooldown(last, now);
 };
 
 export const markNovelRefreshed = (
   pluginId: string,
   novelPath: string,
   now: number = Date.now(),
-  cooldownMs: number = AUTO_REFRESH_COOLDOWN_MS,
 ): void => {
   const current = readTimestamps();
   const next: RefreshTimestampMap = {};
   for (const [key, ts] of Object.entries(current)) {
-    if (
-      typeof ts === 'number' &&
-      Number.isFinite(ts) &&
-      now - ts >= 0 &&
-      now - ts < cooldownMs
-    ) {
+    if (isWithinCooldown(ts, now)) {
       next[key] = ts;
     }
   }

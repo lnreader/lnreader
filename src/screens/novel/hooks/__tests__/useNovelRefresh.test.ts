@@ -167,10 +167,7 @@ describe('useNovelRefresh', () => {
         manual: false,
       },
     );
-    expect(mockMarkNovelRefreshed).toHaveBeenCalledWith(
-      novel.pluginId,
-      novel.path,
-    );
+    expect(mockMarkNovelRefreshed).not.toHaveBeenCalled();
     expect(result.current.updating).toBe(false);
 
     await act(async () => {
@@ -179,6 +176,7 @@ describe('useNovelRefresh', () => {
     });
 
     expect(reloadNovel).toHaveBeenCalledTimes(1);
+    expect(reloadNovel).toHaveBeenCalledWith({ silent: true });
     expect(refetchLibrary).toHaveBeenCalledTimes(1);
     expect(mockShowToast).not.toHaveBeenCalled();
   });
@@ -235,7 +233,7 @@ describe('useNovelRefresh', () => {
     expect(mockUpdateNovel).not.toHaveBeenCalled();
   });
 
-  it('swallows background auto-refresh errors silently while keeping cooldown stamped', async () => {
+  it('swallows background auto-refresh errors silently without stamping cooldown', async () => {
     mockUpdateNovel.mockRejectedValueOnce(new Error('network down'));
 
     renderHook(() =>
@@ -251,10 +249,7 @@ describe('useNovelRefresh', () => {
 
     await act(flushPromises);
 
-    expect(mockMarkNovelRefreshed).toHaveBeenCalledWith(
-      novel.pluginId,
-      novel.path,
-    );
+    expect(mockMarkNovelRefreshed).not.toHaveBeenCalled();
     expect(reloadNovel).not.toHaveBeenCalled();
     expect(mockShowToast).not.toHaveBeenCalled();
   });
@@ -334,6 +329,7 @@ describe('useNovelRefresh', () => {
     );
 
     expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNovel.mock.calls[0][3].manual).toBe(false);
 
     let manualPromise!: Promise<void>;
     act(() => {
@@ -342,13 +338,18 @@ describe('useNovelRefresh', () => {
 
     expect(result.current.updating).toBe(true);
     expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNovel.mock.calls[0][3].manual).toBe(true);
 
     await act(async () => {
       resolveUpdate();
       await manualPromise;
+      await flushPromises();
     });
 
     expect(result.current.updating).toBe(false);
+    expect(reloadNovel).toHaveBeenCalledTimes(1);
+    expect(reloadNovel).toHaveBeenCalledWith(undefined);
+    expect(refetchLibrary).toHaveBeenCalledTimes(1);
     expect(mockShowToast).toHaveBeenCalledWith('novelScreen.updatedToast');
 
     // Subsequent manual refresh still runs even when recently refreshed.

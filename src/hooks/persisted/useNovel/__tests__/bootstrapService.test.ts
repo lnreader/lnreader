@@ -1,5 +1,9 @@
 import '../../../__tests__/mocks';
-import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
+import {
+  CHAPTER_BATCH_SIZE,
+  ChapterFilterKey,
+  ChapterOrderKey,
+} from '@database/constants';
 import { ChapterInfo, DBNovelInfo } from '@database/types';
 import { ChapterRow } from '@database/schema';
 import {
@@ -798,6 +802,84 @@ describe('bootstrapService.reloadLoadedChapters', () => {
       batch: 0,
       total: 0,
       totalChapters: 400,
+    });
+  });
+});
+
+describe('bootstrapService.bootstrapNovelAsync loadedBatch', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setupDbFirstSuccess();
+  });
+
+  it('preserves loadedBatch up to the available total batches when reloading', async () => {
+    const totalChapters = CHAPTER_BATCH_SIZE * 3;
+    mockGetChapterCount.mockResolvedValue(totalChapters);
+    mockGetPageChapters.mockResolvedValue(mockChapters);
+
+    const service = createBootstrapService();
+    const result = await service.bootstrapNovelAsync({
+      novel: mockNovel,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      loadedBatch: 2,
+    });
+
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      mockNovel.id,
+      settingsSort,
+      settingsFilter,
+      '1',
+      undefined,
+      3 * CHAPTER_BATCH_SIZE,
+      undefined,
+    );
+    expect(mockGetPageChaptersBatched).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      batchInformation: {
+        batch: 2,
+        total: 2,
+        totalChapters,
+      },
+    });
+  });
+
+  it('clamps loadedBatch when it exceeds the current total batches', async () => {
+    const totalChapters = CHAPTER_BATCH_SIZE * 2;
+    mockGetChapterCount.mockResolvedValue(totalChapters);
+    mockGetPageChapters.mockResolvedValue(mockChapters);
+
+    const service = createBootstrapService();
+    const result = await service.bootstrapNovelAsync({
+      novel: mockNovel,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+      loadedBatch: 5,
+    });
+
+    expect(mockGetPageChapters).toHaveBeenCalledWith(
+      mockNovel.id,
+      settingsSort,
+      settingsFilter,
+      '1',
+      undefined,
+      2 * CHAPTER_BATCH_SIZE,
+      undefined,
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      batchInformation: {
+        batch: 1,
+        total: 1,
+        totalChapters,
+      },
     });
   });
 });

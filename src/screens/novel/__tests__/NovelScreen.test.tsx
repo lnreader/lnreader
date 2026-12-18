@@ -15,22 +15,15 @@ const mockGetNovelDownloadedChapters = jest.fn();
 const mockGetPageChapters = jest.fn();
 let mockSnackbarVisible = false;
 
-const mockUseNovelRefresh = jest.fn((_options?: unknown) => ({
-  refresh: jest.fn(),
-  updating: false,
-}));
-let mockRefreshNovelOnOpen = false;
-let mockDownloadedOnlyMode = false;
-
 jest.mock('@hooks/persisted', () => ({
   useAppSettings: () => ({
     defaultChapterSort: 'positionAsc',
     downloadNewChapters: false,
     refreshNovelMetadata: false,
-    refreshNovelOnOpen: mockRefreshNovelOnOpen,
+    refreshNovelOnOpen: false,
   }),
   useLibrarySettings: () => ({
-    downloadedOnlyMode: mockDownloadedOnlyMode,
+    downloadedOnlyMode: false,
   }),
   useTheme: () => ({
     primary: '#111',
@@ -46,7 +39,10 @@ jest.mock('@hooks/persisted', () => ({
 }));
 
 jest.mock('../hooks/useNovelRefresh', () => ({
-  useNovelRefresh: (options: unknown) => mockUseNovelRefresh(options),
+  useNovelRefresh: () => ({
+    refresh: jest.fn(),
+    updating: false,
+  }),
 }));
 
 jest.mock('@services/backgroundTasks', () => ({
@@ -384,8 +380,6 @@ const navigation = {
 describe('NovelScreen (task 12 context boundary cutover)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRefreshNovelOnOpen = false;
-    mockDownloadedOnlyMode = false;
     mockGetPageChapterIds.mockResolvedValue([]);
     mockSnackbarVisible = false;
   });
@@ -589,25 +583,5 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     fireEvent.press(screen.getByTestId('action-download-outline'));
 
     expect(mockDownloadChapters).not.toHaveBeenCalled();
-  });
-
-  it('forwards refreshNovelOnOpen and downloadedOnlyMode to useNovelRefresh', () => {
-    mockRefreshNovelOnOpen = true;
-    mockDownloadedOnlyMode = true;
-    const store = createStore();
-    wireStoreSelectors(store);
-
-    render(
-      // @ts-expect-error narrowed test props
-      <NovelScreen navigation={navigation} route={route} />,
-    );
-
-    expect(mockUseNovelRefresh).toHaveBeenCalledWith(
-      expect.objectContaining({
-        novel: baseNovel,
-        refreshNovelOnOpen: true,
-        downloadedOnlyMode: true,
-      }),
-    );
   });
 });

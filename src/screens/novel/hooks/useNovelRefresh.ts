@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NovelInfo } from '@database/types';
 import { BackgroundTaskEnqueuer } from '@services/backgroundTasks';
-import { updateNovel } from '@services/updates/LibraryUpdateQueries';
 import {
-  isNovelRecentlyRefreshed,
-  markNovelRefreshed,
-} from '@services/updates/novelRefreshCooldown';
+  updateNovel,
+  type UpdateNovelOptions,
+} from '@services/updates/LibraryUpdateQueries';
+import { isNovelRecentlyRefreshed } from '@services/updates/novelRefreshCooldown';
+import type { RefreshNovelOptions } from '@hooks/persisted/useNovel/store/novelStore.types';
 import { LOCAL_PLUGIN_ID } from '@plugins/pluginManager';
 import { getString } from '@i18n/translations';
 import { showToast } from '@utils/showToast';
@@ -18,7 +19,14 @@ interface UseNovelRefreshOptions {
   refreshNovelOnOpen?: boolean;
   downloadedOnlyMode?: boolean;
   enqueue: BackgroundTaskEnqueuer;
-  reloadNovel: () => Promise<void>;
+  reloadNovel: (options?: RefreshNovelOptions) => Promise<void>;
+}
+
+interface InFlightUpdateEntry {
+  novelId: number;
+  promise: Promise<void>;
+  options: UpdateNovelOptions;
+  upgradedToManual: boolean;
 }
 
 export const useNovelRefresh = ({
@@ -33,10 +41,7 @@ export const useNovelRefresh = ({
   const [updating, setUpdating] = useState(false);
   const { refetchLibrary } = useLibraryActions();
   const mountedRef = useRef(true);
-  const inFlightRef = useRef<{
-    novelId: number;
-    promise: Promise<void>;
-  } | null>(null);
+  const inFlightRef = useRef<InFlightUpdateEntry | null>(null);
   const autoRefreshedNovelIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -46,28 +51,52 @@ export const useNovelRefresh = ({
     };
   }, []);
 
-  const startUpdate = useCallback(
-    (targetNovel: NovelInfo, manual: boolean): Promise<void> => {
-      if (inFlightRef.current?.novelId === targetNovel.id) {
-        return inFlightRef.current.promise;
+  const reloadAfterUpdate = useCallback(
+    async (targetNovel: NovelInfo, options?: RefreshNovelOptions) => {
+      if (!mountedRef.current) {
+        return;
       }
+      await Promise.all([
+        reloadNovel(options),
+        targetNovel.inLibrary ? refetchLibrary() : Promise.resolve(),
+      ]);
+    },
+    [refetchLibrary, reloadNovel],
+  );
+
+  const startUpdate = useCallback(
+    (targetNovel: NovelInfo, manual: boolean): InFlightUpdateEntry => {
+      if (inFlightRef.current?.novelId === targetNovel.id) {
+        if (manual) {
+          inFlightRef.current.options.manual = true;
+          inFlightRef.current.upgradedToManual = true;
+        }
+        return inFlightRef.current;
+      }
+      const updateOptions: UpdateNovelOptions = {
+        downloadNewChapters,
+        refreshNovelMetadata,
+        enqueue,
+        manual,
+      };
       const promise = updateNovel(
         targetNovel.pluginId,
         targetNovel.path,
         targetNovel.id,
-        {
-          downloadNewChapters,
-          refreshNovelMetadata,
-          enqueue,
-          manual,
-        },
+        updateOptions,
       ).finally(() => {
         if (inFlightRef.current?.promise === promise) {
           inFlightRef.current = null;
         }
       });
-      inFlightRef.current = { novelId: targetNovel.id, promise };
-      return promise;
+      const entry: InFlightUpdateEntry = {
+        novelId: targetNovel.id,
+        promise,
+        options: updateOptions,
+        upgradedToManual: false,
+      };
+      inFlightRef.current = entry;
+      return entry;
     },
     [downloadNewChapters, enqueue, refreshNovelMetadata],
   );
@@ -90,27 +119,21 @@ export const useNovelRefresh = ({
       return;
     }
 
-    // Stamp before fetching so offline/blocked opens do not retry on every open.
-    markNovelRefreshed(novel.pluginId, novel.path);
-
     const targetNovel = novel;
-    void startUpdate(targetNovel, false)
+    const entry = startUpdate(targetNovel, false);
+    void entry.promise
       .then(async () => {
-        if (!mountedRef.current) {
+        if (entry.upgradedToManual) {
           return;
         }
-        await Promise.all([
-          reloadNovel(),
-          targetNovel.inLibrary ? refetchLibrary() : Promise.resolve(),
-        ]);
+        await reloadAfterUpdate(targetNovel, { silent: true });
       })
       .catch(() => {});
   }, [
     downloadedOnlyMode,
     novel,
-    refetchLibrary,
     refreshNovelOnOpen,
-    reloadNovel,
+    reloadAfterUpdate,
     startUpdate,
   ]);
 
@@ -121,14 +144,8 @@ export const useNovelRefresh = ({
 
     setUpdating(true);
     try {
-      await startUpdate(novel, true);
-      if (!mountedRef.current) {
-        return;
-      }
-      await Promise.all([
-        reloadNovel(),
-        novel.inLibrary ? refetchLibrary() : Promise.resolve(),
-      ]);
+      await startUpdate(novel, true).promise;
+      await reloadAfterUpdate(novel);
       if (mountedRef.current) {
         showToast(getString('novelScreen.updatedToast', { name: novel.name }));
       }
@@ -145,7 +162,7 @@ export const useNovelRefresh = ({
         setUpdating(false);
       }
     }
-  }, [novel, refetchLibrary, reloadNovel, startUpdate, updating]);
+  }, [novel, reloadAfterUpdate, startUpdate, updating]);
 
   return { updating, refresh };
 };
