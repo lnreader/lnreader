@@ -83,13 +83,24 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
           test -x "$tools"
-          certs="$("$tools" verify --print-certs "$apk")"
+          "$tools" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
+          # Build Tools 37 labels signers by signature scheme. Check every
+          # distinct certificate digest without relying on the signer label.
+          actual="$(awk '/ certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/apk-certs.txt" | sort -u)"
           # Public certificate fingerprint of this fork's existing Expo release builds.
           expected=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
-          grep -Fxi "Signer #1 certificate SHA-256 digest: $expected" <<< "$certs"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::The APK signing certificate does not match the local LNReader release."
+            exit 1
+          fi
           badging="$("$(dirname "$tools")/aapt" dump badging "$apk")"
+          package="$(grep '^package:' <<< "$badging")"
+          echo "$package"
           version_code="$(node -p "require('./app.json').expo.android.versionCode")"
-          grep -F "package: name='com.rajarsheechatterjee.LNReader' versionCode='$version_code'" <<< "$badging"
+          if [[ "$package" != *"name='com.rajarsheechatterjee.LNReader'"* || "$package" != *" versionCode='$version_code'"* ]]; then
+            echo "::error::The APK package or version code does not match the LNReader release."
+            exit 1
+          fi
           version="$(node -p "require('./app.json').expo.version")"
           file="LNReader-${version}-translation-${GITHUB_SHA::8}.apk"
           mv "$apk" "$file"
