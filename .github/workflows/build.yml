@@ -206,3 +206,85 @@ jobs:
             --header "Content-Type: application/json" \
             --data "$payload" \
             "$DISCORD_WEBHOOK_URL"
+
+  build-ios:
+    name: Unsigned IPA
+    needs: check-preview
+    if: needs.check-preview.outputs.should-build == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # CocoaPods needs a UTF-8 locale
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set Up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set Up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Configure Release Environment
+        env:
+          MYANIMELIST_CLIENT_ID: ${{ vars.MYANIMELIST_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ vars.ANILIST_CLIENT_ID }}
+        run: |
+          pnpm generate:env:release \
+            --build-type "GitHub Action" \
+            --node-env "production"
+
+      - name: Generate Native iOS Project
+        run: |
+          pnpm exec expo prebuild \
+            --platform ios \
+            --clean \
+            --non-interactive
+
+      - name: Build Unsigned IPA
+        working-directory: ios
+        run: |
+          short_sha="${GITHUB_SHA::8}"
+          ipa_name="LNReader-r${GITHUB_RUN_NUMBER}-${short_sha}-unsigned.ipa"
+
+          xcodebuild \
+            -workspace LNReader.xcworkspace \
+            -scheme LNReader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/LNReader.app build/ipa/Payload/
+          (cd build/ipa && zip -qry "../$ipa_name" Payload)
+
+          echo "PRERELEASE_ARTIFACT_NAME=LNReader-${short_sha}-ios" >> "$GITHUB_ENV"
+          echo "PRERELEASE_IPA_PATH=ios/build/$ipa_name" >> "$GITHUB_ENV"
+
+      - name: Upload Unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PRERELEASE_ARTIFACT_NAME }}
+          path: ${{ env.PRERELEASE_IPA_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

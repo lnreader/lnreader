@@ -17,4 +17,5 @@ onlyBuiltDependencies:
   - protobufjs
 
 patchedDependencies:
+  '@op-engineering/op-sqlite@15.2.14': patches/@op-engineering__op-sqlite@15.2.14.patch
   expo-screen-capture@58.0.6: patches/expo-screen-capture@58.0.6.patch
