@@ -91,6 +91,7 @@ export interface Category {
 export interface NovelCategory {
   novelId: number;
   categoryId: number;
+  pinned?: boolean;
 }
 
 export interface CCategory extends Category {
@@ -137,6 +138,7 @@ export interface RestoredNovelMapping {
 
 export interface BackupCategory extends Category {
   novelIds: number[];
+  pinnedNovelIds?: number[];
 }
 
 export interface Repository {

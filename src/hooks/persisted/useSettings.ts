@@ -94,7 +94,6 @@ export interface AppSettings {
    * Library settings
    */
 
-  downloadedOnlyMode: boolean;
   useLibraryFAB: boolean;
 
   /**
@@ -341,7 +340,6 @@ const initialAppSettings: AppSettings = {
    * Library settings
    */
 
-  downloadedOnlyMode: false,
   useLibraryFAB: false,
 
   /**
@@ -453,6 +451,11 @@ export const useAppSettings = () => {
 
   return {
     ...appSettings,
+    // Settings saved before time tracking existed lack this key, which would
+    // read as "off". Backfill only this one: `inactivityTimeoutMs: undefined`
+    // is a real value ("never"), so the other defaults must not be merged in.
+    timeTrackingEnabled:
+      appSettings.timeTrackingEnabled ?? initialAppSettings.timeTrackingEnabled,
     setAppSettings,
   };
 };

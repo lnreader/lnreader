@@ -313,6 +313,28 @@ describe('runDatabaseBootstrap', () => {
 });
 
 describe('production migrations', () => {
+  it('adds an unpinned flag to every existing NovelCategory row', () => {
+    const sqlite = open({ name: ':memory:' });
+    try {
+      sqlite.executeSync(
+        'CREATE TABLE NovelCategory (id integer PRIMARY KEY AUTOINCREMENT NOT NULL, novelId integer NOT NULL, categoryId integer NOT NULL)',
+      );
+      sqlite.executeSync(
+        'INSERT INTO NovelCategory (novelId, categoryId) VALUES (1, 1), (2, 1), (1, 3)',
+      );
+
+      sqlite.executeSync(
+        migrations.migrations['20261217210358_panoramic_iron_monger'],
+      );
+
+      const rows = sqlite.executeSync('SELECT pinned FROM NovelCategory').rows;
+      expect(rows).toHaveLength(3);
+      expect(rows.every(row => row.pinned === 0)).toBe(true);
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it('rebuilds novel counters with one scan of the Chapter snapshot', () => {
     const sqlite = open({ name: ':memory:' });
     try {
@@ -813,6 +835,7 @@ describe('production migrations', () => {
         '20261122122157_open_dexter_bennett',
         '20261201101744_downloaded_chapter_index',
         '20261207194930_blushing_barracuda',
+        '20261217210358_panoramic_iron_monger',
       ]);
       expect(
         sqlite

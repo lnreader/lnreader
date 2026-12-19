@@ -8,14 +8,10 @@ import {
   ViewStyle,
 } from 'react-native';
 import MaterialIcon from '@react-native-vector-icons/material-design-icons';
-import {
-  Host,
-  ListItem as ComposeListItem,
-  Text as ComposeText,
-} from '@expo/ui/jetpack-compose';
 
 import { ThemeColors } from '@theme/types';
-import { ListSlot, ListSlotContent } from './ListSlot';
+import ListItemContent from './ListItemContent';
+import type { ListSlotContent } from './ListSlot';
 
 const Section = ({ children }: { children: ReactNode }) => (
   <View style={styles.listSection}>{children}</View>
@@ -87,48 +83,15 @@ const Item: React.FC<ItemProps> = ({
         pointerEvents="none"
         style={description ? styles.twoLineItem : styles.oneLineItem}
       >
-        <Host matchContents={{ vertical: true }}>
-          <ComposeListItem
-            colors={{
-              // Transparent so the screen background and the Pressable
-              // ripple behind the Compose view stay visible.
-              containerColor: 'transparent',
-              contentColor: headlineColor,
-              supportingContentColor: supportingColor,
-              leadingContentColor: iconColor,
-              trailingContentColor: iconColor,
-            }}
-          >
-            <ComposeListItem.HeadlineContent>
-              <ComposeText
-                color={headlineColor}
-                style={{ typography: 'bodyLarge' }}
-              >
-                {title}
-              </ComposeText>
-            </ComposeListItem.HeadlineContent>
-            {description ? (
-              <ComposeListItem.SupportingContent>
-                <ComposeText
-                  color={supportingColor}
-                  style={{ typography: 'bodyMedium' }}
-                >
-                  {description}
-                </ComposeText>
-              </ComposeListItem.SupportingContent>
-            ) : null}
-            {leading ? (
-              <ComposeListItem.LeadingContent>
-                <ListSlot content={leading} color={iconColor} />
-              </ComposeListItem.LeadingContent>
-            ) : null}
-            {right ? (
-              <ComposeListItem.TrailingContent>
-                <ListSlot content={right} color={iconColor} />
-              </ComposeListItem.TrailingContent>
-            ) : null}
-          </ComposeListItem>
-        </Host>
+        <ListItemContent
+          title={title}
+          description={description}
+          leading={leading}
+          trailing={right}
+          headlineColor={headlineColor}
+          supportingColor={supportingColor}
+          iconColor={iconColor}
+        />
       </View>
     </Pressable>
   );

@@ -1,4 +1,4 @@
-import { NativeModule, requireNativeModule } from 'expo-modules-core';
+import { NativeModule, requireOptionalNativeModule } from 'expo-modules-core';
 
 export type NativeShareReceiverEvents = {
   SharedText: (payload: { text: string }) => void;
@@ -11,6 +11,7 @@ declare class NativeShareReceiverModule extends NativeModule<NativeShareReceiver
   stageOpenedEpub(uri: string): Promise<{ uri: string; filename: string }>;
 }
 
-export default requireNativeModule<NativeShareReceiverModule>(
+// Android-only, null elsewhere
+export default requireOptionalNativeModule<NativeShareReceiverModule>(
   'NativeShareReceiver',
 );

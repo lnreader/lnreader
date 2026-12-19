@@ -8,11 +8,11 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { Host, TriStateCheckbox } from '@expo/ui/jetpack-compose';
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
 import { getString } from '@i18n/translations';
 
 import { ThemeColors } from '../../theme/types';
+import CheckboxIndicator from './CheckboxIndicator';
 
 interface CheckboxProps {
   label: string;
@@ -64,26 +64,13 @@ export const Checkbox: React.FC<CheckboxProps> = ({
           size={24}
         />
       ) : (
-        <Host matchContents>
-          <TriStateCheckbox
-            state={
-              status === 'indeterminate'
-                ? 'indeterminate'
-                : status
-                  ? 'on'
-                  : 'off'
-            }
-            enabled={!disabled}
-            colors={{
-              checkedColor: theme.primary,
-              uncheckedColor: theme.onSurfaceVariant,
-              checkmarkColor: theme.onPrimary,
-              disabledCheckedColor: theme.onSurfaceDisabled,
-              disabledUncheckedColor: theme.onSurfaceDisabled,
-              disabledIndeterminateColor: theme.onSurfaceDisabled,
-            }}
-          />
-        </Host>
+        <CheckboxIndicator
+          state={
+            status === 'indeterminate' ? 'indeterminate' : status ? 'on' : 'off'
+          }
+          disabled={disabled}
+          theme={theme}
+        />
       )}
     </View>
     <View style={styles.textContainer}>

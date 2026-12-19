@@ -2,6 +2,7 @@ import NativeBackgroundTasks, {
   type NativeBackgroundTaskRecord,
 } from '@modules/native-background-tasks';
 import { initializeDatabase } from '@database/db';
+import { InProcessBackgroundTasks } from '@modules/native-background-tasks/src/InProcessBackgroundTasks';
 import { initializeInstalledPlugins } from '@plugins/pluginManager';
 import { backgroundTasks } from '../backgroundTasks';
 import { runHeadlessBackgroundTask } from '../headlessTask';
@@ -11,6 +12,18 @@ jest.mock('@modules/native-background-tasks', () => ({
   default: {
     fail: jest.fn().mockResolvedValue(undefined),
     getTask: jest.fn(),
+  },
+}));
+
+jest.mock('react-native-mmkv', () => ({
+  createMMKV: () => {
+    const data = new Map<string, string>();
+    return {
+      getAllKeys: () => [...data.keys()],
+      getString: (key: string) => data.get(key),
+      set: (key: string, value: string) => data.set(key, value),
+      remove: (key: string) => data.delete(key),
+    };
   },
 }));
 
@@ -46,6 +59,33 @@ const createRecord = (
 describe('runHeadlessBackgroundTask', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('passes the current attempt from the in-process runner to the shared worker', async () => {
+    jest.useFakeTimers();
+    try {
+      const queue = new InProcessBackgroundTasks();
+      jest
+        .mocked(NativeBackgroundTasks.getTask)
+        .mockImplementationOnce(id => queue.getTask(id));
+      const task = {
+        name: 'TRANSLATE_NOVEL',
+        data: { novelId: 1, novelName: 'Book', chapterIds: [2] },
+      };
+      queue.setRunner(runHeadlessBackgroundTask);
+      const id = await queue.enqueue(
+        task.name,
+        JSON.stringify(task),
+        'Book',
+        '',
+        true,
+        'translation',
+      );
+      await jest.advanceTimersByTimeAsync(1);
+      expect(backgroundTasks.run).toHaveBeenCalledWith(id, task, undefined, 1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('loads the persisted task using its ID and attempt', async () => {

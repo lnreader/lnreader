@@ -7,6 +7,7 @@
  *   (`formatDate`, `getString`), and that `toChapterRow` /
  *   `buildChapterRowFormat` produce the inputs the fixture hands native;
  * - ChapterRowFormatterParityTest.kt checks native output against the same file.
+ * - chapterRowFormatter.ts, the iOS formatter, is checked here too
  *
  * Regenerate after changing cases or strings:
  *   UPDATE_CHAPTER_ROW_FIXTURE=1 pnpm exec jest --selectProjects rn -- chapterRowFormatParity
@@ -17,6 +18,8 @@ import dayjs from 'dayjs';
 import type { ChapterInfo } from '@database/types';
 import { getString } from '@i18n/translations';
 import { formatDate, type DateFormat } from '@utils/dateFormat';
+// The @modules alias only reaches the index file
+import { createChapterRowFormatter } from '../../../../modules/nitro-chapter-list/src/ios/chapterRowFormatter';
 import {
   buildChapterRowFormat,
   type ChapterRowSettings,
@@ -239,6 +242,36 @@ describe('chapter row format parity fixture', () => {
           ? expected.valueOf()
           : undefined,
       );
+    }
+  });
+
+  it('renders the same rows with the iOS formatter', () => {
+    const now = new Date(fixture.now).getTime();
+    for (const testCase of fixture.cases) {
+      const formatter = createChapterRowFormatter(
+        {
+          ...fixture.baseFormat,
+          showChapterTitles: testCase.settings.showChapterTitles,
+          dateFormat: testCase.settings.dateFormat,
+          relativeDates: testCase.settings.relativeTimestamps,
+        },
+        () => now,
+      );
+      const row = {
+        ...testCase.row,
+        releaseTime: testCase.releaseLocal
+          ? new Date(testCase.releaseLocal).getTime()
+          : undefined,
+      };
+      expect({
+        name: testCase.name,
+        title: formatter.title(row),
+        subtitle: formatter.subtitle(row),
+      }).toEqual({
+        name: testCase.name,
+        title: testCase.title,
+        subtitle: testCase.subtitle,
+      });
     }
   });
 

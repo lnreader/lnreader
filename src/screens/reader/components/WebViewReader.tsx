@@ -13,6 +13,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import WebView from 'react-native-webview';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import color from 'color';
 
@@ -67,7 +68,12 @@ import {
 } from '../utils/ttsControllerPosition';
 import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
 import { createReaderLinkHandlers } from '../utils/handleReaderLink';
+import { inlineReaderAssets } from '../utils/readerAssets';
 import { recordNonFatalError } from '@services/crashLogs/recentErrors';
+
+// currentHeight is Android-only, iOS uses the top inset
+const STATUS_BAR_HEIGHT =
+  StatusBar.currentHeight ?? initialWindowMetrics?.insets.top ?? 0;
 
 export type WebViewPostEvent = {
   type: string;
@@ -171,6 +177,10 @@ const assetsUriPrefix = __DEV__
   : 'file:///android_asset';
 
 /** How long a chapter swap may take before the page is reloaded instead. */
+/** Reloads allowed within the window before the reader stops retrying. */
+const WEBVIEW_RECOVERY_LIMIT = 3;
+const WEBVIEW_RECOVERY_WINDOW_MS = 30 * 1000;
+
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
 const readReaderSettings = (): ChapterReaderSettings =>
@@ -671,6 +681,36 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   useEffect(() => clearPendingSwap, [clearPendingSwap]);
 
   /**
+   * The system can reclaim the WebView's render process while the app is in
+   * the background, which leaves a blank page. The dead WebView cannot be
+   * reused, so it is remounted (new `key`) and the page is rebuilt from the
+   * chapter being read, at the progress reached so far.
+   */
+  const [webViewKey, setWebViewKey] = useState(0);
+  const recoveriesRef = useRef<number[]>([]);
+  const recoverWebView = useCallback((reason: string) => {
+    const now = Date.now();
+    recoveriesRef.current = recoveriesRef.current.filter(
+      time => now - time < WEBVIEW_RECOVERY_WINDOW_MS,
+    );
+    // A page that keeps dying as it loads would otherwise reload forever.
+    if (recoveriesRef.current.length >= WEBVIEW_RECOVERY_LIMIT) {
+      recordNonFatalError(
+        'reader.webViewRecovery',
+        new Error(`Gave up reloading the reader after repeated ${reason}`),
+      );
+      return;
+    }
+    recoveriesRef.current.push(now);
+    recordNonFatalError(
+      'reader.webViewRecovery',
+      new Error(`Reloading the reader after ${reason}`),
+    );
+    setWebViewKey(key => key + 1);
+    setFailedSwaps(count => count + 1);
+  }, []);
+
+  /**
    * Shows a new chapter by swapping it into the loaded page, and only loads a
    * new page when something the page was built from has changed, or the swap
    * did not work out.
@@ -748,7 +788,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     // The swap clears the outgoing neighbours. Restore any already resolved
     // for the incoming chapter in the same WebView turn, before the next paint.
     webViewRef.current?.injectJavaScript(
-      buildSetChapterScript(swapPayload) + adjacentChapterScript,
+      buildSetChapterScript({
+        ...swapPayload,
+        html: inlineReaderAssets(swapPayload.html),
+      }) + adjacentChapterScript,
     );
     // `createShell` only reads values that are dependencies already.
     // oxlint-disable-next-line react/exhaustive-deps
@@ -785,7 +828,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       headers: shellPlugin?.imageRequestInit?.headers,
       method: shellPlugin?.imageRequestInit?.method,
       body: shellPlugin?.imageRequestInit?.body,
-      html: `
+      html: inlineReaderAssets(`
         <!DOCTYPE html>
           <html dir="${shell.readerDir}" class="${
             chapterGeneralSettings.pageReaderDisableAnimation
@@ -800,7 +843,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               <link rel="stylesheet" href="${assetsUriPrefix}/css/tts.css">
               <style>
               :root {
-                --StatusBar-currentHeight: ${StatusBar.currentHeight}px;
+                --StatusBar-currentHeight: ${STATUS_BAR_HEIGHT}px;
                 --readerSettings-theme: ${initialReaderSettings.theme};
                 --readerSettings-padding: ${initialReaderSettings.padding}px;
                 --readerSettings-textSize: ${initialReaderSettings.textSize}px;
@@ -890,7 +933,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               <script src="${pluginDir}/custom.js"></script>
               ${buildCustomJSScript(shell.customJS)}
           </html>
-          `,
+          `),
     };
   }, [shell]);
 
@@ -967,7 +1010,9 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       inject('append', {
         afterChapterId: chapterId,
         chapter: next.chapter,
-        html: applyTextModifications(next.html, removeText, replaceText),
+        html: inlineReaderAssets(
+          applyTextModifications(next.html, removeText, replaceText),
+        ),
       });
     } catch (e) {
       recordNonFatalError('reader.infiniteScroll', e);
@@ -1012,7 +1057,14 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   return (
     <>
       <WebView
+        key={webViewKey}
         ref={webViewRef}
+        onRenderProcessGone={() =>
+          recoverWebView('the render process was lost')
+        }
+        onContentProcessDidTerminate={() =>
+          recoverWebView('the content process terminated')
+        }
         onTouchStart={onTouchStart}
         style={{ backgroundColor: readerSettings.theme }}
         allowFileAccess={true}

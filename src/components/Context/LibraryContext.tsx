@@ -5,7 +5,9 @@ import React, {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   useLibrary,
   UseLibraryReturnType,
@@ -36,13 +38,19 @@ const LibraryContext = createContext<LibraryContextType>(defaultValue);
 const LibraryActionsContext = createContext<LibraryActions>(
   {} as LibraryActions,
 );
+const LibraryFocusContext = createContext<(focused: boolean) => void>(
+  () => undefined,
+);
 
 export function LibraryContextProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const useLibraryParams = useLibrary();
+  // Live until the library screen reports otherwise: it is the usual first
+  // screen, and a screen that never mounts never pauses the updates.
+  const [libraryFocused, setLibraryFocused] = useState(true);
+  const useLibraryParams = useLibrary({ liveUpdates: libraryFocused });
   const settings = useLibrarySettings();
   const {
     pendingLibraryAddition,
@@ -78,9 +86,11 @@ export function LibraryContextProvider({
   return (
     <>
       <LibraryActionsContext.Provider value={actions}>
-        <LibraryContext.Provider value={{ ...useLibraryParams, settings }}>
-          {children}
-        </LibraryContext.Provider>
+        <LibraryFocusContext.Provider value={setLibraryFocused}>
+          <LibraryContext.Provider value={{ ...useLibraryParams, settings }}>
+            {children}
+          </LibraryContext.Provider>
+        </LibraryFocusContext.Provider>
       </LibraryActionsContext.Provider>
       {pendingLibraryAddition ? (
         <SetCategoriesModal
@@ -105,4 +115,19 @@ export const useLibraryContext = (): LibraryContextType => {
 
 export const useLibraryActions = (): LibraryActions => {
   return useContext(LibraryActionsContext);
+};
+
+/**
+ * Keeps the library live-updating only while the calling screen is focused.
+ * Elsewhere, such as in the reader, every chapter write would otherwise re-run
+ * the whole library query.
+ */
+export const useLiveLibraryWhileFocused = () => {
+  const setLibraryFocused = useContext(LibraryFocusContext);
+  useFocusEffect(
+    useCallback(() => {
+      setLibraryFocused(true);
+      return () => setLibraryFocused(false);
+    }, [setLibraryFocused]),
+  );
 };
