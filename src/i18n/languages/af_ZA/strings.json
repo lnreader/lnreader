@@ -682,12 +682,7 @@
     "tracked": "Tracked",
     "tracking": "Tracking",
     "unknownStatus": "Unknown status",
-    "updatedToast": "Updated %{name}",
-    "removeTranslations": "Remove Translations",
-    "removeTranslationsConfirm": "Are you sure you want to delete all cached translations for this novel?",
-    "removeTranslationsSuccess": "Removed all translations for this novel.",
-    "translateAll": "Translate All Chapters",
-    "translateUnread": "Translate Unread Chapters"
+    "updatedToast": "Updated %{name}"
   },
   "readerScreen": {
     "bottomSheet": {
@@ -990,34 +985,6 @@
     "normalizationValuePlaceholder": "e.g. Sci-Fi",
     "noCategories": "No genre groups yet",
     "noNormalization": "No normalization rules configured"
-  },
-  "translation": {
-    "title": "Translation",
-    "settings": "Translation Settings",
-    "enableTranslation": "Enable Translation",
-    "disableTranslation": "Disable Translation",
-    "enableTranslationDesc": "Translate chapters using the selected provider",
-    "translateTo": "Translate to: %{lang}",
-    "translationMode": "Translation Mode",
-    "defaultTranslationLayout": "Default Translation Layout",
-    "dualTextDesc": "Show original paragraph alongside the translation",
-    "translatedOnly": "Translated Only",
-    "translatedOnlyDesc": "Show only the translated text",
-    "translationTypography": "Translation Typography",
-    "clearTranslationCache": "Clear Translation Cache",
-    "clearTranslationCacheDesc": "Deletes all locally cached chapter translations",
-    "clearChapterTranslation": "Clear Chapter Translation",
-    "clearChapterTranslationDesc": "Deletes the cached translation for this chapter only",
-    "googleTranslate": "Google Translate",
-    "translationProvider": "Translation Provider",
-    "providerDesc": "Select the translation service to use",
-    "providerGtx": "Google Translate (Free)",
-    "providerGoogle": "Google Cloud Translate",
-    "providerMicrosoft": "Microsoft Azure Translator",
-    "apiKeyRequired": "This provider requires an API key. Please configure it in Translation Settings.",
-    "TRANSLATE_NOVEL": "Translate Novel",
-    "TRANSLATE_NOVEL_PROGRESS": "Translating chapter %{current} of %{total}",
-    "TRANSLATE_NOVEL_COMPLETE": "Translation complete"
   },
   "widgets": {
     "continueReading": "Continue Reading",

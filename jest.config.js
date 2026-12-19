@@ -2,9 +2,7 @@
 
 // Pin a zone west of UTC so date logic that confuses UTC and local days fails
 // in CI (which runs in UTC) instead of only on users' devices.
-// Windows SQLite reads the CRT timezone format. PST8PDT gives it the same
-// Pacific dates as Node, including summer time.
-process.env.TZ = process.platform === 'win32' ? 'PST8PDT' : 'America/Los_Angeles';
+process.env.TZ = 'America/Los_Angeles';
 const baseModuleNameMapper = {
   '^@components$': '<rootDir>/src/components/index',
   '^@components/(.*)$': '<rootDir>/src/components/$1',

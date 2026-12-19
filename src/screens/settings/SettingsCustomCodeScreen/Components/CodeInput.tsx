@@ -101,7 +101,7 @@ const CodeInput = ({
   const deferredCode = React.useDeferredValue(code);
   const lines = useStableLineModels(deferredCode);
   const startLines = useStableLineModels(startValue);
-  const debounce = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debounce = React.useRef<NodeJS.Timeout | null>(null);
   const [error, setError] = React.useState<string | undefined>(undefined);
 
   function setAndAnalyzeCode(val: string) {

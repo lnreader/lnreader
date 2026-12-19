@@ -138,8 +138,8 @@ const GeneralSettings = ({ navigation }: GeneralSettingsProps) => {
             theme={theme}
           />
           <SettingSwitch
-            label={getString('fastDownload')}
-            description={getString('fastDownloadDesc')}
+            label={getString('generalSettingsScreen.fastDownload')}
+            description={getString('generalSettingsScreen.fastDownloadDesc')}
             value={fastDownload}
             onPress={() => setAppSettings({ fastDownload: !fastDownload })}
             theme={theme}

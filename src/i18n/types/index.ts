@@ -3,12 +3,6 @@
  */
 
 export interface StringMap {
-  'aboutScreen.checkUpdates': 'string';
-  'aboutScreen.checkingUpdates': 'string';
-  'aboutScreen.downloadApk': 'string';
-  'aboutScreen.upToDate': 'string';
-  'aboutScreen.updateCheckFailed': 'string';
-  'aboutScreen.updateOpenFailed': 'string';
   'aboutScreen.website': 'string';
   'aboutScreen.discord': 'string';
   'aboutScreen.github': 'string';
@@ -879,6 +873,7 @@ export interface StringMap {
   'translation.providerMicrosoftDesc': 'string';
   'translation.apiKey': 'string';
   'translation.apiKeyDesc': 'string';
+  'translation.apiKeyError': 'string';
   'translation.apiKeySaved': 'string';
   'translation.apiKeyCleared': 'string';
   'translation.selectProvider': 'string';
@@ -999,8 +994,6 @@ export interface StringMap {
   'genreStats.normalizationValuePlaceholder': 'string';
   'genreStats.noCategories': 'string';
   'genreStats.noNormalization': 'string';
-  'fastDownload': 'string';
-  'fastDownloadDesc': 'string';
   'widgets.continueReading': 'string';
   'widgets.newChapters': 'string';
   'widgets.resume': 'string';

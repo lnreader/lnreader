@@ -10,7 +10,7 @@ import {
   DownloadNextTranslation,
   MatchReaderStyle,
   TranslationLayout,
-} from '../TranslationLayout';
+} from '@components/translation/TranslationLayout';
 
 const mockSave = jest.fn();
 const load = jest.fn().mockResolvedValue(undefined);

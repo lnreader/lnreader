@@ -17,7 +17,7 @@ import { useTranslateSettings } from '@hooks/persisted';
 import {
   LanguagePickerModal,
   LANGUAGES,
-} from '@screens/reader/components/ReaderBottomSheet/TranslateTab';
+} from '@components/translation/TranslationOptions';
 import { NOVEL_APPBAR_HEIGHT } from '../novelLayout';
 
 const NovelAppbarAction = memo(

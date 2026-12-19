@@ -14,7 +14,6 @@ import {
   useLibrarySettings,
   useTrackedNovel,
   useTracker,
-  useTranslateSettings,
 } from '@hooks/persisted';
 import { fetchChapter, fetchPage } from '@services/plugin/fetch';
 import { NOVEL_STORAGE } from '@utils/Storages';
@@ -42,17 +41,10 @@ import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
 import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
-import { translateHtml, TranslateProviderConfig } from '@utils/translate';
-import { repairCachedImages } from '@services/translate/chapterImages';
 import {
-  findCachedTranslation,
-  hasTranslationFile,
-  saveTranslationToCache,
-  translationKey,
-} from '@services/translate/translationCache';
-import { getProviderApiKey } from '@hooks/persisted/useTranslateSettings';
-import { GtxCooldownError } from '@services/translate/providers/gtxQueue';
-import { backgroundTasks } from '@services/backgroundTasks/backgroundTasks';
+  useReaderTranslation,
+  type ChapterContent,
+} from './useReaderTranslation';
 import {
   isOffline,
   observeInternet,
@@ -63,8 +55,6 @@ type AdjacentChapters = [
   nextChapter: ChapterInfo | undefined,
   prevChapter: ChapterInfo | undefined,
 ];
-
-type ChapterContent = { html: string; offlineOriginal?: boolean };
 
 /** Stable identity so resetting the adjacent chapters never renders twice. */
 const NO_ADJACENT_CHAPTERS: AdjacentChapters = [undefined, undefined];
@@ -103,15 +93,6 @@ export default function useChapter(
   const [chapterText, setChapterText] = useState('');
   const [offlineLoad, setOfflineLoad] = useState<number>();
   const [retryNextPage, setRetryNextPage] = useState<() => void>();
-
-  const {
-    translateEnabled,
-    downloadNextTranslation = false,
-    translateTargetLanguage,
-    translateProvider,
-    deeplPlan,
-    microsoftRegion,
-  } = useTranslateSettings();
 
   const [[nextChapter, prevChapter], setAdjacentChapter] =
     useState<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
@@ -289,17 +270,9 @@ export default function useChapter(
     [chapterTextCache, loadChapterText, novel.name, novel.pluginId],
   );
 
-  const getTranslationKey = useCallback(
-    (chapterId: number) =>
-      translationKey({ id: novel.id, pluginId: novel.pluginId }, chapterId, {
-        translateTargetLanguage,
-        translateProvider,
-      }),
-    [novel.id, novel.pluginId, translateTargetLanguage, translateProvider],
-  );
+  const { translateEnabled, readAhead, translateChapter, prefetchChapter } =
+    useReaderTranslation(novel, loadChapterHtml, !!incognitoMode);
 
-  const readAhead =
-    translateEnabled && downloadNextTranslation && !incognitoMode;
   useEffect(() => {
     if (!nextChapter || !isFocused || loading || error) return;
     const loadId = loadIdRef.current;
@@ -308,30 +281,11 @@ export default function useChapter(
       cancelled ||
       loadId !== loadIdRef.current ||
       nextChapter !== adjacentChapterRef.current[0];
-    const prefetch = async () => {
-      if (isStale()) return;
-      if (readAhead) {
-        // A validated dual file already contains both texts, even if the
-        // original has since been removed. Don't fetch it again.
-        if (await findCachedTranslation(getTranslationKey(nextChapter.id))) {
-          return;
-        }
-        if (!isStale()) {
-          await backgroundTasks.enqueueNextTranslation(novel, nextChapter);
-        }
-        return;
-      }
-      if (chapterTextCache.read(nextChapter.id)) return;
-      if (
-        translateEnabled &&
-        (await hasTranslationFile(getTranslationKey(nextChapter.id)))
-      ) {
-        return;
-      }
-      if (!isStale()) await loadChapterHtml(nextChapter);
-    };
     const cancelIdle = runWhenIdle(() => {
-      void prefetch().catch(() => {});
+      if (isStale() || (!readAhead && chapterTextCache.read(nextChapter.id))) {
+        return;
+      }
+      void prefetchChapter(nextChapter, isStale).catch(() => {});
     });
     return () => {
       cancelled = true;
@@ -340,14 +294,11 @@ export default function useChapter(
   }, [
     chapterTextCache,
     error,
-    getTranslationKey,
     isFocused,
-    loadChapterHtml,
     loading,
     nextChapter,
-    novel,
+    prefetchChapter,
     readAhead,
-    translateEnabled,
   ]);
 
   /**
@@ -493,96 +444,6 @@ export default function useChapter(
       translationRequest.current?.abort();
     },
     [],
-  );
-
-  const translateChapter = useCallback(
-    async (
-      chap: ChapterInfo,
-      signal?: AbortSignal,
-    ): Promise<ChapterContent> => {
-      if (!translateEnabled) return { html: await loadChapterHtml(chap) };
-      const key = getTranslationKey(chap.id);
-      // Dual HTML contains both texts. It can be read even if the original
-      // was never downloaded and the source is unreachable.
-      const cached = await findCachedTranslation(key);
-      if (signal?.aborted) return { html: '' };
-      if (cached) {
-        const safe = sanitizeChapterText(
-          novel.pluginId,
-          novel.name,
-          chap.name,
-          cached.html,
-          true,
-        );
-        const html = await repairCachedImages(
-          safe,
-          `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chap.id}/index.html`,
-          novel.pluginId === 'local',
-        );
-        return { html };
-      }
-      const html = await loadChapterHtml(chap);
-      if (await isOffline()) return { html, offlineOriginal: true };
-      if (signal?.aborted) return { html };
-      try {
-        const providerId = translateProvider ?? 'gtx';
-        const apiKey = getProviderApiKey(providerId);
-        const extra: Record<string, string> = {};
-        if (providerId === 'deepl') {
-          extra.plan = deeplPlan ?? 'free';
-        } else if (providerId === 'microsoft' && microsoftRegion) {
-          extra.region = microsoftRegion;
-        }
-        const providerConfig: TranslateProviderConfig = {
-          providerId,
-          apiKey,
-          extra,
-          signal,
-        };
-        const finalText = await translateHtml(
-          html,
-          translateTargetLanguage,
-          providerConfig,
-        );
-        if (signal?.aborted) return { html };
-        try {
-          await saveTranslationToCache(key, finalText);
-        } catch {
-          showToast(getString('translation.saveFailed'));
-        }
-        return { html: finalText };
-      } catch (failure) {
-        if (
-          !signal?.aborted &&
-          !(failure instanceof GtxCooldownError) &&
-          (await isOffline())
-        ) {
-          return { html, offlineOriginal: true };
-        }
-        if (!signal?.aborted) {
-          showToast(
-            failure instanceof GtxCooldownError
-              ? getString('translation.googlePaused', {
-                  time: new Date(failure.retryAt).toLocaleString(),
-                })
-              : getString('translation.failed'),
-          );
-        }
-        return { html };
-      }
-    },
-    [
-      getTranslationKey,
-      loadChapterHtml,
-      novel.id,
-      novel.pluginId,
-      novel.name,
-      translateEnabled,
-      translateTargetLanguage,
-      translateProvider,
-      deeplPlan,
-      microsoftRegion,
-    ],
   );
 
   const getChapter = useCallback(

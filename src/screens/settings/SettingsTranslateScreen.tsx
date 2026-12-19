@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View, TouchableOpacity } from 'react-native';
 import { Portal, Text, TextInput, Modal } from 'react-native-paper';
 import { Appbar, Button, List, SafeAreaView } from '@components';
@@ -7,19 +7,19 @@ import { ToggleButton } from '@components/Common/ToggleButton';
 import {
   getProviderApiKey,
   setProviderApiKey,
-} from '@hooks/persisted/useTranslateSettings';
+} from '@services/translate/providerKeys';
 import {
   LanguagePickerModal,
   LANGUAGES,
   COLOR_PRESETS,
-} from '@screens/reader/components/ReaderBottomSheet/TranslateTab';
+} from '@components/translation/TranslationOptions';
 import SettingSwitch from './components/SettingSwitch';
 import { getString } from '@i18n/translations';
 import {
   TranslationLayout,
   MatchReaderStyle,
   DownloadNextTranslation,
-} from '@screens/reader/components/TranslationLayout';
+} from '@components/translation/TranslationLayout';
 import { PROVIDER_LIST, ProviderId } from '@services/translate/types';
 import { showToast } from '@utils/showToast';
 
@@ -62,11 +62,9 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
 
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [providerModalVisible, setProviderModalVisible] = useState(false);
-  const [apiKeyModalVisible, setApiKeyModalVisible] = useState(false);
   const [regionModalVisible, setRegionModalVisible] = useState(false);
   const [customRegionModalVisible, setCustomRegionModalVisible] =
     useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState('');
   const [customRegionInput, setCustomRegionInput] = useState('');
 
   const currentProvider = PROVIDER_LIST.find(
@@ -76,16 +74,6 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
   const getLanguageLabel = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
     return lang ? lang.label : code.toUpperCase();
-  };
-
-  const handleSaveApiKey = () => {
-    setProviderApiKey(translateProvider ?? 'gtx', apiKeyInput);
-    setApiKeyModalVisible(false);
-    if (apiKeyInput.trim().length > 0) {
-      showToast(getString('translation.apiKeySaved'));
-    } else {
-      showToast(getString('translation.apiKeyCleared'));
-    }
   };
 
   const getProviderDescription = (id: ProviderId): string => {
@@ -280,19 +268,9 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
 
               {/* API Key — only shown for providers that need one */}
               {currentProvider.requiresKey && (
-                <List.Item
-                  title={getString('translation.apiKey')}
-                  description={
-                    getProviderApiKey(translateProvider ?? 'gtx')
-                      ? '••••••••' +
-                        getProviderApiKey(translateProvider ?? 'gtx').slice(-4)
-                      : getString('translation.apiKeyDesc')
-                  }
-                  onPress={() => {
-                    setApiKeyInput(getProviderApiKey(currentProvider.id));
-                    setApiKeyModalVisible(true);
-                  }}
-                  theme={theme}
+                <ProviderKeySetting
+                  key={currentProvider.id}
+                  provider={currentProvider}
                 />
               )}
 
@@ -372,53 +350,6 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
               theme={theme}
             />
           ))}
-        </Modal>
-      </Portal>
-
-      {/* API Key Modal */}
-      <Portal>
-        <Modal
-          visible={apiKeyModalVisible}
-          onDismiss={() => setApiKeyModalVisible(false)}
-          contentContainerStyle={[
-            styles.modalContent,
-            { backgroundColor: theme.surface },
-          ]}
-        >
-          <Text style={[styles.modalTitle, { color: theme.onSurface }]}>
-            {getString('translation.apiKey')} — {currentProvider.label}
-          </Text>
-          <TextInput
-            mode="outlined"
-            value={apiKeyInput}
-            onChangeText={setApiKeyInput}
-            placeholder={getString('translation.apiKeyDesc')}
-            placeholderTextColor={theme.onSurfaceDisabled}
-            underlineColor={theme.outline}
-            style={[{ color: theme.onSurface }, styles.textInput]}
-            theme={{ colors: { ...theme } }}
-            secureTextEntry
-          />
-          <View style={styles.buttonGroup}>
-            <Button
-              onPress={() => {
-                handleSaveApiKey();
-              }}
-              style={styles.button}
-              title={getString('common.save')}
-              mode="contained"
-            />
-            <Button
-              style={styles.button}
-              onPress={() => {
-                setApiKeyInput('');
-                setProviderApiKey(translateProvider ?? 'gtx', '');
-                setApiKeyModalVisible(false);
-                showToast(getString('translation.apiKeyCleared'));
-              }}
-              title={getString('common.reset')}
-            />
-          </View>
         </Modal>
       </Portal>
 
@@ -518,6 +449,123 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
     </SafeAreaView>
   );
 };
+
+function ProviderKeySetting({
+  provider,
+}: {
+  provider: (typeof PROVIDER_LIST)[number];
+}) {
+  const theme = useTheme();
+  const [suffix, setSuffix] = useState('');
+  const [input, setInput] = useState<string>();
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    getProviderApiKey(provider.id)
+      .then(value => {
+        if (active) setSuffix(value.slice(-4));
+      })
+      .catch(() => {
+        if (active) showToast(getString('translation.apiKeyError'));
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [provider.id]);
+
+  async function open() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      setInput(await getProviderApiKey(provider.id));
+    } catch {
+      showToast(getString('translation.apiKeyError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(value: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await setProviderApiKey(provider.id, value);
+      setSuffix(value.trim().slice(-4));
+      setInput(undefined);
+      showToast(
+        getString(
+          value.trim()
+            ? 'translation.apiKeySaved'
+            : 'translation.apiKeyCleared',
+        ),
+      );
+    } catch {
+      showToast(getString('translation.apiKeyError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <List.Item
+        title={getString('translation.apiKey')}
+        description={
+          suffix ? '••••••••' + suffix : getString('translation.apiKeyDesc')
+        }
+        onPress={open}
+        theme={theme}
+      />
+      <Portal>
+        <Modal
+          visible={input !== undefined}
+          onDismiss={() => {
+            if (!busy) setInput(undefined);
+          }}
+          contentContainerStyle={[
+            styles.modalContent,
+            { backgroundColor: theme.surface },
+          ]}
+        >
+          <Text style={[styles.modalTitle, { color: theme.onSurface }]}>
+            {getString('translation.apiKey')} — {provider.label}
+          </Text>
+          <TextInput
+            mode="outlined"
+            value={input ?? ''}
+            editable={!busy}
+            onChangeText={setInput}
+            placeholder={getString('translation.apiKeyDesc')}
+            placeholderTextColor={theme.onSurfaceDisabled}
+            underlineColor={theme.outline}
+            style={[{ color: theme.onSurface }, styles.textInput]}
+            theme={{ colors: { ...theme } }}
+            secureTextEntry
+          />
+          <View style={styles.buttonGroup}>
+            <Button
+              disabled={busy}
+              onPress={() => save(input ?? '')}
+              style={styles.button}
+              title={getString('common.save')}
+              mode="contained"
+            />
+            <Button
+              style={styles.button}
+              disabled={busy}
+              onPress={() => save('')}
+              title={getString('common.reset')}
+            />
+          </View>
+        </Modal>
+      </Portal>
+    </>
+  );
+}
 
 export default SettingsTranslateScreen;
 

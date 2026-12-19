@@ -5,7 +5,8 @@ import {
   initialTranslateSettings,
   TRANSLATE_SETTINGS,
 } from '@hooks/persisted/useTranslateSettings';
-import { getMMKVObject, getSecureString } from '@utils/mmkv/mmkv';
+import * as SecureStore from 'expo-secure-store';
+import { getMMKVObject } from '@utils/mmkv/mmkv';
 import { translateHtml } from '@utils/translate';
 import { getTranslationCachePath, translationKey } from '../translationCache';
 import type {
@@ -38,7 +39,6 @@ jest.mock('@plugins/helpers/fetch', () => ({ downloadFile: jest.fn() }));
 jest.mock('@utils/mmkv/mmkv', () => ({
   getMMKVObject: jest.fn(),
   setMMKVObject: jest.fn(),
-  getSecureString: jest.fn(),
 }));
 
 const settings = {
@@ -222,7 +222,7 @@ it('resumes after a long cooldown without dropping pending chapters or rewriting
     expect(files.get(cachePath(id))).toContain('مرحبا');
   }
   expect(progress.at(-1)).toMatchObject({ isRunning: false, progress: 1 });
-  expect(getSecureString).not.toHaveBeenCalled();
+  expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
   expect(network).toHaveBeenCalledTimes(4);
 });
 

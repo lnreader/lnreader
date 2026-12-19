@@ -6,9 +6,6 @@ import { MMKVStorage } from '@utils/mmkv/mmkv';
 
 import { version } from '../../../package.json';
 
-import { FORK_REPOSITORY } from './forkRelease';
-import { useForkUpdateChecker } from './useForkUpdateChecker';
-
 interface AppUpdate {
   isNewVersion: boolean;
   latestRelease?: AppRelease;
@@ -28,7 +25,6 @@ interface GithubRelease {
 
 export interface AppRelease {
   tag_name: string;
-  name?: string;
   body: string;
   downloadUrl?: string;
 }
@@ -84,7 +80,7 @@ const isNewerVersion = (versionTag: string): boolean => {
   return newer(normalizedVersion, `${version}`);
 };
 
-const useUpstreamUpdateChecker = (): AppUpdate => {
+export const useAppUpdateChecker = (): AppUpdate => {
   const [checking, setChecking] = useState(true);
   const [latestRelease, setLatestRelease] = useState<AppRelease>();
   const [ignoredVersion, setIgnoredVersion] = useState(() =>
@@ -149,9 +145,3 @@ const useUpstreamUpdateChecker = (): AppUpdate => {
     ignoreVersion,
   };
 };
-
-// The signed translation workflow opts in at build time. All other builds
-// retain the original update source, version rules, and ABI selection.
-export const useAppUpdateChecker: () => AppUpdate = FORK_REPOSITORY
-  ? useForkUpdateChecker
-  : useUpstreamUpdateChecker;

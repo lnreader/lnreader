@@ -1,7 +1,5 @@
-import {
-  getProviderApiKey,
-  type TranslateSettings,
-} from '@hooks/persisted/useTranslateSettings';
+import { getProviderConfig } from './providerConfig';
+import type { TranslateSettings } from '@hooks/persisted/useTranslateSettings';
 import { getString } from '@i18n/translations';
 import { throwIfOffline } from '@services/backgroundTasks/connectivity';
 import { GtxCooldownError } from './providers/gtxQueue';
@@ -38,10 +36,7 @@ export async function translateForStorage(
   let lastProgress = Date.now();
   let inCooldown = false;
   const config: TranslateProviderConfig = {
-    providerId,
-    apiKey: getProviderApiKey(providerId),
-    extra: {},
-    signal,
+    ...(await getProviderConfig(providerId, settings, signal)),
     // Successful batches count as progress even if one large chapter takes
     // longer than the worker stall timeout. Avoid a notification per request.
     onChunkComplete: () => {
@@ -59,13 +54,6 @@ export async function translateForStorage(
       );
     },
   };
-  if (providerId === 'deepl') {
-    config.extra = { plan: settings.deeplPlan ?? 'free' };
-  }
-  if (providerId === 'microsoft' && settings.microsoftRegion) {
-    config.extra = { region: settings.microsoftRegion };
-  }
-
   // A new chapter-level retry would restart successful batches and multiply
   // requests while Google is restricting traffic.
   const release = providerId === 'gtx' ? undefined : await acquirePaidSlot();

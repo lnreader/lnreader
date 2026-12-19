@@ -4,9 +4,6 @@ import { MMKVStorage } from '@utils/mmkv/mmkv';
 
 import { useAppUpdateChecker } from '../useAppUpdateChecker';
 
-jest.mock('expo-linking', () => ({ openURL: jest.fn() }));
-jest.mock('@i18n/translations', () => ({ getString: (key: string) => key }));
-
 jest.mock('@utils/mmkv/mmkv', () => ({
   MMKVStorage: {
     getNumber: jest.fn(),
@@ -46,14 +43,11 @@ describe('useAppUpdateChecker', () => {
   });
 
   it('reports a newer release that has not been ignored', async () => {
-    const request = mockFetchRelease();
+    mockFetchRelease();
 
     const { result } = renderHook(useAppUpdateChecker);
 
     await waitFor(() => expect(result.current.isNewVersion).toBe(true));
-    expect(request).toHaveBeenCalledWith(
-      'https://api.github.com/repos/LNReader/lnreader/releases/latest',
-    );
     expect(result.current.latestRelease).toEqual({
       tag_name: mockRelease.tag_name,
       body: mockRelease.body,

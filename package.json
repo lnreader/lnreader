@@ -8,8 +8,7 @@
     "dev:ios": "npx expo run:ios",
     "dev:start": "npx expo start",
     "dev:clean-start": "npx expo start --clear",
-    "build:release:android": "pnpm run generate:env:release && pnpm exec expo prebuild --platform android --clean --no-install && node -e \"require('fs').mkdirSync('android/app/build/intermediates/sourcemaps/react/release', {recursive: true})\" && cd android && set NODE_ENV=production&& gradlew :app:assembleRelease --build-cache --parallel -PreleaseAbiSplits=true",
-    "build:universal:android": "pnpm run generate:env:release && pnpm exec expo prebuild --platform android --clean --no-install && node -e \"require('fs').mkdirSync('android/app/build/intermediates/sourcemaps/react/release', {recursive: true})\" && cd android && set NODE_ENV=production&& gradlew :app:assembleRelease --build-cache --parallel",
+    "build:release:android": "pnpm run generate:env:release && pnpm exec expo prebuild --platform android --clean --no-install && mkdir -p android/app/build/intermediates/sourcemaps/react/release && cd android && NODE_ENV=production ./gradlew :app:assembleRelease --build-cache --parallel -PreleaseAbiSplits=true",
     "build:open-apk": "open ./android/app/build/outputs/apk/release/",
     "generate:env:debug": "node scripts/generate-env-file.cjs --build-type Debug",
     "generate:env:release": "node scripts/generate-env-file.cjs --build-type Release",
@@ -184,5 +183,5 @@
   "engines": {
     "node": ">=22.13.0"
   },
-  "packageManager": "pnpm@12.5.1"
+  "packageManager": "pnpm@11.20.0"
 }

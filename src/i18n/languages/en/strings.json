@@ -1,11 +1,5 @@
 {
   "aboutScreen": {
-    "checkUpdates": "Check for updates",
-    "checkingUpdates": "Checking for updates…",
-    "downloadApk": "Download APK",
-    "upToDate": "LNReader Translation is up to date",
-    "updateCheckFailed": "Couldn’t check for updates. Try again later.",
-    "updateOpenFailed": "Couldn’t open the APK link. Check your browser.",
     "website": "Website",
     "discord": "Discord",
     "github": "GitHub",
@@ -509,7 +503,7 @@
     "disableChapterPagination": "Disable chapter pagination",
     "disableChapterPaginationDesc": "Show all chapters in one continuous list.",
     "fastDownload": "Fast Download",
-    "fastDownloadDesc": "Downloads chapters instantly without cooldown. Safe to use when translation is on since translation acts as a natural cooldown.",
+    "fastDownloadDesc": "Skip the delay between chapter downloads. Sources may temporarily block rapid requests, even while translation is on.",
     "displayMode": "Display Mode",
     "downloadNewChapters": "Download new chapters",
     "epub": "EPUB",
@@ -1016,6 +1010,7 @@
     "providerMicrosoftDesc": "Microsoft Azure Translator API.",
     "apiKey": "API Key",
     "apiKeyDesc": "Enter your API key",
+    "apiKeyError": "Couldn’t access the stored API key. Please try again.",
     "apiKeySaved": "API Key saved",
     "apiKeyCleared": "API Key cleared",
     "selectProvider": "Select Provider",
@@ -1161,8 +1156,6 @@
     "noCategories": "No genre groups yet",
     "noNormalization": "No normalization rules configured"
   },
-  "fastDownload": "Fast Download",
-  "fastDownloadDesc": "Downloads chapters instantly without cooldown. Safe to use when translation is on since translation acts as a natural cooldown.",
   "widgets": {
     "continueReading": "Continue Reading",
     "newChapters": "New Chapters",
