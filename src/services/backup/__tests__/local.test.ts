@@ -87,6 +87,41 @@ describe('local selective backup', () => {
       '/cache/BackupData',
       '/cache/BackupData.zip',
     );
+    expect(NativeFile.unlink).toHaveBeenCalledWith('/cache/BackupData.zip');
+    expect(NativeFile.unlink).toHaveBeenCalledWith('/cache/BackupData');
+  });
+
+  it('cleans up staging cache even when local backup copy fails', async () => {
+    jest.mocked(prepareBackupData).mockResolvedValue({
+      failedNovelCount: 0,
+      failedSectionCount: 0,
+    });
+    jest.mocked(NativeZipArchive.zip).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.exists).mockResolvedValue(true);
+    jest.mocked(NativeFile.unlink).mockResolvedValue(undefined);
+    jest
+      .mocked(NativeFile.readDir)
+      .mockResolvedValue([
+        { name: 'index.js', path: '/storage/Plugins/a', isDirectory: false },
+      ]);
+    jest
+      .mocked(NativeFile.copyFile)
+      .mockRejectedValueOnce(new Error('copy failed'));
+
+    await expect(
+      createBackup({
+        destinationUri: 'content://backup.zip',
+        options: {
+          library: true,
+          settings: true,
+          plugins: true,
+          downloadedFiles: false,
+        },
+      }),
+    ).rejects.toThrow('copy failed');
+
+    expect(NativeFile.unlink).toHaveBeenCalledWith('/cache/BackupData.zip');
+    expect(NativeFile.unlink).toHaveBeenCalledWith('/cache/BackupData');
   });
 
   it('archives an empty or missing section through a marker file', async () => {
