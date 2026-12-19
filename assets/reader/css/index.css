@@ -224,11 +224,7 @@ td {
 mark.lnreader-search-match {
   border-radius: 2px;
   color: inherit;
-  background-color: color-mix(
-    in srgb,
-    var(--theme-tertiary) 55%,
-    transparent
-  );
+  background-color: color-mix(in srgb, var(--theme-tertiary) 55%, transparent);
 }
 
 mark.lnreader-search-match-active {
@@ -304,4 +300,10 @@ html.image-modal-open body {
 #Image img {
   display: block;
   width: 100%;
+}
+
+[data-ln-term] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
 }

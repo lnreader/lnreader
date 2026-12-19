@@ -46,6 +46,13 @@ import useCustomCode from './Hooks/useCustomCode';
 import useTextModifications from './Hooks/useTextModifications';
 import { buildTtsQueueFromHtml, ttsQueueProgress } from '../utils/ttsQueue';
 import { applyTextModifications } from '@utils/customCode';
+import {
+  applyGlossary,
+  getGlossary,
+  glossaryKey,
+  readerGlossary,
+} from '@services/glossary/glossary';
+import GlossaryModal from '@screens/novel/components/GlossaryModal';
 import TtsSleepTimerDialog from './TtsSleepTimerDialog';
 import {
   ChapterPayload,
@@ -398,10 +405,13 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         }
 
         const settings = readerSettingsRef.current;
-        const backgroundHtml = applyTextModifications(
-          loaded.html,
-          settings.removeText,
-          settings.replaceText,
+        const backgroundHtml = applyGlossary(
+          applyTextModifications(
+            loaded.html,
+            settings.removeText,
+            settings.replaceText,
+          ),
+          getGlossary(novel),
         );
         const queue = buildTtsQueueFromHtml(backgroundHtml);
         if (queue.length === 0) {
@@ -448,8 +458,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     cancelSleepTimer,
     loadQueue,
     navigateChapter,
-    novel?.cover,
-    novel?.name,
+    novel,
     sleepTimer.expired,
     stopTts,
     ttsState,
@@ -513,6 +522,11 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   useEffect(() => {
     const mmkvListener = MMKVStorage.addOnValueChangedListener(key => {
       switch (key) {
+        case glossaryKey(novel):
+          webViewRef.current?.injectJavaScript(
+            `window.reader?.setGlossary?.(${serializeForScript(readerGlossary(novel))}); true;`,
+          );
+          break;
         case CHAPTER_READER_SETTINGS: {
           // Update reader settings
           const newReaderSettings = readReaderSettings();
@@ -568,7 +582,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       subscription.remove();
       mmkvListener.remove();
     };
-  }, [updateTtsSettings, webViewRef]);
+  }, [novel, updateTtsSettings, webViewRef]);
   const isRTL = plugin?.lang === 'Arabic' || plugin?.lang === 'Hebrew';
   const readerDir = isRTL ? 'rtl' : 'ltr';
 
@@ -870,6 +884,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                   autoSaveInterval: 2222,
                   DEBUG: __DEV__,
                   strings: payload.strings,
+                  glossary: readerGlossary(payload.novel),
                 })}
               </script>
               <script src="${assetsUriPrefix}/js/polyfill-onscrollend.js"></script>
@@ -1224,8 +1239,19 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         }}
         source={source}
       />
+      {pendingTextAction?.type === 'glossary' && (
+        <GlossaryModal
+          modalVisible
+          novel={novel}
+          theme={theme}
+          initialTerm={pendingTextAction.text}
+          hideModal={dismissTextAction}
+        />
+      )}
       <Dialog.Root
-        visible={pendingTextAction !== null}
+        visible={
+          pendingTextAction !== null && pendingTextAction.type !== 'glossary'
+        }
         onDismiss={dismissTextAction}
       >
         <Dialog.Header>

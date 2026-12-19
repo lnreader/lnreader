@@ -72,6 +72,8 @@ export type EpubExportData = {
   chapters: EpubExportChapter[];
   destinationUri: string;
   fileName: string;
+  /** Glossary applied to each chapter's text before export. */
+  glossary?: Record<string, string>;
 };
 
 export type ChapterDownload = {

@@ -100,6 +100,7 @@ const NovelAppbar = ({
   downloadChapters,
   deleteChapters,
   showEditInfoModal,
+  showGlossaryModal,
   downloadCustomChapterModal,
   setCustomNovelCover,
   goBack,
@@ -116,6 +117,7 @@ const NovelAppbar = ({
   downloadChapters: (amount: number | 'all' | 'unread') => void;
   deleteChapters: () => void;
   showEditInfoModal: React.Dispatch<React.SetStateAction<boolean>>;
+  showGlossaryModal: React.Dispatch<React.SetStateAction<boolean>>;
   downloadCustomChapterModal: () => void;
   setCustomNovelCover: () => Promise<void>;
   goBack: () => void;
@@ -213,6 +215,10 @@ const NovelAppbar = ({
         onPress: () => showEditInfoModal(true),
       },
       {
+        label: getString('glossary.title'),
+        onPress: () => showGlossaryModal(true),
+      },
+      {
         label: getString('novelScreen.edit.cover'),
         onPress: () => setCustomNovelCover(),
       },
@@ -227,6 +233,7 @@ const NovelAppbar = ({
     setCustomNovelCover,
     shareNovel,
     showEditInfoModal,
+    showGlossaryModal,
   ]);
 
   const openDlMenu = useCallback(() => showDownloadMenu(true), []);
