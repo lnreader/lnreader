@@ -8,6 +8,7 @@ import { exportEpub } from '../epub/export';
 import { importEpubBatch } from '../epub/import';
 import { migrateNovel } from '../migrate/migrateNovel';
 import { updateLibrary } from '../updates';
+import { translateNovelChapters } from '../translation/translateNovel';
 import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 import { APP_SETTINGS, type AppSettings } from '@hooks/persisted/useSettings';
 import type {
@@ -66,5 +67,7 @@ export const executeBackgroundTask = async (
       return migrateNovel(task.data, updateProgress, enqueue);
     case 'DOWNLOAD_CHAPTER':
       return downloadChapters(task.data, updateProgress, context);
+    case 'TRANSLATE_NOVEL':
+      return translateNovelChapters(task.data, updateProgress, context);
   }
 };
