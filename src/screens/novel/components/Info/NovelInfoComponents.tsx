@@ -1,11 +1,15 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View, Pressable } from 'react-native';
-import { ImageBackground, type ImageSource } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import color from 'color';
 import { IconButton, Portal } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Chip, NovelCoverImage } from '../../../../components';
-import { isMissingNovelCover } from '../../../../components/NovelCoverImage';
+import {
+  hasNovelCoverFailed,
+  isMissingNovelCover,
+  markNovelCoverFailed,
+} from '../../../../components/NovelCoverImage';
 import { ThemeColors } from '@theme/types';
 import { getString } from '@i18n/translations';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -63,10 +67,28 @@ const CoverImage = memo(
     }
 
     const showPlaceholder =
-      isMissingNovelCover(source.uri) || failedUri === source.uri;
-    const content = (
-      <View style={overlayStyle}>
+      isMissingNovelCover(source.uri) ||
+      failedUri === source.uri ||
+      hasNovelCoverFailed(source.uri);
+
+    // Keep the same tree whether or not the cover loads: swapping wrappers
+    // when a cover fails would remount the whole header and make it flicker.
+    return (
+      <View style={[styles.coverImage, { backgroundColor: theme.background }]}>
         {!showPlaceholder ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            onError={() => {
+              markNovelCoverFailed(source.uri);
+              setFailedUri(source.uri);
+            }}
+            source={source}
+            style={StyleSheet.absoluteFill}
+            transition={reduceAppAnimations ? 0 : 150}
+          />
+        ) : null}
+        <View style={overlayStyle}>
           <LinearGradient
             colors={gradientColors}
             locations={GRADIENT_LOCATIONS}
@@ -74,33 +96,8 @@ const CoverImage = memo(
           >
             {children}
           </LinearGradient>
-        ) : (
-          children
-        )}
-      </View>
-    );
-
-    if (showPlaceholder) {
-      return (
-        <View
-          style={[styles.coverImage, { backgroundColor: theme.background }]}
-        >
-          {content}
         </View>
-      );
-    }
-
-    return (
-      <ImageBackground
-        cachePolicy="memory-disk"
-        contentFit="cover"
-        onError={() => setFailedUri(source.uri)}
-        source={source}
-        style={styles.coverImage}
-        transition={reduceAppAnimations ? 0 : 150}
-      >
-        {content}
-      </ImageBackground>
+      </View>
     );
   },
 );
