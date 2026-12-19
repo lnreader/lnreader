@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 
+import { useLiveQuery } from '@database/manager/liveQuery';
 import { db } from '@database/db';
 import { useLibraryNovels } from '../useLibrary';
 
@@ -47,4 +48,39 @@ describe('useLibraryNovels', () => {
 
     expect(renders.at(-1)).toEqual([2]);
   });
+});
+
+it('refreshes immediately when query parameters change and ignores the old subscription', () => {
+  type Result = { rows: { id: number }[] };
+  const subscriptions: ((result: Result) => void)[] = [];
+  const unsubscribe = jest.fn();
+  jest.mocked(db.executeSync).mockImplementation((_sql, params) => ({
+    rows: [{ id: Number(params?.[0]) }],
+    rowsAffected: 0,
+  }));
+  jest.mocked(db.reactiveExecute).mockImplementation(({ callback }) => {
+    subscriptions.push(callback as (result: Result) => void);
+    return unsubscribe;
+  });
+
+  const { result, rerender } = renderHook(
+    ({ category }: { category: number }) =>
+      useLiveQuery(
+        {
+          toSQL: () => ({ sql: 'select ?', params: [category] }),
+          all: async () => [{ id: category }],
+        },
+        [{ table: 'Novel' }],
+      ),
+    { initialProps: { category: 1 } },
+  );
+
+  expect(result.current).toEqual([{ id: 1 }]);
+  rerender({ category: 2 });
+  expect(result.current).toEqual([{ id: 2 }]);
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  act(() => subscriptions[0]({ rows: [{ id: 99 }] }));
+  expect(result.current).toEqual([{ id: 2 }]);
+  act(() => subscriptions[1]({ rows: [{ id: 3 }] }));
+  expect(result.current).toEqual([{ id: 3 }]);
 });

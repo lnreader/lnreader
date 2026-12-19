@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView } from 'react-native';
 import { act, fireEvent, render, screen } from '@test-utils';
 import { useLibraryContext } from '@components/Context/LibraryContext';
+import { showToast } from '@utils/showToast';
 import { getString } from '@i18n/translations';
 import type { BrowseSourceScreenProps } from '@navigators/types';
 import BrowseSourceScreen from '../BrowseSourceScreen';
@@ -14,6 +15,7 @@ jest.mock('@components/index', () => ({
 jest.mock('@components/Context/LibraryContext', () => ({
   useLibraryContext: jest.fn(),
 }));
+jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
 jest.mock('@components/NovelCoverImage', () => () => null);
 jest.mock('@hooks', () => ({
   useSearch: require('@hooks/common/useSearch').default,
@@ -107,6 +109,36 @@ it('shows progress and refreshes the library badge after long-press additions an
   await act(async () => finishSwitch(true));
   expect(screen.queryByText(badge)).toBeNull();
   expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+});
+
+it('clears the spinner after a failed toggle and allows a retry', async () => {
+  let rejectSwitch!: (error: Error) => void;
+  const toggle = jest
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<boolean>((_resolve, reject) => {
+          rejectSwitch = reject;
+        }),
+    )
+    .mockResolvedValueOnce(true);
+  mockLibraryContext(false, toggle);
+  render(<BrowseSourceScreen {...sourceProps} />);
+  layoutList();
+
+  const novel = await screen.findByText('Example novel');
+  fireEvent(novel, 'longPress');
+  fireEvent(novel, 'longPress');
+  expect(toggle).toHaveBeenCalledTimes(1);
+  expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+
+  await act(async () => rejectSwitch(new Error('Source unavailable')));
+  expect(showToast).toHaveBeenCalledWith('Source unavailable');
+  expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+
+  fireEvent(novel, 'longPress');
+  expect(toggle).toHaveBeenCalledTimes(2);
+  await screen.findByText('Example novel');
 });
 
 it('refreshes membership changed elsewhere without replacing the source results', async () => {

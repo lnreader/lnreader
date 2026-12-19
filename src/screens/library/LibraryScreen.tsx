@@ -160,11 +160,24 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     [selectedIdsSet, hasSelection, toggleSelection],
   );
 
-  const currentNovels = useMemo(() => {
-    if (!categories.length) return [];
-    const idsSet = new Set(categories[index].novelIds);
-    return library.filter(l => idsSet.has(l.id));
-  }, [categories, index, library]);
+  const matchingNovels = useMemo(() => {
+    const searchLower = searchText.toLowerCase();
+    return searchLower
+      ? library.filter(
+          novel =>
+            novel.name.toLowerCase().includes(searchLower) ||
+            novel.author?.toLowerCase().includes(searchLower),
+        )
+      : library;
+  }, [library, searchText]);
+
+  const getVisibleNovels = useCallback(
+    (novelIds: number[]) => {
+      const ids = new Set(novelIds);
+      return matchingNovels.filter(novel => ids.has(novel.id));
+    },
+    [matchingNovels],
+  );
 
   useBackHandler(() => {
     if (selectedNovelIds.length) {
@@ -193,6 +206,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       : `${selectedNovelIds.length} selected`;
 
   const openRandom = useCallback(() => {
+    const currentNovels = getVisibleNovels(categories[index]?.novelIds ?? []);
     const randomNovel =
       currentNovels[Math.floor(Math.random() * currentNovels.length)];
     if (randomNovel) {
@@ -201,7 +215,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         params: randomNovel,
       });
     }
-  }, [currentNovels, navigation]);
+  }, [categories, getVisibleNovels, index, navigation]);
 
   const pickAndImport = useCallback(() => {
     DocumentPicker.getDocumentAsync({
@@ -210,8 +224,6 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       multiple: true,
     }).then(importNovel);
   }, [importNovel]);
-
-  const searchLower = searchText.toLowerCase();
 
   const renderTabBar = useCallback(
     (props: SceneRendererProps & { navigationState: State }) => {
@@ -260,17 +272,6 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         title: string;
       };
     }) => {
-      const idsSet = new Set(route.novelIds);
-      const unfilteredNovels = library.filter(l => idsSet.has(l.id));
-
-      const novels = searchLower
-        ? unfilteredNovels.filter(
-            n =>
-              n.name.toLowerCase().includes(searchLower) ||
-              (n.author?.toLowerCase().includes(searchLower) ?? false),
-          )
-        : unfilteredNovels;
-
       return (
         <>
           {searchText ? (
@@ -289,7 +290,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
           <LibraryView
             categoryId={route.id}
             categoryName={route.name}
-            novels={novels}
+            novels={getVisibleNovels(route.novelIds)}
             pickAndImport={pickAndImport}
             navigation={navigation}
             historyByNovelId={historyByNovelId}
@@ -299,13 +300,12 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       );
     },
     [
-      library,
+      getVisibleNovels,
       historyByNovelId,
       showContinueReadingButton,
       navigation,
       pickAndImport,
       searchText,
-      searchLower,
       styles.globalSearchBtn,
     ],
   );
@@ -364,7 +364,11 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
             {
               iconName: 'select-all' as const,
               onPress: () =>
-                setSelectedNovelIds(currentNovels.map(novel => novel.id)),
+                setSelectedNovelIds(
+                  getVisibleNovels(categories[index]?.novelIds ?? []).map(
+                    novel => novel.id,
+                  ),
+                ),
             },
           ]
         : [
@@ -373,7 +377,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
               onPress: () => bottomSheetRef.current?.present(),
             },
           ],
-    [selectedNovelIds.length, currentNovels],
+    [selectedNovelIds.length, categories, getVisibleNovels, index],
   );
 
   const menuButtons = useMemo(

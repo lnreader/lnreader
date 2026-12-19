@@ -1395,6 +1395,14 @@ describe('ChapterQueries', () => {
         ['Excluded'],
       );
       expect(chapters.map(chapter => chapter.position)).toEqual([3, 1]);
+      const jumpOrder = await getPageChapterIds(
+        novelId,
+        undefined,
+        '2',
+        ['Excluded'],
+        'positionDesc',
+      );
+      expect(jumpOrder).toEqual(chapters.map(chapter => chapter.id));
     });
   });
 

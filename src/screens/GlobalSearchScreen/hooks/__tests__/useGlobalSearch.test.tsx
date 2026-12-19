@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { act, renderHook } from '@test-utils';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
 import type { PluginItem } from '@plugins/types';
@@ -48,7 +49,7 @@ jest.mock('@utils/mmkv/mmkv', () => ({
 }));
 
 jest.mock('@hooks/persisted', () => ({
-  useFilteredInstalledPlugins: () => [testSource],
+  useFilteredInstalledPlugins: () => mockTestSources,
   useBrowseSettings: () => ({ globalSearchConcurrency: 1 }),
 }));
 
@@ -62,12 +63,18 @@ const testSource: PluginItem = {
   iconUrl: 'https://example.com/test-source.png',
 };
 
+const mockTestSources = [testSource];
+
 const mockGetMMKVObject = getMMKVObject as jest.Mock;
 const mockGetPlugin = getPlugin as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetMMKVObject.mockReturnValue([testSource]);
+  jest.mocked(useFocusEffect).mockImplementation(callback => {
+    const React = jest.requireActual<typeof import('react')>('react');
+    React.useEffect(callback, [callback]);
+  });
+  mockGetMMKVObject.mockReturnValue(mockTestSources);
   jest.useFakeTimers();
 });
 
@@ -121,6 +128,44 @@ describe('useGlobalSearch', () => {
     });
 
     expect(mockGetPlugin).toHaveBeenCalled();
+  });
+
+  it('ignores both results and errors from earlier searches', async () => {
+    const requests = new Map<
+      string,
+      {
+        resolve: (results: { name: string; path: string }[]) => void;
+        reject: (error: Error) => void;
+      }
+    >();
+    mockGetPlugin.mockReturnValue({
+      searchNovels: (text: string) =>
+        new Promise((resolve, reject) => {
+          requests.set(text, { resolve, reject });
+        }),
+    });
+    const { result, rerender } = renderHook(
+      ({ query }: { query: string }) =>
+        useGlobalSearch({ defaultSearchText: query }),
+      { initialProps: { query: 'first' } },
+    );
+    act(() => jest.advanceTimersByTime(300));
+    rerender({ query: 'second' });
+    act(() => jest.advanceTimersByTime(300));
+    rerender({ query: 'third' });
+    act(() => jest.advanceTimersByTime(300));
+
+    await act(async () => {
+      requests.get('third')!.resolve([{ name: 'Latest', path: '/latest' }]);
+      requests.get('first')!.resolve([{ name: 'Old', path: '/old' }]);
+      requests.get('second')!.reject(new Error('Old error'));
+    });
+    expect(result.current.searchResults[0].novels[0].name).toBe('Latest');
+    expect(result.current.searchResults[0].error).toBeUndefined();
+    expect(result.current.progress).toBe(1);
+
+    rerender({ query: '' });
+    expect(result.current.searchResults).toEqual([]);
   });
 
   it('does not search when the search text is empty', () => {

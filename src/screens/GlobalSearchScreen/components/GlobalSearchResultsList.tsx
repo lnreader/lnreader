@@ -1,5 +1,5 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import color from 'color';
 
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -13,7 +13,7 @@ import { useTheme } from '@hooks/persisted';
 import { GlobalSearchResult } from '../hooks/useGlobalSearch';
 import GlobalSearchSkeletonLoading from '@screens/browse/loadingAnimation/GlobalSearchSkeletonLoading';
 import { interpolateColor } from 'react-native-reanimated';
-import { useLibraryContext } from '@components/Context/LibraryContext';
+import { useLibraryToggle } from '@screens/library/hooks/useLibraryToggle';
 import NovelCover from '@components/NovelCover';
 import { RootStackParamList } from '@navigators/types';
 import {
@@ -55,8 +55,9 @@ const GlobalSearchSourceResults: React.FC<{ item: GlobalSearchResult }> = ({
   const theme = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [inActivity, setInActivity] = useState<Record<string, boolean>>({});
-  const { novelInLibrary, switchNovelToLibrary } = useLibraryContext();
+  const { novelInLibrary, isPending, toggleNovel } = useLibraryToggle(
+    item.plugin.id,
+  );
   const imageRequestInit = getPlugin(item.plugin.id)?.imageRequestInit;
 
   const errorColor = theme.isDark ? '#B3261E' : '#F2B8B5';
@@ -120,7 +121,7 @@ const GlobalSearchSourceResults: React.FC<{ item: GlobalSearchResult }> = ({
               contentContainerStyle={styles.novelsContainer}
               keyExtractor={novelItem => item.plugin.id + '_' + novelItem.path}
               data={item.novels}
-              extraData={inActivity}
+              extraData={isPending}
               ListEmptyComponent={
                 <Text style={[styles.listEmpty, { color: noResultsColor }]}>
                   {getString('sourceScreen.noResultsFound')}
@@ -137,7 +138,7 @@ const GlobalSearchSourceResults: React.FC<{ item: GlobalSearchResult }> = ({
                     globalSearch
                     item={novelItem}
                     libraryStatus={inLibrary}
-                    inActivity={inActivity[novelItem.path]}
+                    inActivity={isPending(novelItem.path)}
                     onPress={() =>
                       navigateToNovel({
                         ...novelItem,
@@ -145,22 +146,7 @@ const GlobalSearchSourceResults: React.FC<{ item: GlobalSearchResult }> = ({
                       })
                     }
                     theme={theme}
-                    onLongPress={async () => {
-                      setInActivity(prev => ({
-                        ...prev,
-                        [novelItem.path]: true,
-                      }));
-
-                      await switchNovelToLibrary(
-                        novelItem.path,
-                        item.plugin.id,
-                      );
-
-                      setInActivity(prev => ({
-                        ...prev,
-                        [novelItem.path]: false,
-                      }));
-                    }}
+                    onLongPress={() => void toggleNovel(novelItem.path)}
                     hasSelection={false}
                     isSelected={false}
                     imageRequestInit={imageRequestInit}
@@ -174,7 +160,7 @@ const GlobalSearchSourceResults: React.FC<{ item: GlobalSearchResult }> = ({
     ),
     [
       errorColor,
-      inActivity,
+      isPending,
       item.error,
       item.isLoading,
       item.novels,
@@ -187,7 +173,7 @@ const GlobalSearchSourceResults: React.FC<{ item: GlobalSearchResult }> = ({
       imageRequestInit,
       noResultsColor,
       novelInLibrary,
-      switchNovelToLibrary,
+      toggleNovel,
       theme,
     ],
   );

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import { Button, FAB } from 'react-native-paper';
 import { ErrorScreenV2, SafeAreaView, SearchbarV2 } from '@components/index';
@@ -19,7 +19,7 @@ import { NovelInfo } from '@database/types';
 import SourceScreenSkeletonLoading from '@screens/browse/loadingAnimation/SourceScreenSkeletonLoading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrowseSourceScreenProps } from '@navigators/types';
-import { useLibraryContext } from '@components/Context/LibraryContext';
+import { useLibraryToggle } from '@screens/library/hooks/useLibraryToggle';
 
 const BrowseSourceScreen = ({ route, navigation }: BrowseSourceScreenProps) => {
   const theme = useTheme();
@@ -75,11 +75,10 @@ const BrowseSourceScreen = ({ route, navigation }: BrowseSourceScreenProps) => {
     });
   };
 
-  const { novelInLibrary, switchNovelToLibrary } = useLibraryContext();
-  const [inActivity, setInActivity] = useState<Record<string, boolean>>({});
+  const { novelInLibrary, isPending, toggleNovel } = useLibraryToggle(pluginId);
   const listExtraData = useMemo(
-    () => ({ inActivity, novelInLibrary }),
-    [inActivity, novelInLibrary],
+    () => ({ isPending, novelInLibrary }),
+    [isPending, novelInLibrary],
   );
 
   const navigateToNovel = useCallback(
@@ -194,18 +193,12 @@ const BrowseSourceScreen = ({ route, navigation }: BrowseSourceScreenProps) => {
                 item={item}
                 theme={theme}
                 libraryStatus={inLibrary}
-                inActivity={inActivity[item.path]}
+                inActivity={isPending(item.path)}
                 onPress={() => navigateToNovel(item)}
                 isSelected={false}
                 addSkeletonLoading={page.isLoading}
                 skeletonTint={skeletonTint}
-                onLongPress={async () => {
-                  setInActivity(prev => ({ ...prev, [item.path]: true }));
-
-                  await switchNovelToLibrary(item.path, pluginId);
-
-                  setInActivity(prev => ({ ...prev, [item.path]: false }));
-                }}
+                onLongPress={() => void toggleNovel(item.path)}
                 hasSelection={false}
                 imageRequestInit={imageRequestInit}
               />
