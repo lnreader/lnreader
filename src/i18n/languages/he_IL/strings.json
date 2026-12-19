@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "Badges",
@@ -882,6 +884,7 @@
     "topNovelsByTimeSpent": "Top novels by time spent",
     "topCategoriesByTimeSpent": "Top categories by time spent",
     "totalTimeSpent": "Total time spent",
+    "timeTrackingOff": "Time tracking is turned off. Turn it on in Settings > General to record your reading time.",
     "showNovels": "Group by novel",
     "showCategories": "Group by category",
     "plugins": "Plugins",
