@@ -76,7 +76,8 @@ const MIGRATION_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS NovelCategory (
 	id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	novelId integer NOT NULL,
-	categoryId integer NOT NULL
+	categoryId integer NOT NULL,
+	pinned integer DEFAULT false NOT NULL
 )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS novel_category_unique ON NovelCategory (novelId, categoryId)`,
   `CREATE TABLE IF NOT EXISTS Repository (

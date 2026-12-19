@@ -12,6 +12,7 @@ interface ListViewProps {
   downloadBadge?: React.ReactNode;
   unreadBadge?: React.ReactNode;
   inLibraryBadge?: React.ReactNode;
+  pinBadge?: React.ReactNode;
   theme: ThemeColors;
   onPress: () => void;
   isSelected?: boolean;
@@ -25,6 +26,7 @@ const ListView = ({
   downloadBadge,
   unreadBadge,
   inLibraryBadge,
+  pinBadge,
   theme,
   onPress,
   isSelected,
@@ -59,6 +61,7 @@ const ListView = ({
         {item.name}
       </Text>
       <View style={styles.badgeContainer}>
+        {pinBadge}
         {downloadBadge}
         {unreadBadge}
         {inLibraryBadge}

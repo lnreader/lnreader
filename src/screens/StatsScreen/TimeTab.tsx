@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LegendList } from '@legendapp/list/react-native';
 
 import { getString } from '@i18n/translations';
+import { useAppSettings } from '@hooks/persisted/useSettings';
 
 import { EmptyView, NovelCoverImage } from '@components';
 
@@ -31,6 +32,7 @@ interface TimeTabProps {
 
 export const TimeTab: React.FC<TimeTabProps> = ({ stats, theme }) => {
   const [showingNovels, setShowingNovels] = useState(true);
+  const { timeTrackingEnabled } = useAppSettings();
 
   const timeSpentData = useMemo<TimeSpentItem[]>(() => {
     if (showingNovels) {
@@ -165,9 +167,11 @@ export const TimeTab: React.FC<TimeTabProps> = ({ stats, theme }) => {
           <EmptyView
             icon="(˘･_･˘)"
             description={getString(
-              showingNovels
-                ? 'statsScreen.noNovelReadingTime'
-                : 'statsScreen.noCategoryReadingTime',
+              !timeTrackingEnabled
+                ? 'statsScreen.timeTrackingOff'
+                : showingNovels
+                  ? 'statsScreen.noNovelReadingTime'
+                  : 'statsScreen.noCategoryReadingTime',
             )}
             theme={theme}
           />

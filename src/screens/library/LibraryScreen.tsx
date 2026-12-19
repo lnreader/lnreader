@@ -45,6 +45,7 @@ import {
   markAllChaptersUnread,
 } from '@database/queries/ChapterQueries';
 import { removeNovelsFromLibrary } from '@database/queries/NovelQueries';
+import { setNovelsPinnedInCategory } from '@database/queries/CategoryQueries';
 import SetCategoryModal from '@screens/novel/components/SetCategoriesModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SourceScreenSkeletonLoading from '@screens/browse/loadingAnimation/SourceScreenSkeletonLoading';
@@ -59,6 +60,7 @@ import { useLibraryContext } from '@components/Context/LibraryContext';
 import xor from 'lodash-es/xor';
 import { SelectionContext } from './SelectionContext';
 import { getLibraryCategoryIndex } from './constants/constants';
+import { getPinTargets, pinnedFirst } from './utils/pinned';
 
 type State = NavigationState<{
   key: string;
@@ -71,6 +73,7 @@ type TabViewLabelProps = {
     name: string;
     sort: number;
     novelIds: number[];
+    pinnedNovelIds: number[];
     key: string;
     title: string;
   };
@@ -163,7 +166,10 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   const currentNovels = useMemo(() => {
     if (!categories.length) return [];
     const idsSet = new Set(categories[index].novelIds);
-    return library.filter(l => idsSet.has(l.id));
+    return pinnedFirst(
+      library.filter(l => idsSet.has(l.id)),
+      new Set(categories[index].pinnedNovelIds),
+    );
   }, [categories, index, library]);
 
   useBackHandler(() => {
@@ -256,6 +262,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         name: string;
         sort: number;
         novelIds: number[];
+        pinnedNovelIds: number[];
         key: string;
         title: string;
       };
@@ -263,13 +270,15 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       const idsSet = new Set(route.novelIds);
       const unfilteredNovels = library.filter(l => idsSet.has(l.id));
 
-      const novels = searchLower
+      const matchingNovels = searchLower
         ? unfilteredNovels.filter(
             n =>
               n.name.toLowerCase().includes(searchLower) ||
               (n.author?.toLowerCase().includes(searchLower) ?? false),
           )
         : unfilteredNovels;
+      const pinnedIds = new Set(route.pinnedNovelIds);
+      const novels = pinnedFirst(matchingNovels, pinnedIds);
 
       return (
         <>
@@ -290,6 +299,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
             categoryId={route.id}
             categoryName={route.name}
             novels={novels}
+            pinnedIds={pinnedIds}
             pickAndImport={pickAndImport}
             navigation={navigation}
             historyByNovelId={historyByNovelId}
@@ -467,14 +477,59 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     }
   }, [selectedNovelIds, refetchLibrary]);
 
+  const currentCategory = categories[index];
+  // Selection survives tab changes, so only the selected novels that are in
+  // this tab decide between pin and unpin, and only they are written.
+  const { targets: pinTargets, allPinned: allSelectedPinned } = useMemo(
+    () =>
+      currentCategory
+        ? getPinTargets(
+            selectedNovelIds,
+            currentCategory.novelIds,
+            currentCategory.pinnedNovelIds,
+          )
+        : { targets: [], allPinned: false },
+    [currentCategory, selectedNovelIds],
+  );
+
+  const togglePinSelected = useCallback(async () => {
+    if (!currentCategory || !pinTargets.length) return;
+    const pin = !allSelectedPinned;
+    try {
+      await setNovelsPinnedInCategory(pinTargets, currentCategory.id, pin);
+      showToast(
+        getString(pin ? 'libraryScreen.pinned' : 'libraryScreen.unpinned', {
+          count: pinTargets.length,
+          category: currentCategory.name,
+        }),
+      );
+      setSelectedNovelIds([]);
+    } catch (pinError) {
+      showToast(getErrorMessage(pinError));
+    }
+  }, [allSelectedPinned, currentCategory, pinTargets]);
+
   const actionbarActions = useMemo(
     () => [
       { icon: 'label-outline' as const, onPress: showSetCategoryModal },
+      {
+        icon: allSelectedPinned
+          ? ('pin-off-outline' as const)
+          : ('pin-outline' as const),
+        onPress: togglePinSelected,
+      },
       { icon: 'check' as const, onPress: markAllRead },
       { icon: 'check-outline' as const, onPress: markAllUnread },
       { icon: 'delete-outline' as const, onPress: showRemovalConfirmation },
     ],
-    [showSetCategoryModal, markAllRead, markAllUnread, showRemovalConfirmation],
+    [
+      showSetCategoryModal,
+      allSelectedPinned,
+      togglePinSelected,
+      markAllRead,
+      markAllUnread,
+      showRemovalConfirmation,
+    ],
   );
 
   const navigationState = useMemo(
@@ -487,6 +542,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
         name: category.name,
         sort: category.sort ?? 0,
         novelIds: category.novelIds,
+        pinnedNovelIds: category.pinnedNovelIds,
       })),
     }),
     [categories, index],

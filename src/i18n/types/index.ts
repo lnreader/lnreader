@@ -504,6 +504,8 @@ export interface StringMap {
   'library': 'string';
   'libraryScreen.removeSelectedTitle': 'string';
   'libraryScreen.removeSelectedMessage': 'string';
+  'libraryScreen.pinned': 'string';
+  'libraryScreen.unpinned': 'string';
   'libraryScreen.bottomSheet.display.badges': 'string';
   'libraryScreen.bottomSheet.display.comfortable': 'string';
   'libraryScreen.bottomSheet.display.compact': 'string';
@@ -761,6 +763,7 @@ export interface StringMap {
   'statsScreen.topNovelsByTimeSpent': 'string';
   'statsScreen.topCategoriesByTimeSpent': 'string';
   'statsScreen.totalTimeSpent': 'string';
+  'statsScreen.timeTrackingOff': 'string';
   'statsScreen.showNovels': 'string';
   'statsScreen.showCategories': 'string';
   'statsScreen.plugins': 'string';

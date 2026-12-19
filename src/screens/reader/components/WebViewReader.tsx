@@ -167,6 +167,10 @@ const assetsUriPrefix = __DEV__
   : 'file:///android_asset';
 
 /** How long a chapter swap may take before the page is reloaded instead. */
+/** Reloads allowed within the window before the reader stops retrying. */
+const WEBVIEW_RECOVERY_LIMIT = 3;
+const WEBVIEW_RECOVERY_WINDOW_MS = 30 * 1000;
+
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
 const readReaderSettings = (): ChapterReaderSettings =>
@@ -637,6 +641,36 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   useEffect(() => clearPendingSwap, [clearPendingSwap]);
 
   /**
+   * The system can reclaim the WebView's render process while the app is in
+   * the background, which leaves a blank page. The dead WebView cannot be
+   * reused, so it is remounted (new `key`) and the page is rebuilt from the
+   * chapter being read, at the progress reached so far.
+   */
+  const [webViewKey, setWebViewKey] = useState(0);
+  const recoveriesRef = useRef<number[]>([]);
+  const recoverWebView = useCallback((reason: string) => {
+    const now = Date.now();
+    recoveriesRef.current = recoveriesRef.current.filter(
+      time => now - time < WEBVIEW_RECOVERY_WINDOW_MS,
+    );
+    // A page that keeps dying as it loads would otherwise reload forever.
+    if (recoveriesRef.current.length >= WEBVIEW_RECOVERY_LIMIT) {
+      recordNonFatalError(
+        'reader.webViewRecovery',
+        new Error(`Gave up reloading the reader after repeated ${reason}`),
+      );
+      return;
+    }
+    recoveriesRef.current.push(now);
+    recordNonFatalError(
+      'reader.webViewRecovery',
+      new Error(`Reloading the reader after ${reason}`),
+    );
+    setWebViewKey(key => key + 1);
+    setFailedSwaps(count => count + 1);
+  }, []);
+
+  /**
    * Shows a new chapter by swapping it into the loaded page, and only loads a
    * new page when something the page was built from has changed, or the swap
    * did not work out.
@@ -970,7 +1004,14 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   return (
     <>
       <WebView
+        key={webViewKey}
         ref={webViewRef}
+        onRenderProcessGone={() =>
+          recoverWebView('the render process was lost')
+        }
+        onContentProcessDidTerminate={() =>
+          recoverWebView('the content process terminated')
+        }
         onTouchStart={onTouchStart}
         style={{ backgroundColor: readerSettings.theme }}
         allowFileAccess={true}

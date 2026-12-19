@@ -18,6 +18,8 @@ type WebViewProps = {
   onMessage(event: { nativeEvent: { data: string } }): void;
   onShouldStartLoadWithRequest(request: { url: string }): boolean;
   onOpenWindow(event: { nativeEvent: { targetUrl: string } }): void;
+  onRenderProcessGone(): void;
+  onContentProcessDidTerminate(): void;
 };
 
 const mockInjectJavaScript = jest.fn();
@@ -353,6 +355,44 @@ describe('WebViewReader chapter changes', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('rebuilds the page when the system reclaims the render process', () => {
+    renderLoadedReader();
+    const source = mockWebView.props!.source;
+
+    act(() => mockWebView.props!.onRenderProcessGone());
+
+    expect(mockWebView.props!.source).not.toBe(source);
+    expect(mockWebView.props!.source.html).toContain('First chapter');
+  });
+
+  it('rebuilds the page when the iOS content process terminates', () => {
+    renderLoadedReader();
+    const source = mockWebView.props!.source;
+
+    act(() => mockWebView.props!.onContentProcessDidTerminate());
+
+    expect(mockWebView.props!.source).not.toBe(source);
+  });
+
+  it('stops reloading a page that keeps losing its render process', () => {
+    renderLoadedReader();
+    clearRecentNonFatalErrors();
+    const sources = new Set([mockWebView.props!.source]);
+
+    for (let i = 0; i < 6; i++) {
+      act(() => mockWebView.props!.onRenderProcessGone());
+      sources.add(mockWebView.props!.source);
+    }
+
+    // The original page plus three rebuilds.
+    expect(sources.size).toBe(4);
+    expect(
+      getRecentNonFatalErrors().some(entry =>
+        entry.includes('Gave up reloading the reader'),
+      ),
+    ).toBe(true);
   });
 
   it('reloads when the chapter changes before the page has loaded', () => {

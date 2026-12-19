@@ -8,6 +8,7 @@ interface LibraryNovelItemProps {
   item: NovelInfo;
   theme: ThemeColors;
   isSelected: boolean;
+  isPinned: boolean;
   hasSelection: boolean;
   onSelect: (id: number) => void;
   onNavigate: (item: NovelInfo) => void;
@@ -21,6 +22,7 @@ const LibraryNovelItem = memo(function LibraryNovelItem_({
   item,
   theme,
   isSelected,
+  isPinned,
   hasSelection,
   onSelect,
   onNavigate,
@@ -52,6 +54,7 @@ const LibraryNovelItem = memo(function LibraryNovelItem_({
       item={item}
       theme={theme}
       isSelected={isSelected}
+      isPinned={isPinned}
       hasSelection={hasSelection}
       onLongPress={handleLongPress}
       onPress={handlePress}

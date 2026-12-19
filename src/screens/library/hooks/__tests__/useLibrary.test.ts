@@ -152,6 +152,31 @@ describe('useLibrary', () => {
     expect(result.current.categories[1].novelIds).toEqual([7, 9]);
   });
 
+  it('parses pinned novel ids and turns an empty list into []', () => {
+    const liveQueries = captureLiveQueries();
+    const { result } = renderHook(useLibrary);
+
+    act(() =>
+      liveQueries.categories([
+        { id: 2, name: 'Local', sort: 1, novelIds: '5', pinnedNovelIds: null },
+        {
+          id: 3,
+          name: 'Reading',
+          sort: 2,
+          novelIds: '7,9',
+          pinnedNovelIds: '9',
+        },
+        { id: 4, name: 'Empty', sort: 3, novelIds: null, pinnedNovelIds: '' },
+      ]),
+    );
+
+    expect(result.current.categories.map(c => c.pinnedNovelIds)).toEqual([
+      [],
+      [9],
+      [],
+    ]);
+  });
+
   it('keeps the default category when it holds novels', () => {
     const liveQueries = captureLiveQueries();
     const { result } = renderHook(useLibrary);
