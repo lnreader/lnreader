@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "Märken",
@@ -882,6 +884,7 @@
     "topNovelsByTimeSpent": "Toppromaner efter tid spenderat",
     "topCategoriesByTimeSpent": "Toppkategorier efter spenderad tid",
     "totalTimeSpent": "Total tid spenderad",
+    "timeTrackingOff": "Time tracking is turned off. Turn it on in Settings > General to record your reading time.",
     "showNovels": "Gruppera efter roman",
     "showCategories": "Gruppera efter kategori",
     "plugins": "Tillägg",
