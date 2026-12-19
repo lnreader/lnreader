@@ -38,15 +38,6 @@ export const fetchChapter = async (pluginId: string, chapterPath: string) => {
   return chapterText;
 };
 
-export const fetchChapters = async (pluginId: string, novelPath: string) => {
-  const plugin = getPlugin(pluginId);
-  if (!plugin) {
-    throw new Error(`Unknown plugin: ${pluginId}`);
-  }
-  const res = await plugin.parseNovel(novelPath);
-  return formatChapters(res?.chapters);
-};
-
 export const fetchPage = async (
   pluginId: string,
   novelPath: string,

@@ -1,3 +1,4 @@
+import { compareStrings } from '@utils/compareStrings';
 import { getGenreKey, parseGenres } from '@screens/novel/utils/genres';
 
 export interface GenreFilter {
@@ -51,5 +52,5 @@ export const buildLibraryGenres = (
     label: Array.from(spellings).reduce((best, next) =>
       next[1] > best[1] ? next : best,
     )[0],
-  })).sort((a, b) => a.label.localeCompare(b.label));
+  })).sort((a, b) => compareStrings(a.label, b.label));
 };

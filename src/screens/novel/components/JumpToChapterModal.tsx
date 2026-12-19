@@ -18,7 +18,7 @@ import {
 } from '@legendapp/list/react-native';
 import type { NativeChapterListRef } from '@components/NativeChapterList';
 import { useNovelAction, useNovelValue } from '../NovelContext';
-import { CHAPTER_BATCH_SIZE } from '@hooks/persisted/useNovel/store-helper/bootstrapService';
+import { CHAPTER_BATCH_SIZE } from '@database/constants';
 
 interface JumpToChapterModalProps {
   hideModal: () => void;

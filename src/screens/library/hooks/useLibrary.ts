@@ -3,6 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import {
   getCategoriesFromDb,
+  getCategoriesQuery,
   hasUserCategories,
 } from '@database/queries/CategoryQueries';
 import {
@@ -29,13 +30,12 @@ import {
 } from '@services/backgroundTasks';
 import { useBackgroundTasks } from '@hooks/persisted/useBackgroundTasks';
 
-const getAllDownloadsProgressKey = (tasks: QueuedBackgroundTask[]) =>
-  getDownloadProgressKey(tasks);
-
 const RESTORE_TASK_NAMES: (string | undefined)[] = [
   'LOCAL_RESTORE',
   'DRIVE_RESTORE',
   'SELF_HOST_RESTORE',
+  'WEBDAV_RESTORE',
+  'S3_RESTORE',
 ];
 
 const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>
@@ -47,7 +47,39 @@ const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>
   ).length;
 
 // type Library = Category & { novels: LibraryNovelInfo[] };
-export type ExtendedCategory = Category & { novelIds: number[] };
+export type ExtendedCategory = Category & {
+  novelIds: number[];
+  pinnedNovelIds: number[];
+};
+type CategoryRowWithNovelIds = Awaited<
+  ReturnType<typeof getCategoriesFromDb>
+>[number];
+
+const toExtendedCategories = (
+  rows: CategoryRowWithNovelIds[],
+): ExtendedCategory[] => {
+  const categories = rows.map((c, i) => ({
+    ...c,
+    sort: c.sort ?? i,
+    novelIds: (c.novelIds ?? '').split(',').map(Number),
+    pinnedNovelIds: (c.pinnedNovelIds ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(Number),
+  }));
+
+  return categories.filter(cat => {
+    if (cat.id !== 1) {
+      return true;
+    }
+
+    const hasCustomCategories = categories.length > 2;
+    const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
+
+    return !hasCustomCategories || hasNovels;
+  });
+};
+
 export type PendingLibraryAddition = {
   initialCategoryIds: number[];
 };
@@ -71,7 +103,18 @@ export type UseLibraryReturnType = {
   setLibrarySearchText: (text: string) => void;
 };
 
-export const useLibrary = (): UseLibraryReturnType => {
+type UseLibraryOptions = {
+  /**
+   * Re-run the library query on every write to the Novel table. Only worth it
+   * while the library is on screen: with a large library each re-run is costly
+   * and delays the write that caused it.
+   */
+  liveUpdates?: boolean;
+};
+
+export const useLibrary = ({
+  liveUpdates = true,
+}: UseLibraryOptions = {}): UseLibraryReturnType => {
   const {
     filters,
     includedGenres,
@@ -115,35 +158,38 @@ export const useLibrary = (): UseLibraryReturnType => {
       getLibraryNovelsQuery(sortOrder, filters, searchText, downloadedOnlyMode),
     [downloadedOnlyMode, filters, searchText, sortOrder],
   );
-  useLiveQuery(libraryQuery, [{ table: 'Novel' }], setLibrary);
+  // getLibrary loads the first result, so don't block the first render on it.
+  useLiveQuery(libraryQuery, [{ table: 'Novel' }], setLibrary, {
+    enabled: liveUpdates,
+    initialSync: false,
+  });
+
+  const categoriesQuery = useMemo(() => getCategoriesQuery(), []);
+  const categoriesVersion = useRef(0);
+  useLiveQuery(
+    categoriesQuery,
+    [{ table: 'Category' }, { table: 'NovelCategory' }],
+    rows => {
+      categoriesVersion.current += 1;
+      setCategories(toExtendedCategories(rows));
+    },
+  );
 
   const [libraryKeys, setLibraryKeys] = useState<
     Pick<NovelInfo, 'pluginId' | 'path'>[]
   >([]);
   const libraryKeysQuery = useMemo(() => getLibraryNovelKeysQuery(), []);
-  useLiveQuery(libraryKeysQuery, [{ table: 'Novel' }], setLibraryKeys);
+  useLiveQuery(libraryKeysQuery, [{ table: 'Novel' }], setLibraryKeys, {
+    initialSync: false,
+  });
 
   const refreshCategories = useCallback(async () => {
-    const dbCategories = await getCategoriesFromDb();
-
-    const res = dbCategories.map((c, i) => ({
-      ...c,
-      sort: c.sort ?? i,
-      novelIds: (c.novelIds ?? '').split(',').map(Number),
-    }));
-
-    const filteredCategories = res.filter(cat => {
-      if (cat.id !== 1) {
-        return true;
-      }
-
-      const hasUserCategories = res.length > 2;
-      const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
-
-      return !hasUserCategories || hasNovels;
-    });
-
-    setCategories(filteredCategories);
+    const version = categoriesVersion.current;
+    const rows = await getCategoriesFromDb();
+    // A live update that landed meanwhile is newer than this read.
+    if (version === categoriesVersion.current) {
+      setCategories(toExtendedCategories(rows));
+    }
   }, []);
 
   const getLibrary = useCallback(async () => {
@@ -300,26 +346,40 @@ export const useLibrary = (): UseLibraryReturnType => {
     }, [getLibrary]),
   );
 
-  const downloadProgressKey = useBackgroundTasks(getAllDownloadsProgressKey);
+  // Writes made while live updates were paused were missed; catch up once.
+  // Not on mount: the focus effect below already loads the library then.
+  const wasLiveRef = useRef(liveUpdates);
+  const missedUpdatesRef = useRef(false);
+  useEffect(() => {
+    if (!liveUpdates) {
+      if (wasLiveRef.current) {
+        missedUpdatesRef.current = true;
+      }
+    } else if (missedUpdatesRef.current) {
+      missedUpdatesRef.current = false;
+      void getLibrary();
+    }
+    wasLiveRef.current = liveUpdates;
+  }, [getLibrary, liveUpdates]);
+
+  const downloadProgressKey = useBackgroundTasks(getDownloadProgressKey);
   const previousDownloadProgressKeyRef = useRef(downloadProgressKey);
   const hadDownloadTasksRef = useRef(downloadProgressKey.length > 0);
 
   useEffect(() => {
-    if (downloadProgressKey.length > 0) {
-      if (
-        hadDownloadTasksRef.current &&
+    const hasDownloadTasks = downloadProgressKey.length > 0;
+    const downloadsChanged = hasDownloadTasks
+      ? hadDownloadTasksRef.current &&
         previousDownloadProgressKeyRef.current !== downloadProgressKey
-      ) {
-        void getLibrary();
-      }
-      hadDownloadTasksRef.current = true;
-    } else if (hadDownloadTasksRef.current) {
-      hadDownloadTasksRef.current = false;
+      : hadDownloadTasksRef.current;
+    hadDownloadTasksRef.current = hasDownloadTasks;
+    previousDownloadProgressKeyRef.current = downloadProgressKey;
+
+    // While paused, the reload on resume picks these changes up.
+    if (downloadsChanged && liveUpdates) {
       void getLibrary();
     }
-
-    previousDownloadProgressKeyRef.current = downloadProgressKey;
-  }, [downloadProgressKey, getLibrary]);
+  }, [downloadProgressKey, getLibrary, liveUpdates]);
 
   const restoreTasksCount = useBackgroundTasks(countRestoreTasks);
   const prevRestoreTasksCountRef = useRef(restoreTasksCount);

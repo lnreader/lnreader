@@ -147,19 +147,19 @@ const navigationPreferences: GeneralPreference[] = [
   },
 ];
 
+const volumeButtonsPreferences: GeneralPreference[] = [
+  {
+    key: 'invertVolumeButtons',
+    label: 'invertVolumeButtons',
+    description: 'invertVolumeButtonsDescription',
+  },
+];
+
 const scrollModePreferences: GeneralPreference[] = [
   {
     key: 'infiniteScroll',
     label: 'infiniteScroll',
     description: 'infiniteScrollDescription',
-  },
-];
-
-const pagedModePreferences: GeneralPreference[] = [
-  {
-    key: 'pageReaderInvertVolumeButtons',
-    label: 'invertVolumeButtons',
-    description: 'invertVolumeButtonsDescription',
   },
 ];
 
@@ -208,14 +208,21 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
         {getString('readerScreen.bottomSheet.navigation')}
       </List.SubHeader>
       {navigationPreferences.map(item => {
+        if (item.key === 'useVolumeButtons') {
+          return (
+            <React.Fragment key={item.key}>
+              {renderPreference(item)}
+              {settings.useVolumeButtons &&
+                volumeButtonsPreferences.map(renderPreference)}
+            </React.Fragment>
+          );
+        }
         if (item.key === 'pageReader') {
           return (
             <React.Fragment key={item.key}>
               {renderPreference(item)}
-              {(settings.pageReader
-                ? pagedModePreferences
-                : scrollModePreferences
-              ).map(renderPreference)}
+              {!settings.pageReader &&
+                scrollModePreferences.map(renderPreference)}
             </React.Fragment>
           );
         }

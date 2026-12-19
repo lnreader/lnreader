@@ -13,7 +13,6 @@ jest.mock(
   '@screens/browse/loadingAnimation/SourceScreenSkeletonLoading',
   () => 'SourceScreenSkeletonLoading',
 );
-jest.mock('@hooks', () => ({ useDeviceOrientation: () => 'portrait' }));
 
 const novel = {
   id: 1,
@@ -57,6 +56,7 @@ const Cover = ({
         item={novel}
         theme={theme}
         isSelected={false}
+        isPinned={false}
         hasSelection={hasSelection}
         onPress={onPress}
         onLongPress={jest.fn()}
@@ -88,6 +88,7 @@ const LibraryItem = ({
         item={novel}
         theme={theme}
         isSelected={false}
+        isPinned={false}
         hasSelection={false}
         onSelect={jest.fn()}
         onNavigate={jest.fn()}

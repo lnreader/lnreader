@@ -14,7 +14,6 @@ export const initialAppSettings = {
   disableLoadingAnimations: false,
   dateFormat: 'default',
   relativeTimestamps: true,
-  downloadedOnlyMode: false,
   useLibraryFAB: false,
   smartUpdateSkipCompleted: false,
   smartUpdateSkipUnstarted: false,
@@ -70,7 +69,7 @@ export const initialChapterGeneralSettings = {
   bionicReading: false,
   tapToScroll: false,
   TTSEnable: true,
-  pageReaderInvertVolumeButtons: false,
+  invertVolumeButtons: false,
   pageReaderDisableAnimation: false,
   infiniteScroll: false,
 };

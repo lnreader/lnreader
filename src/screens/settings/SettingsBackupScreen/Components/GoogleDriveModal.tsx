@@ -1,88 +1,68 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ThemeColors } from '@theme/types';
-import { ActivityIndicator, StyleSheet, Text, View, Image } from 'react-native';
-import { TextInput } from 'react-native-paper';
+import { useEffect, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import {
   GoogleSignin,
-  User,
+  type User,
   isCancelledResponse,
   isErrorWithCode,
   statusCodes,
 } from '@react-native-google-signin/google-signin';
-import { Button, Dialog, EmptyView } from '@components';
-import { FlatList, TouchableOpacity } from 'react-native-gesture-handler';
 import * as Clipboard from 'expo-clipboard';
-import { showToast } from '@utils/showToast';
+import { Dialog } from '@components';
 import { getString } from '@i18n/translations';
 import { DRIVE_ROOT_FOLDER_NAME, getBackups, makeDir } from '@api/drive';
-import { DriveFile } from '@api/drive/types';
 import { backgroundTasks } from '@services/backgroundTasks';
-import { useAppSettings } from '@hooks/persisted';
-import { formatDate } from '@utils/dateFormat';
+import type { BackupOptions } from '@services/backup/options';
+import type { ThemeColors } from '@theme/types';
+import { showToast } from '@utils/showToast';
 import {
-  DEFAULT_BACKUP_OPTIONS,
-  hasSelectedBackupOption,
-  type BackupOptions,
-} from '@services/backup/options';
-import { BackupOptionsList } from './BackupOptions';
+  getErrorMessage,
+  RemoteConnectedStep,
+  RemoteCreateBackupStep,
+  RemoteRestoreBackupStep,
+} from './RemoteBackupSteps';
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const BACKUP_SUFFIX = '.backup';
 
-const getErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+const loadDriveBackups = async () =>
+  (await getBackups()).map(file => ({
+    id: file.id,
+    name: file.name,
+    lastModified: file.createdTime,
+    file,
+  }));
 
-enum BackupModal {
-  UNAUTHORIZED,
-  AUTHORIZED,
-  CREATE_BACKUP,
-  RESTORE_BACKUP,
+const stripBackupSuffix = (name: string) => name.replace(/\.backup$/, '');
+
+type DriveStep = 'account' | 'create' | 'restore';
+
+interface GoogleDriveModalProps {
+  visible: boolean;
+  theme: ThemeColors;
+  closeModal: () => void;
 }
 
-function Authorized({
+export default function GoogleDriveModal({
+  visible,
   theme,
-  setBackupModal,
-  setUser,
-}: {
-  theme: ThemeColors;
-  setBackupModal: (backupModal: BackupModal) => void;
-  setUser: (user?: User) => void;
-}) {
-  const signOut = () => {
-    GoogleSignin.signOut().then(() => {
-      setUser();
-      setBackupModal(BackupModal.UNAUTHORIZED);
-    });
-  };
-  return (
-    <>
-      <Button
-        title={getString('common.backup')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={() => setBackupModal(BackupModal.CREATE_BACKUP)}
-      />
-      <Button
-        title={getString('common.restore')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={() => setBackupModal(BackupModal.RESTORE_BACKUP)}
-      />
-      <Button
-        title={getString('common.signOut')}
-        style={[styles.btnOutline, { borderColor: theme.outline }]}
-        onPress={signOut}
-      />
-    </>
-  );
-}
+  closeModal,
+}: GoogleDriveModalProps) {
+  const [step, setStep] = useState<DriveStep>('account');
+  const [user, setUser] = useState<User | null>(null);
+  const [preparing, setPreparing] = useState(false);
 
-function UnAuthorized({
-  theme,
-  setBackupModal,
-  setUser,
-}: {
-  theme: ThemeColors;
-  setBackupModal: (backupModal: BackupModal) => void;
-  setUser: (user?: User | null) => void;
-}) {
+  useEffect(() => {
+    GoogleSignin.configure({ scopes: [DRIVE_SCOPE] });
+    if (GoogleSignin.hasPreviousSignIn()) {
+      const localUser = GoogleSignin.getCurrentUser();
+      if (localUser?.scopes.includes(DRIVE_SCOPE)) {
+        // oxlint-disable-next-line react/set-state-in-effect
+        setUser(localUser);
+      }
+    }
+  }, []);
+
   const signIn = async () => {
     try {
       await GoogleSignin.hasPlayServices();
@@ -90,8 +70,7 @@ function UnAuthorized({
       if (isCancelledResponse(response)) {
         return;
       }
-      // Google's consent screen lets the user untick Drive access while still
-      // signing in; every Drive call would then fail with 403.
+      // Google's consent screen can grant sign-in without Drive access.
       if (!response.data.scopes.includes(DRIVE_SCOPE)) {
         const granted = await GoogleSignin.addScopes({ scopes: [DRIVE_SCOPE] });
         if (!granted || isCancelledResponse(granted)) {
@@ -102,7 +81,6 @@ function UnAuthorized({
         response = granted;
       }
       setUser(response.data);
-      setBackupModal(BackupModal.AUTHORIZED);
     } catch (error) {
       if (
         isErrorWithCode(error) &&
@@ -119,331 +97,135 @@ function UnAuthorized({
       );
     }
   };
-  return (
-    <Button
-      title={getString('common.signIn')}
-      style={[styles.btnOutline, { borderColor: theme.outline }]}
-      onPress={signIn}
-    />
-  );
-}
 
-function CreateBackup({
-  theme,
-  setBackupModal,
-  closeModal,
-}: {
-  theme: ThemeColors;
-  setBackupModal: (backupModal: BackupModal) => void;
-  closeModal: () => void;
-}) {
-  const [backupName, setBackupName] = useState('');
-  const [fetching, setFetching] = useState(false);
-  const [options, setOptions] = useState<BackupOptions>({
-    ...DEFAULT_BACKUP_OPTIONS,
-  });
-
-  const prepare = async () => {
-    setFetching(true);
+  const signOut = async () => {
     try {
-      const rootFolder = await makeDir(DRIVE_ROOT_FOLDER_NAME);
-      return await makeDir(backupName.trim() + '.backup', rootFolder.id);
-    } finally {
-      setFetching(false);
+      await GoogleSignin.signOut();
+      setUser(null);
+    } catch (error) {
+      showToast(getErrorMessage(error));
     }
   };
-  return (
-    <>
-      <TextInput
-        value={backupName}
-        placeholder={getString('backupScreen.backupName')}
-        onChangeText={setBackupName}
-        mode="outlined"
-        underlineColor={theme.outline}
-        theme={{ colors: { ...theme } }}
-        placeholderTextColor={theme.onSurfaceDisabled}
-        disabled={fetching}
-      />
-      <BackupOptionsList
-        onChange={setOptions}
-        options={options}
-        theme={theme}
-      />
-      <View style={styles.footerContainer}>
-        <Button
-          disabled={
-            backupName.trim().length === 0 ||
-            fetching ||
-            !hasSelectedBackupOption(options)
-          }
-          title={getString('common.ok')}
-          onPress={() => {
-            prepare()
-              .then(folder => {
-                closeModal();
-                backgroundTasks.enqueue({
-                  name: 'DRIVE_BACKUP',
-                  data: {
-                    backupFolder: folder,
-                    options,
-                  },
-                });
-              })
-              .catch(error =>
-                showToast(
-                  getString('backupScreen.drive.prepareFailed', {
-                    error: getErrorMessage(error),
-                  }),
-                ),
-              );
-          }}
-        />
-        <Button
-          title={getString('common.cancel')}
-          onPress={() => setBackupModal(BackupModal.AUTHORIZED)}
-        />
-      </View>
-    </>
-  );
-}
 
-function RestoreBackup({
-  theme,
-  setBackupModal,
-  closeModal,
-}: {
-  theme: ThemeColors;
-  setBackupModal: (backupModal: BackupModal) => void;
-  closeModal: () => void;
-}) {
-  const [backupList, setBackupList] = useState<DriveFile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string>();
-  const { dateFormat = 'default', relativeTimestamps = true } =
-    useAppSettings();
-  useEffect(() => {
-    let cancelled = false;
-    getBackups()
-      .then(backups => {
-        if (!cancelled) {
-          setBackupList(backups);
-        }
-      })
-      .catch(error => {
-        if (!cancelled) {
-          setLoadError(
-            getString('backupScreen.drive.loadBackupsFailed', {
-              error: getErrorMessage(error),
-            }),
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
+  const backToAccount = () => setStep('account');
+  const dismiss = () => {
+    if (!preparing) {
+      backToAccount();
+      closeModal();
+    }
+  };
+
+  const createBackup = async (name: string, options: BackupOptions) => {
+    setPreparing(true);
+    try {
+      const root = await makeDir(DRIVE_ROOT_FOLDER_NAME);
+      const backupFolder = await makeDir(name + BACKUP_SUFFIX, root.id);
+      backToAccount();
+      closeModal();
+      backgroundTasks.enqueue({
+        name: 'DRIVE_BACKUP',
+        data: { backupFolder, options },
       });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const emptyComponent = useCallback(() => {
-    if (loading) {
-      return (
-        <ActivityIndicator
-          style={styles.loading}
-          size="large"
-          color={theme.primary}
-        />
+    } catch (error) {
+      showToast(
+        getString('backupScreen.drive.prepareFailed', {
+          error: getErrorMessage(error),
+        }),
       );
+    } finally {
+      setPreparing(false);
     }
-    return (
-      <EmptyView
-        description={loadError ?? getString('backupScreen.noBackupFound')}
-        theme={theme}
-      />
-    );
-  }, [theme, loading, loadError]);
+  };
 
-  return (
-    <>
-      <Dialog.ScrollArea>
-        <FlatList
-          contentContainerStyle={styles.backupList}
-          data={backupList}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <Button
-              mode="outlined"
-              style={styles.btnOutline}
-              onPress={() => {
-                closeModal();
-                backgroundTasks.enqueue({
-                  name: 'DRIVE_RESTORE',
-                  data: item,
-                });
+  const email = user?.user.email;
+  const copyEmail = async () => {
+    if (email && (await Clipboard.setStringAsync(email))) {
+      showToast(getString('common.copiedToClipboard', { name: email }));
+    }
+  };
+
+  const renderStep = () => {
+    switch (step) {
+      case 'create':
+        return (
+          <Dialog.Content>
+            <RemoteCreateBackupStep
+              theme={theme}
+              onCancel={backToAccount}
+              onConfirm={createBackup}
+              preparing={preparing}
+            />
+          </Dialog.Content>
+        );
+      case 'restore':
+        return (
+          <Dialog.Content>
+            <RemoteRestoreBackupStep
+              theme={theme}
+              loadBackups={loadDriveBackups}
+              loadErrorKey="backupScreen.drive.loadBackupsFailed"
+              displayName={stripBackupSuffix}
+              onRestore={({ file }) => {
+                dismiss();
+                backgroundTasks.enqueue({ name: 'DRIVE_RESTORE', data: file });
               }}
-            >
-              <Text style={{ color: theme.primary }}>
-                {item.name?.replace(/\.backup$/, ' ')}
-              </Text>
-              <Text style={[{ color: theme.secondary }, styles.fontSize]}>
-                {'(' +
-                  formatDate(item.createdTime, dateFormat, relativeTimestamps) +
-                  ')'}
-              </Text>
-            </Button>
-          )}
-          ListEmptyComponent={emptyComponent}
-        />
-      </Dialog.ScrollArea>
-      <View style={styles.footerContainer}>
-        <Button
-          title={getString('common.cancel')}
-          onPress={() => setBackupModal(BackupModal.AUTHORIZED)}
-        />
-      </View>
-    </>
-  );
-}
-
-interface GoogleDriveModalProps {
-  visible: boolean;
-  theme: ThemeColors;
-  closeModal: () => void;
-}
-
-export default function GoogleDriveModal({
-  visible,
-  theme,
-  closeModal,
-}: GoogleDriveModalProps) {
-  const [backupModal, setBackupModal] = useState(BackupModal.UNAUTHORIZED);
-  const [user, setUser] = useState<User | null | undefined>(null);
-  useEffect(() => {
-    GoogleSignin.configure({
-      scopes: [DRIVE_SCOPE],
-    });
-    const isSignedIn = GoogleSignin.hasPreviousSignIn();
-    if (isSignedIn) {
-      const localUser = GoogleSignin.getCurrentUser();
-      if (localUser?.scopes.includes(DRIVE_SCOPE)) {
-        // oxlint-disable-next-line react/set-state-in-effect
-        setUser(localUser);
-        setBackupModal(BackupModal.AUTHORIZED);
-      }
-    } else {
-      setBackupModal(BackupModal.UNAUTHORIZED);
-    }
-  }, []);
-
-  const renderModal = () => {
-    switch (backupModal) {
-      case BackupModal.AUTHORIZED:
-        return (
-          <Authorized
-            theme={theme}
-            setBackupModal={setBackupModal}
-            setUser={setUser}
-          />
+              onCancel={backToAccount}
+            />
+          </Dialog.Content>
         );
-      case BackupModal.UNAUTHORIZED:
-        return (
-          <UnAuthorized
-            theme={theme}
-            setBackupModal={setBackupModal}
-            setUser={setUser}
-          />
-        );
-      case BackupModal.CREATE_BACKUP:
-        return (
-          <CreateBackup
-            theme={theme}
-            setBackupModal={setBackupModal}
-            closeModal={closeModal}
-          />
-        );
-      case BackupModal.RESTORE_BACKUP:
-        return (
-          <RestoreBackup
-            theme={theme}
-            setBackupModal={setBackupModal}
-            closeModal={closeModal}
-          />
+      case 'account':
+        return user ? (
+          <Dialog.Content>
+            <RemoteConnectedStep
+              onBackup={() => setStep('create')}
+              onRestore={() => setStep('restore')}
+              onDisconnect={signOut}
+              disconnectLabel={getString('common.signOut')}
+            />
+          </Dialog.Content>
+        ) : (
+          <Dialog.Actions style={styles.actions}>
+            <Dialog.Action
+              title={getString('common.cancel')}
+              onPress={dismiss}
+            />
+            <Dialog.Action
+              title={getString('common.signIn')}
+              onPress={signIn}
+            />
+          </Dialog.Actions>
         );
     }
   };
 
   return (
-    <Dialog.Root visible={visible} onDismiss={closeModal}>
-      <Dialog.Header style={styles.titleContainer}>
+    <Dialog.Root visible={visible} onDismiss={dismiss}>
+      <Dialog.Header style={styles.header}>
         <Dialog.Title>
-          {getString('backupScreen.drive.googleDriveBackup')}
+          {getString(
+            step === 'create'
+              ? 'backupScreen.createBackup'
+              : step === 'restore'
+                ? 'backupScreen.restoreBackup'
+                : 'backupScreen.drive.googleDriveBackup',
+          )}
         </Dialog.Title>
-        <TouchableOpacity
-          onLongPress={() => {
-            if (user?.user.email) {
-              Clipboard.setStringAsync(user.user.email).then(success => {
-                if (success) {
-                  showToast(
-                    getString('common.copiedToClipboard', {
-                      name: user.user.email,
-                    }),
-                  );
-                }
-              });
-            }
-          }}
-        >
-          {user ? (
-            <Image
-              source={{ uri: user?.user.photo || '' }}
-              style={styles.avatar}
-            />
-          ) : null}
-        </TouchableOpacity>
+        {email ? (
+          <Dialog.Description onLongPress={copyEmail}>
+            {email}
+          </Dialog.Description>
+        ) : (
+          <Dialog.Description>
+            {getString('backupScreen.googeDriveDesc')}
+          </Dialog.Description>
+        )}
       </Dialog.Header>
-      <Dialog.Content>{renderModal()}</Dialog.Content>
+      {renderStep()}
     </Dialog.Root>
   );
 }
 
 const styles = StyleSheet.create({
-  avatar: {
-    borderRadius: 40,
-    height: 40,
-    width: 40,
-  },
-  backupList: {
-    flexGrow: 1,
-    paddingBottom: 8,
-    paddingHorizontal: 4,
-  },
-  btnOutline: {
-    borderWidth: 1,
-    marginVertical: 4,
-  },
-  error: {
-    fontSize: 16,
-    marginTop: 8,
-  },
-  footerContainer: {
-    flexDirection: 'row-reverse',
-    marginTop: 24,
-  },
-  loading: {
-    marginVertical: 24,
-  },
-  loadingContent: {
-    borderRadius: 16,
-    width: '100%',
-  },
-  titleContainer: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    textAlignVertical: 'center',
-  },
-  fontSize: { fontSize: 12 },
+  actions: { marginTop: 0 },
+  header: { gap: 4 },
 });

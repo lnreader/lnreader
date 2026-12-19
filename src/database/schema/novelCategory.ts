@@ -6,6 +6,7 @@ export const novelCategory = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     novelId: integer('novelId').notNull(),
     categoryId: integer('categoryId').notNull(),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
   },
   table => [
     uniqueIndex('novel_category_unique').on(table.novelId, table.categoryId),

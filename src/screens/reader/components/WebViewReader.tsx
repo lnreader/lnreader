@@ -29,7 +29,7 @@ import {
   ChapterGeneralSettings,
   ChapterReaderSettings,
   initialChapterGeneralSettings,
-  initialChapterReaderSettings,
+  mergeChapterReaderSettings,
 } from '@hooks/persisted/useSettings';
 import { getBatteryLevel } from 'react-native-device-info';
 import { NOVEL_STORAGE, PLUGIN_STORAGE } from '@utils/Storages';
@@ -45,13 +45,14 @@ import { Dialog } from '@components/Dialog';
 import { TextInput } from 'react-native-paper';
 import useCustomCode from './Hooks/useCustomCode';
 import useTextModifications from './Hooks/useTextModifications';
-import { buildTtsQueueFromHtml } from '../utils/ttsQueue';
+import { buildTtsQueueFromHtml, ttsQueueProgress } from '../utils/ttsQueue';
 import { applyTextModifications } from '@utils/customCode';
 import TtsSleepTimerDialog from './TtsSleepTimerDialog';
 import {
   ChapterPayload,
   ReaderShellKey,
   buildChapterPayload,
+  buildCustomJSScript,
   buildSetChapterScript,
   buildShellKey,
   isSameShellKey,
@@ -67,6 +68,7 @@ import {
 import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
 import { createReaderLinkHandlers } from '../utils/handleReaderLink';
 import { inlineReaderAssets } from '../utils/readerAssets';
+import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 
 // currentHeight is Android-only, iOS uses the top inset
 const STATUS_BAR_HEIGHT =
@@ -171,12 +173,16 @@ const assetsUriPrefix = __DEV__
   : 'file:///android_asset';
 
 /** How long a chapter swap may take before the page is reloaded instead. */
+/** Reloads allowed within the window before the reader stops retrying. */
+const WEBVIEW_RECOVERY_LIMIT = 3;
+const WEBVIEW_RECOVERY_WINDOW_MS = 30 * 1000;
+
 export const CHAPTER_SWAP_TIMEOUT_MS = 5000;
 
-const readReaderSettings = (): ChapterReaderSettings => ({
-  ...initialChapterReaderSettings,
-  ...getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
-});
+const readReaderSettings = (): ChapterReaderSettings =>
+  mergeChapterReaderSettings(
+    getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS),
+  );
 
 const readGeneralSettings = (): ChapterGeneralSettings => ({
   ...initialChapterGeneralSettings,
@@ -320,11 +326,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   } = useTextModifications(html, webViewRef);
   const isRemovingText = pendingTextAction?.type === 'remove';
 
-  const [readerSettings, setReaderSettings] = useState(
-    () =>
-      getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
-      initialChapterReaderSettings,
-  );
+  const [readerSettings, setReaderSettings] = useState(readReaderSettings);
 
   const readerSettingsRef = useRef<ChapterReaderSettings>(readerSettings);
 
@@ -332,10 +334,26 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     readerSettingsRef.current = readerSettings;
   }, [readerSettings]);
 
+  // Kept in refs so that a new `saveProgress` does not save a speech state or
+  // position again, possibly to a chapter that it does not belong to.
+  const saveProgressRef = useRef(saveProgress);
+  const ttsStateRef = useRef(ttsState);
+  const ttsQueueRef = useRef<string[]>([]);
   useEffect(() => {
+    saveProgressRef.current = saveProgress;
+  }, [saveProgress]);
+
+  useEffect(() => {
+    ttsStateRef.current = ttsState;
     isTTSReadingRef.current = ttsState === 'playing';
     if (ttsState === 'idle' || ttsState === 'error') {
       cancelTtsTransition();
+    }
+    // The native queue reached its end: the chapter was heard to the end.
+    // Saved from here, before any move to the next chapter, because the page
+    // only saves on scroll, which Android pauses while the screen is off.
+    if (ttsState === 'loading' || ttsState === 'completed') {
+      saveProgressRef.current(100);
     }
     webViewRef.current?.injectJavaScript(`
       window.tts?.setPlaybackState?.(${JSON.stringify(ttsState)});
@@ -397,6 +415,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           return;
         }
 
+        ttsQueueRef.current = queue;
         const queueLoaded = await loadQueue(
           queue,
           0,
@@ -422,7 +441,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         if (timerExpiredAtBoundary) {
           cancelSleepTimer();
         }
-      } catch {
+      } catch (e) {
+        recordNonFatalError('reader.ttsTransition', e);
         stopTts();
       } finally {
         if (transitionGeneration === ttsTransitionGenerationRef.current) {
@@ -459,6 +479,20 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     }
   }, [ttsProgress, webViewRef]);
 
+  // The position reached, kept while the page cannot scroll. Reaching the end
+  // is saved from the speech state instead.
+  useEffect(() => {
+    const state = ttsStateRef.current;
+    const queue = ttsQueueRef.current;
+    if (
+      ttsProgress.total > 0 &&
+      ttsProgress.total === queue.length &&
+      (state === 'playing' || state === 'paused')
+    ) {
+      saveProgressRef.current(ttsQueueProgress(queue, ttsProgress.index));
+    }
+  }, [ttsProgress]);
+
   useEffect(() => {
     if (activeChapterIdRef.current !== chapter.id) {
       activeChapterIdRef.current = chapter.id;
@@ -487,9 +521,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       switch (key) {
         case CHAPTER_READER_SETTINGS: {
           // Update reader settings
-          const newReaderSettings =
-            getMMKVObject<ChapterReaderSettings>(CHAPTER_READER_SETTINGS) ||
-            initialChapterReaderSettings;
+          const newReaderSettings = readReaderSettings();
           setReaderSettings(newReaderSettings);
           if (
             !areTTSSettingsEqual(
@@ -508,9 +540,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           break;
         }
         case CHAPTER_GENERAL_SETTINGS: {
-          const newGeneralSettings =
-            getMMKVObject<ChapterGeneralSettings>(CHAPTER_GENERAL_SETTINGS) ||
-            initialChapterGeneralSettings;
+          const newGeneralSettings = readGeneralSettings();
           webViewRef.current?.injectJavaScript(
             `reader.generalSettings.val = ${JSON.stringify(
               newGeneralSettings,
@@ -615,6 +645,36 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   }, []);
 
   useEffect(() => clearPendingSwap, [clearPendingSwap]);
+
+  /**
+   * The system can reclaim the WebView's render process while the app is in
+   * the background, which leaves a blank page. The dead WebView cannot be
+   * reused, so it is remounted (new `key`) and the page is rebuilt from the
+   * chapter being read, at the progress reached so far.
+   */
+  const [webViewKey, setWebViewKey] = useState(0);
+  const recoveriesRef = useRef<number[]>([]);
+  const recoverWebView = useCallback((reason: string) => {
+    const now = Date.now();
+    recoveriesRef.current = recoveriesRef.current.filter(
+      time => now - time < WEBVIEW_RECOVERY_WINDOW_MS,
+    );
+    // A page that keeps dying as it loads would otherwise reload forever.
+    if (recoveriesRef.current.length >= WEBVIEW_RECOVERY_LIMIT) {
+      recordNonFatalError(
+        'reader.webViewRecovery',
+        new Error(`Gave up reloading the reader after repeated ${reason}`),
+      );
+      return;
+    }
+    recoveriesRef.current.push(now);
+    recordNonFatalError(
+      'reader.webViewRecovery',
+      new Error(`Reloading the reader after ${reason}`),
+    );
+    setWebViewKey(key => key + 1);
+    setFailedSwaps(count => count + 1);
+  }, []);
 
   /**
    * Shows a new chapter by swapping it into the loaded page, and only loads a
@@ -832,19 +892,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               <script src="${assetsUriPrefix}/js/index.js"></script>
               <script src="${assetsUriPrefix}/js/textRemover.js"></script>
               <script src="${pluginDir}/custom.js"></script>
-              ${
-                shell.customJS
-                  ? `<script id="ln-custom-js">
-              function fn(lnTarget = document.querySelector('#LNReader-chapter')){
-                let html = lnTarget.innerHTML;
-                ${shell.customJS}
-                lnTarget.innerHTML = html;
-              }
-              window.lnApplyCustomJS = fn;
-              document.addEventListener('DOMContentLoaded', () => fn());
-              </script>`
-                  : ''
-              }
+              ${buildCustomJSScript(shell.customJS)}
           </html>
           `),
     };
@@ -927,6 +975,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
         ),
       });
     } catch (e) {
+      recordNonFatalError('reader.infiniteScroll', e);
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));
     }
   };
@@ -968,7 +1017,14 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   return (
     <>
       <WebView
+        key={webViewKey}
         ref={webViewRef}
+        onRenderProcessGone={() =>
+          recoverWebView('the render process was lost')
+        }
+        onContentProcessDidTerminate={() =>
+          recoverWebView('the content process terminated')
+        }
         onTouchStart={onTouchStart}
         style={{ backgroundColor: readerSettings.theme }}
         allowFileAccess={true}
@@ -1020,6 +1076,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                 typeof payload?.startIndex === 'number'
                   ? payload.startIndex
                   : 0;
+              ttsQueueRef.current = queue;
               void loadAndPlay(
                 queue,
                 startIndex,
@@ -1038,10 +1095,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               // so the page can restore it, including after it is reloaded.
               const position = normalizeTtsControllerPosition(event.data);
               if (position) {
-                const current =
-                  getMMKVObject<ChapterReaderSettings>(
-                    CHAPTER_READER_SETTINGS,
-                  ) ?? initialChapterReaderSettings;
+                const current = readReaderSettings();
                 setMMKVObject(
                   CHAPTER_READER_SETTINGS,
                   withTtsControllerPosition(current, position),

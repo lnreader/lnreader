@@ -1,4 +1,5 @@
-import { eq, sql, isNotNull, desc, getColumns } from 'drizzle-orm';
+import { eq, sql, desc, getColumns } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { showToast } from '@utils/showToast';
 import { getString } from '@i18n/translations';
 import { dbManager } from '@database/db';
@@ -7,9 +8,21 @@ import { withoutChapterUpdateTrigger } from '@database/queries/ChapterQueries';
 
 /**
  * Get reading history from the database using Drizzle ORM.
- * Groups by novelId and takes the latest read chapter for each novel.
+ * Takes the latest read chapter for each novel.
  */
 export const getHistoryFromDb = async () => {
+  const latestRead = alias(chapterSchema, 'latestRead');
+  // A per-novel seek on chapterNovelReadTimeIndex; grouping all read
+  // chapters instead scans the whole Chapter table.
+  const latestReadChapterId = dbManager
+    .select({ id: latestRead.id })
+    .from(latestRead)
+    .where(
+      sql`${latestRead.novelId} = ${novelSchema.id} AND ${latestRead.readTime} IS NOT NULL`,
+    )
+    .orderBy(desc(latestRead.readTime))
+    .limit(1);
+
   return dbManager
     .select({
       ...getColumns(chapterSchema),
@@ -20,11 +33,11 @@ export const getHistoryFromDb = async () => {
       novelCover: novelSchema.cover,
       novelId: novelSchema.id,
     })
-    .from(chapterSchema)
-    .innerJoin(novelSchema, eq(chapterSchema.novelId, novelSchema.id))
-    .where(isNotNull(chapterSchema.readTime))
-    .groupBy(chapterSchema.novelId)
-    .having(sql`${chapterSchema.readTime} = MAX(${chapterSchema.readTime})`)
+    .from(novelSchema)
+    .innerJoin(
+      chapterSchema,
+      eq(chapterSchema.id, sql`(${latestReadChapterId})`),
+    )
     .orderBy(desc(chapterSchema.readTime))
     .all();
 };

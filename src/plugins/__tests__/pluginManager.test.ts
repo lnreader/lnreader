@@ -225,7 +225,7 @@ describe('initializeInstalledPlugins', () => {
       name: 'Missing plugin',
       url: 'https://example.com/missing.js',
     } as PluginItem;
-    jest.mocked(getMMKVObject).mockReturnValueOnce([plugin]);
+    jest.mocked(getMMKVObject).mockReturnValue([plugin]);
     jest.mocked(NativeFile.exists).mockResolvedValue(false);
     jest
       .mocked(NativeFile.readFile)
@@ -241,6 +241,32 @@ describe('initializeInstalledPlugins', () => {
       pluginCode('missing'),
     );
     expect(getPlugin('missing')).toMatchObject({ id: 'missing' });
+  });
+
+  it('drops a replacement download when the plugin was removed meanwhile', async () => {
+    const plugin = {
+      id: 'removed',
+      name: 'Removed plugin',
+      url: 'https://example.com/removed.js',
+    } as PluginItem;
+    // Installed when startup begins, removed by the time the download ends.
+    jest
+      .mocked(getMMKVObject)
+      .mockReturnValueOnce([plugin])
+      .mockReturnValue([]);
+    jest.mocked(NativeFile.exists).mockResolvedValue(false);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockRejectedValue(new Error('Missing plugin bundle'));
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      text: async () => pluginCode('removed'),
+    } as Response);
+    jest.mocked(NativeFile.writeFile).mockClear();
+
+    await initializeInstalledPlugins();
+
+    expect(NativeFile.writeFile).not.toHaveBeenCalled();
+    expect(getPlugin('removed')).toBeUndefined();
   });
 });
 
@@ -262,6 +288,36 @@ describe('installPlugin', () => {
       'Directory could not be created',
     );
     expect(getPlugin('write-failure')).toBeUndefined();
+  });
+});
+
+describe('installPlugin download timeout', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('gives up on a download that never answers instead of hanging', async () => {
+    jest.useFakeTimers();
+    const plugin = {
+      id: 'stalled',
+      name: 'Stalled plugin',
+      url: 'https://example.com/stalled.js',
+    } as PluginItem;
+    jest.spyOn(global, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          );
+        }),
+    );
+
+    const outcome = installPlugin(plugin).then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    await jest.advanceTimersByTimeAsync(15000);
+
+    await expect(outcome).resolves.toBe('aborted');
+    expect(getPlugin('stalled')).toBeUndefined();
   });
 });
 

@@ -7,6 +7,7 @@ import {
   desc,
   sql,
   inArray,
+  notInArray,
   ne,
   getColumns,
   is,
@@ -130,11 +131,11 @@ export const insertNovelAndChapters = async (
   if (novelId) {
     if (sourceNovel.cover) {
       const novelDir = NOVEL_STORAGE + '/' + pluginId + '/' + novelId;
-      await NativeFile.mkdir(novelDir);
       const novelCoverPath = novelDir + '/cover.png';
       const novelCoverUri = 'file://' + novelCoverPath;
 
       try {
+        await NativeFile.mkdir(novelDir);
         await downloadFile(
           sourceNovel.cover,
           novelCoverPath,
@@ -146,8 +147,18 @@ export const insertNovelAndChapters = async (
             .where(eq(novelSchema.id, novelId))
             .run();
         });
-      } catch {
-        // Silently fail cover download
+      } catch (error) {
+        const httpStatus =
+          error instanceof Error
+            ? /^Failed to download: ([1-5]\d{2})$/.exec(error.message)?.[1]
+            : undefined;
+        showToast(
+          httpStatus
+            ? getString('novelScreen.coverDownloadHttpError', {
+                status: httpStatus,
+              })
+            : getString('novelScreen.coverDownloadError'),
+        );
       }
     }
     await insertChapters(novelId, sourceNovel.chapters);
@@ -335,69 +346,6 @@ export const deleteCachedNovels = async () => {
   showToast(getString('advancedSettingsScreen.cachedNovelsDeletedToast'));
 };
 
-/**
- * Restore a novel from backup using Drizzle ORM.
- */
-export const restoreLibrary = async (novel: NovelInfo) => {
-  const sourceNovel = await fetchNovel(novel.pluginId, novel.path).catch(e => {
-    throw e;
-  });
-
-  const novelId = await dbManager.write(async tx => {
-    const row = await tx
-      .insert(novelSchema)
-      .values({
-        path: sourceNovel.path,
-        name: novel.name,
-        pluginId: novel.pluginId,
-        cover: novel.cover || '',
-        summary: novel.summary || '',
-        author: novel.author || '',
-        artist: novel.artist || '',
-        status: novel.status || '',
-        genres: novel.genres || '',
-        totalPages: sourceNovel.totalPages || 0,
-        inLibrary: true,
-      })
-      .onConflictDoUpdate({
-        target: [novelSchema.path, novelSchema.pluginId],
-        set: {
-          name: novel.name,
-          cover: novel.cover || '',
-          summary: novel.summary || '',
-          author: novel.author || '',
-          artist: novel.artist || '',
-          status: novel.status || '',
-          genres: novel.genres || '',
-          totalPages: sourceNovel.totalPages || 0,
-          inLibrary: true,
-        },
-      })
-      .returning()
-      .get();
-
-    if (row) {
-      const defaultCategory = await getCategoryForNewNovel(tx);
-
-      if (defaultCategory) {
-        await tx
-          .insert(novelCategorySchema)
-          .values({
-            novelId: row.id,
-            categoryId: defaultCategory.id,
-          })
-          .onConflictDoNothing()
-          .run();
-      }
-    }
-    return row?.id;
-  });
-
-  if (novelId && sourceNovel.chapters) {
-    await insertChapters(novelId, sourceNovel.chapters);
-  }
-};
-
 export const updateNovelInfo = async (info: NovelInfo) => {
   await dbManager.write(async tx => {
     await tx
@@ -473,13 +421,17 @@ export const updateNovelCategories = async (
       .where(inArray(novelSchema.id, novelIds))
       .run();
 
-    // Delete existing categories (keeping local category if present)
+    // Drop links to categories that are no longer selected (keeping the local
+    // category). Links that stay are left alone so their pins survive.
     await tx
       .delete(novelCategorySchema)
       .where(
         and(
           inArray(novelCategorySchema.novelId, novelIds),
           ne(novelCategorySchema.categoryId, BUILT_IN_CATEGORY_IDS.local),
+          categoryIds.length
+            ? notInArray(novelCategorySchema.categoryId, categoryIds)
+            : undefined,
         ),
       )
       .run();
@@ -549,6 +501,7 @@ const chapterNovelIdIndex = chapterRestoreColumns.keys.indexOf('novelId');
 const chapterIsDownloadedIndex =
   chapterRestoreColumns.keys.indexOf('isDownloaded');
 const chapterUnreadIndex = chapterRestoreColumns.keys.indexOf('unread');
+const chapterReadTimeIndex = chapterRestoreColumns.keys.indexOf('readTime');
 const chapterUpdatedTimeIndex =
   chapterRestoreColumns.keys.indexOf('updatedTime');
 
@@ -673,6 +626,7 @@ const restoreNovelAndChapters = async (
   const { keys, columns } = chapterRestoreColumns;
   let downloadedCount = 0;
   let unreadCount = 0;
+  let hasReadTime = false;
   let hasUpdatedTime = false;
   // SQLite runs each insert on its own thread, so the next statement's
   // parameters are built while the previous one executes. Statements run in
@@ -696,6 +650,8 @@ const restoreNovelAndChapters = async (
           if (value === 1) downloadedCount++;
         } else if (c === chapterUnreadIndex) {
           if (value === 1) unreadCount++;
+        } else if (c === chapterReadTimeIndex) {
+          if (value !== null) hasReadTime = true;
         } else if (c === chapterUpdatedTimeIndex) {
           if (value !== null) hasUpdatedTime = true;
         }
@@ -730,12 +686,18 @@ const restoreNovelAndChapters = async (
   }
 
   if (chapters.length > 0) {
-    await tx.execute(
-      (hasUpdatedTime
-        ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
-        : NOVEL_STATS_AFTER_INSERT) + ' WHERE id = ?',
-      [chapters.length, downloadedCount, unreadCount, restoredNovel.id],
-    );
+    const baseStats = hasUpdatedTime
+      ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
+      : NOVEL_STATS_AFTER_INSERT;
+    const lastReadClause = hasReadTime
+      ? ', lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id)'
+      : '';
+    await tx.execute(`${baseStats}${lastReadClause} WHERE id = ?`, [
+      chapters.length,
+      downloadedCount,
+      unreadCount,
+      restoredNovel.id,
+    ]);
   }
 
   const chapterMappings: RestoredNovelMapping['chapters'] = [];

@@ -21,19 +21,26 @@ const normalizeCategoryName = (categoryName: string): string => {
 };
 
 /**
- * Get all categories with their novel IDs using Drizzle ORM
+ * Query for all categories with their novel IDs. Selectable as a live query:
+ * the aggregate is aliased so raw result rows expose `novelIds`.
  */
-export const getCategoriesFromDb = async (): Promise<
-  (CategoryRow & { novelIds: string | null })[]
-> => {
-  return await dbManager
+export const getCategoriesQuery = () =>
+  dbManager
     .select({
       id: categorySchema.id,
       name: categorySchema.name,
       sort: categorySchema.sort,
       novelIds: sql<
         string | null
-      >`GROUP_CONCAT(${novelCategorySchema.novelId} ORDER BY ${novelCategorySchema.novelId})`,
+      >`GROUP_CONCAT(${novelCategorySchema.novelId} ORDER BY ${novelCategorySchema.novelId})`.as(
+        'novelIds',
+      ),
+      // GROUP_CONCAT skips the NULLs the CASE yields for unpinned links.
+      pinnedNovelIds: sql<
+        string | null
+      >`GROUP_CONCAT(CASE WHEN ${novelCategorySchema.pinned} THEN ${novelCategorySchema.novelId} END)`.as(
+        'pinnedNovelIds',
+      ),
     })
     .from(categorySchema)
     .leftJoin(
@@ -41,9 +48,17 @@ export const getCategoriesFromDb = async (): Promise<
       eq(novelCategorySchema.categoryId, categorySchema.id),
     )
     .groupBy(categorySchema.id, categorySchema.name, categorySchema.sort)
-    .orderBy(categorySchema.sort)
-    .all();
-};
+    .orderBy(categorySchema.sort);
+
+/**
+ * Get all categories with their novel IDs using Drizzle ORM
+ */
+export const getCategoriesFromDb = async (): Promise<
+  (CategoryRow & {
+    novelIds: string | null;
+    pinnedNovelIds: string | null;
+  })[]
+> => getCategoriesQuery().all();
 
 export const hasUserCategories = async (): Promise<boolean> => {
   const category = await dbManager
@@ -145,7 +160,7 @@ export const deleteCategoryById = async (category: Category): Promise<void> => {
     if (novelIds.length > 0) {
       await tx
         .update(novelCategorySchema)
-        .set({ categoryId: defaultCategoryId })
+        .set({ categoryId: defaultCategoryId, pinned: false })
         .where(
           and(
             inArray(novelCategorySchema.novelId, novelIds),
@@ -160,6 +175,38 @@ export const deleteCategoryById = async (category: Category): Promise<void> => {
       .delete(categorySchema)
       .where(eq(categorySchema.id, category.id))
       .run();
+  });
+};
+
+/**
+ * Pin or unpin novels inside one category. Novels that are not linked to the
+ * category have no row to update and are skipped.
+ */
+export const setNovelsPinnedInCategory = async (
+  novelIds: number[],
+  categoryId: number,
+  pinned: boolean,
+): Promise<void> => {
+  if (!novelIds.length) {
+    return;
+  }
+
+  await dbManager.write(async tx => {
+    for (let i = 0; i < novelIds.length; i += NOVEL_CATEGORY_BATCH_SIZE) {
+      await tx
+        .update(novelCategorySchema)
+        .set({ pinned })
+        .where(
+          and(
+            eq(novelCategorySchema.categoryId, categoryId),
+            inArray(
+              novelCategorySchema.novelId,
+              novelIds.slice(i, i + NOVEL_CATEGORY_BATCH_SIZE),
+            ),
+          ),
+        )
+        .run();
+    }
   });
 };
 
@@ -278,18 +325,38 @@ export const _restoreCategory = async (
 
     // Insert novel-category associations
     const novelIds = category.novelIds ?? [];
+    const pinnedBackupIds = new Set(category.pinnedNovelIds ?? []);
+    const pinnedNovelIds: number[] = [];
     for (let i = 0; i < novelIds.length; i += NOVEL_CATEGORY_BATCH_SIZE) {
+      const rows = novelIds
+        .slice(i, i + NOVEL_CATEGORY_BATCH_SIZE)
+        .map(backupNovelId => {
+          const novelId = novelIdMap?.get(backupNovelId) ?? backupNovelId;
+          const pinned = pinnedBackupIds.has(backupNovelId);
+          if (pinned) pinnedNovelIds.push(novelId);
+          return { categoryId, novelId, pinned };
+        });
       await tx
         .insert(novelCategorySchema)
-        .values(
-          novelIds
-            .slice(i, i + NOVEL_CATEGORY_BATCH_SIZE)
-            .map(backupNovelId => ({
-              categoryId,
-              novelId: novelIdMap?.get(backupNovelId) ?? backupNovelId,
-            })),
-        )
+        .values(rows)
         .onConflictDoNothing()
+        .run();
+    }
+
+    // Links that already existed were skipped above: pin them, never unpin.
+    for (let i = 0; i < pinnedNovelIds.length; i += NOVEL_CATEGORY_BATCH_SIZE) {
+      await tx
+        .update(novelCategorySchema)
+        .set({ pinned: true })
+        .where(
+          and(
+            eq(novelCategorySchema.categoryId, categoryId),
+            inArray(
+              novelCategorySchema.novelId,
+              pinnedNovelIds.slice(i, i + NOVEL_CATEGORY_BATCH_SIZE),
+            ),
+          ),
+        )
         .run();
     }
 
