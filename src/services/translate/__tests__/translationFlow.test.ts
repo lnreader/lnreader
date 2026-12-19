@@ -18,6 +18,7 @@ import { translateNovel } from '../translateNovel';
 import { GtxCooldownError } from '../providers/gtxQueue';
 import { translateForStorage } from '../translateForStorage';
 
+const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
 const mockSource = jest.fn();
 const mockLookup = jest.fn();
 jest.mock('@plugins/pluginManager', () => ({
@@ -79,9 +80,7 @@ const tick = (ms: number) => jest.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(NativeBackgroundTasks.isInternetAvailable)
-    .mockResolvedValue(true);
+  mockInternet.mockResolvedValue(true);
   jest.useFakeTimers({ now: time });
   time += 86_400_000;
   network = jest
@@ -386,9 +385,7 @@ it('reports progress within a single chapter taking over five minutes without ca
 
 it('resumes a disconnected translation from the saved original without skipping it or warning', async () => {
   const job = prepareBatch([381, 382]);
-  jest
-    .mocked(NativeBackgroundTasks.isInternetAvailable)
-    .mockResolvedValue(false);
+  mockInternet.mockResolvedValue(false);
   network
     .mockResolvedValueOnce(reply('translated one'))
     .mockRejectedValue(new TypeError('Network request failed'));
@@ -405,9 +402,7 @@ it('resumes a disconnected translation from the saved original without skipping 
   expect(files.has(cachePath(381))).toBe(true);
   expect(files.has(cachePath(382))).toBe(false);
 
-  jest
-    .mocked(NativeBackgroundTasks.isInternetAvailable)
-    .mockResolvedValue(true);
+  mockInternet.mockResolvedValue(true);
   network.mockClear().mockResolvedValue(reply('translated two'));
   await downloadChapters(job, update, { ...context, checkpoint });
   expect(network).toHaveBeenCalledTimes(1);
@@ -418,17 +413,13 @@ it('resumes a disconnected translation from the saved original without skipping 
 it('stops bulk translation on network loss and reuses saved results on reconnect', async () => {
   const job = { ...novel, chapterIds: [4391, 4392, 4393] };
   files.set(cachePath(4391), cachedHtml);
-  jest
-    .mocked(NativeBackgroundTasks.isInternetAvailable)
-    .mockResolvedValue(false);
+  mockInternet.mockResolvedValue(false);
   network.mockRejectedValue(new TypeError('Offline'));
   const first = translateNovel(job, update, context).catch(error => error);
   await tick(6000);
   expect(await first).toBeInstanceOf(OfflineError);
   expect(mockLookup).not.toHaveBeenCalledWith(4393);
-  jest
-    .mocked(NativeBackgroundTasks.isInternetAvailable)
-    .mockResolvedValue(true);
+  mockInternet.mockResolvedValue(true);
   network.mockClear().mockResolvedValue(reply('online'));
   const second = translateNovel(job, update, context);
   await tick(1000);

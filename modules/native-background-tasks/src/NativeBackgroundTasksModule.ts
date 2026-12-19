@@ -1,4 +1,4 @@
-import { NativeModule, requireNativeModule } from 'expo-modules-core';
+import { requireNativeModule } from 'expo-modules-core';
 
 export type NativeBackgroundTaskSummary = {
   id: string;
@@ -18,12 +18,16 @@ export type NativeBackgroundTaskRecord = NativeBackgroundTaskSummary & {
   checkpoint?: string;
 };
 
-declare class NativeBackgroundTasksModule extends NativeModule<{
-  InternetChanged: (event: { available: boolean }) => void;
-}> {
-  isInternetAvailable(): Promise<boolean>;
+type NativeBackgroundTasksModule = {
   getTasks(): Promise<NativeBackgroundTaskSummary[]>;
   getTask(taskId: string): Promise<NativeBackgroundTaskRecord | null>;
+
+  // Only the Android WorkManager module provides connection events.
+  isInternetAvailable?(): Promise<boolean>;
+  addListener?(
+    event: 'InternetChanged',
+    listener: (event: { available: boolean }) => void,
+  ): { remove(): void };
 
   enqueue(
     type: string,
@@ -72,7 +76,7 @@ declare class NativeBackgroundTasksModule extends NativeModule<{
     directoryUri: string,
   ): Promise<void>;
   cancelAutomaticBackups(): Promise<void>;
-}
+};
 
 export default requireNativeModule<NativeBackgroundTasksModule>(
   'NativeBackgroundTasks',

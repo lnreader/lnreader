@@ -4,7 +4,7 @@ import { setMMKVObject } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
 import { BackgroundTaskQueue } from '../BackgroundTaskQueue';
 import { executeBackgroundTask } from '../executeTask';
-import { OfflineError } from '../connectivity';
+import { isOffline, observeInternet, OfflineError } from '../connectivity';
 
 let mockStoredTasks: unknown[] = [];
 
@@ -60,6 +60,13 @@ const task = {
   name: 'LOCAL_RESTORE' as const,
   data: { sourceUri: 'file://backup.zip' },
 };
+
+it('supports task runners without Android connection monitoring', async () => {
+  const onChange = jest.fn();
+  expect(observeInternet(onChange)).toBeUndefined();
+  await expect(isOffline()).resolves.toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+});
 
 describe('BackgroundTaskQueue completion notifications', () => {
   beforeEach(() => {

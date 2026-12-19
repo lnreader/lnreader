@@ -8,7 +8,7 @@ export class OfflineError extends Error {
 
 export async function isOffline() {
   try {
-    return (await NativeBackgroundTasks.isInternetAvailable()) === false;
+    return (await NativeBackgroundTasks.isInternetAvailable?.()) === false;
   } catch {
     // A missing network API in an older development client is inconclusive.
     return false;
@@ -22,6 +22,12 @@ export async function throwIfOffline() {
 }
 
 export function observeInternet(onChange: (available: boolean) => void) {
+  if (
+    !NativeBackgroundTasks.isInternetAvailable ||
+    !NativeBackgroundTasks.addListener
+  ) {
+    return;
+  }
   let changed = false;
   const subscription = NativeBackgroundTasks.addListener(
     'InternetChanged',

@@ -12,6 +12,7 @@ import type {
 import { backgroundDelay as sleep } from '@utils/backgroundDelay';
 import { downloadChapters } from '../downloadChapter';
 
+const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
 const mockParseChapter = jest.fn<Promise<string>, [string]>();
 
 jest.mock('@database/queries/ChapterQueries', () => ({
@@ -208,9 +209,7 @@ describe('download rate-limit retry', () => {
   });
 
   it('leaves a disconnected source at the current checkpoint for WorkManager', async () => {
-    jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .mockResolvedValueOnce(false);
+    mockInternet.mockResolvedValueOnce(false);
     mockParseChapter.mockRejectedValue(
       createPluginError(PluginError.NetworkError),
     );
@@ -228,16 +227,14 @@ describe('download rate-limit retry', () => {
     jest
       .mocked(NativeFile.writeFile)
       .mockRejectedValueOnce(new Error('Disk full'));
-    await jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .withImplementation(
-        async () => false,
-        async () => {
-          await expect(
-            downloadChapters(singleChapterBatch, jest.fn(), setupContext()),
-          ).rejects.toThrow('Disk full');
-        },
-      );
+    await mockInternet.withImplementation(
+      async () => false,
+      async () => {
+        await expect(
+          downloadChapters(singleChapterBatch, jest.fn(), setupContext()),
+        ).rejects.toThrow('Disk full');
+      },
+    );
     expect(postWarning).toHaveBeenCalledTimes(1);
     expect(mockParseChapter).toHaveBeenCalledTimes(1);
   });

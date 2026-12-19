@@ -160,6 +160,9 @@ const createStore = (
   };
 };
 
+const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
+const mockListener = jest.mocked(NativeBackgroundTasks.addListener!);
+
 describe('useChapter', () => {
   const initialChapter = makeChapter(1, '1');
   const nextChapter = makeChapter(2, '1');
@@ -183,9 +186,7 @@ describe('useChapter', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsFocused = true;
-    jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .mockResolvedValue(true);
+    mockInternet.mockResolvedValue(true);
     (NativeFile.exists as jest.Mock).mockReturnValue(false);
     // The native module rejects when the chapter is not downloaded.
     (NativeFile.readFile as jest.Mock).mockRejectedValue(
@@ -345,19 +346,14 @@ describe('useChapter', () => {
         mockGetNextChapter.mockResolvedValue(nextPageChapter);
         return { chapters: [{ name: nextPageChapter.name }] };
       });
-    jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .mockResolvedValue(false);
+    mockInternet.mockResolvedValue(false);
     const { result } = renderHook(() => useFlatChapter(initialChapter));
     await waitFor(() => expect(result.current.chapterText).toContain('مرحبا'));
     expect(result.current.nextChapter).toBeUndefined();
     expect(backgroundTasks.enqueueNextTranslation).not.toHaveBeenCalled();
-    expect(NativeBackgroundTasks.addListener).toHaveBeenCalled();
-    const [[, change]] = jest.mocked(NativeBackgroundTasks.addListener).mock
-      .calls;
-    jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .mockResolvedValue(true);
+    expect(mockListener).toHaveBeenCalled();
+    const [[, change]] = mockListener.mock.calls;
+    mockInternet.mockResolvedValue(true);
     await act(async () => {
       change({ available: true });
       change({ available: true });
@@ -378,9 +374,7 @@ describe('useChapter', () => {
     const original = '<p>Interesting story</p>';
     mockUseNovelActions.mockReturnValue(createStore({ 1: original }).state);
     mockUseTranslateSettings.mockReturnValue(readAheadSettings);
-    jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .mockResolvedValue(false);
+    mockInternet.mockResolvedValue(false);
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => [[['قصة ممتعة']]],
@@ -388,11 +382,8 @@ describe('useChapter', () => {
     const { result } = renderHook(() => useFlatChapter(initialChapter));
     await waitFor(() => expect(result.current.chapterText).toBe(original));
     expect(fetchSpy).not.toHaveBeenCalled();
-    const [[, change]] = jest.mocked(NativeBackgroundTasks.addListener).mock
-      .calls;
-    jest
-      .mocked(NativeBackgroundTasks.isInternetAvailable)
-      .mockResolvedValue(true);
+    const [[, change]] = mockListener.mock.calls;
+    mockInternet.mockResolvedValue(true);
     await act(async () => {
       result.current.saveProgress(47);
       change({ available: true });
