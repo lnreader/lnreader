@@ -9,7 +9,9 @@ import {
   requestChallengeVerification,
   resetChallengeVerificationForTests,
   subscribeChallengeVerification,
+  suppressSiteCheckForPlugin,
   VERIFICATION_TIMEOUT_MS,
+  withInteractiveSiteCheck,
 } from '../challengeVerification';
 import { fetchApi, fetchText } from '../fetch';
 import {
@@ -505,6 +507,96 @@ describe('challengeVerification', () => {
         expect(res.html).toBe(CHALLENGE_PAGE);
         expect(seen).toHaveLength(1);
       } finally {
+        unsubscribe();
+        unsubscribeHidden();
+      }
+    });
+  });
+
+  describe('per-plugin site check suppression', () => {
+    it('skips interactive prompts for suppressed plugins without triggering cooldown and overrides via withInteractiveSiteCheck', async () => {
+      const seen: ChallengeVerificationRequest[] = [];
+      const unsubscribe = mountHost(true, seen);
+      const originalFetch = globalThis.fetch;
+      const fetchMock = jest.fn(async () => challenge('https://site.test/ch'));
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const unsubscribeHidden = subscribeHiddenWebview(req => {
+        if (!req) {
+          return;
+        }
+        Promise.resolve().then(() =>
+          completeHiddenWebviewRequest(req.id, {
+            ok: false,
+            url: req.url,
+            html: CHALLENGE_PAGE,
+            title: '',
+          }),
+        );
+      });
+
+      try {
+        const release = suppressSiteCheckForPlugin('plugin-a');
+        try {
+          await expect(
+            requestChallengeVerification(
+              'https://site.test/a',
+              undefined,
+              'plugin-a',
+            ),
+          ).resolves.toBe(false);
+
+          await expect(
+            fetchApi('https://site.test/a', undefined, 'plugin-a'),
+          ).resolves.toMatchObject({ status: 403 });
+
+          await expect(
+            fetchViaWebviewForSite(
+              'https://site.test/a',
+              'https://site.test',
+              undefined,
+              'plugin-a',
+            ),
+          ).resolves.toMatchObject({ html: CHALLENGE_PAGE });
+
+          expect(seen).toHaveLength(0);
+
+          // Unrelated plugin is not suppressed
+          await expect(
+            requestChallengeVerification(
+              'https://other.test/b',
+              undefined,
+              'plugin-b',
+            ),
+          ).resolves.toBe(true);
+          expect(seen).toHaveLength(1);
+
+          // Concurrent interactive request overrides active suppression for plugin-a
+          await withInteractiveSiteCheck('plugin-a', async () => {
+            await expect(
+              requestChallengeVerification(
+                'https://site.test/a',
+                undefined,
+                'plugin-a',
+              ),
+            ).resolves.toBe(true);
+          });
+          expect(seen).toHaveLength(2);
+        } finally {
+          release();
+        }
+
+        // Releasing does not leave a declined cooldown
+        await expect(
+          requestChallengeVerification(
+            'https://site.test/a',
+            undefined,
+            'plugin-a',
+          ),
+        ).resolves.toBe(true);
+        expect(seen).toHaveLength(3);
+      } finally {
+        globalThis.fetch = originalFetch;
         unsubscribe();
         unsubscribeHidden();
       }

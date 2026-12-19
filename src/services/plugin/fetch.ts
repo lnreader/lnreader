@@ -1,5 +1,6 @@
 import { getPlugin } from '@plugins/pluginManager';
 import { isUrlAbsolute } from '@plugins/helpers/isAbsoluteUrl';
+import { withInteractiveSiteCheck } from '@plugins/helpers/challengeVerification';
 import { ChapterItem } from '@plugins/types';
 
 function formatChapters<T extends ChapterItem[] | undefined>(chapters: T): T {
@@ -17,12 +18,19 @@ function formatChapters<T extends ChapterItem[] | undefined>(chapters: T): T {
   }) as T;
 }
 
-export const fetchNovel = async (pluginId: string, novelPath: string) => {
+export const fetchNovel = async (
+  pluginId: string,
+  novelPath: string,
+  options?: { skipSiteCheck?: boolean },
+) => {
   const plugin = getPlugin(pluginId);
   if (!plugin) {
     throw new Error(`Unknown plugin: ${pluginId}`);
   }
-  const res = await plugin.parseNovel(novelPath);
+  const run = () => plugin.parseNovel(novelPath);
+  const res = options?.skipSiteCheck
+    ? await run()
+    : await withInteractiveSiteCheck(pluginId, run);
   if (res?.chapters) {
     res.chapters = formatChapters(res.chapters);
   }
@@ -33,7 +41,9 @@ export const fetchChapter = async (pluginId: string, chapterPath: string) => {
   const plugin = getPlugin(pluginId);
   let chapterText = `Unknown plugin: ${pluginId}`;
   if (plugin) {
-    chapterText = await plugin.parseChapter(chapterPath);
+    chapterText = await withInteractiveSiteCheck(pluginId, () =>
+      plugin.parseChapter(chapterPath),
+    );
   }
   return chapterText;
 };
@@ -42,6 +52,7 @@ export const fetchPage = async (
   pluginId: string,
   novelPath: string,
   page: string,
+  options?: { skipSiteCheck?: boolean },
 ) => {
   const plugin = getPlugin(pluginId);
 
@@ -52,7 +63,10 @@ export const fetchPage = async (
   if (!plugin.parsePage) {
     throw new Error(`Could not fetch chapters for page ${page}`);
   }
-  const res = await plugin.parsePage(novelPath, page);
+  const run = () => plugin.parsePage!(novelPath, page);
+  const res = options?.skipSiteCheck
+    ? await run()
+    : await withInteractiveSiteCheck(pluginId, run);
   if (res?.chapters) {
     res.chapters = formatChapters(res.chapters);
   }

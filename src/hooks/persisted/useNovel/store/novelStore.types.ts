@@ -61,11 +61,15 @@ export interface NovelStoreChapterActions {
   increaseTimeSpent: (chapterId: number, timeSpent: number) => void;
 }
 
+export interface RefreshNovelOptions {
+  silent?: boolean;
+}
+
 export interface NovelStoreNovelActions {
   bootstrapNovel: () => Promise<boolean>;
   bootstrapNovelSync: () => boolean;
   getChapters: () => Promise<void>;
-  refreshNovel: () => Promise<void>;
+  refreshNovel: (options?: RefreshNovelOptions) => Promise<void>;
 
   setNovel: (novel: NovelInfo | undefined) => void;
   setPages: (pages: string[]) => void;
