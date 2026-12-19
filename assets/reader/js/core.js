@@ -1562,7 +1562,7 @@ var textOptions = (function () {
           /<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*(?:<[^>]+>\s*)*<br>))\s*/g,
           '',
         );
-    }
+    } //a very facultative way to test regressions for this feature: a file in the code called "Remove-spacing-test.html", just run it
     return html;
   };
 
