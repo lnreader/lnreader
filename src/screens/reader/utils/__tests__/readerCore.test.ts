@@ -472,6 +472,56 @@ describe('reader.setChapter', () => {
     page.close();
   });
 
+  it('updates just the visible preview and keeps adjacent and appended chapters', async () => {
+    const page = await loadReader({
+      initialHTML: '<p>One</p>',
+      translationLanguage: 'ar',
+    });
+    const { reader, continuousScroll, document } = page.window;
+    // jsdom otherwise reports a zero-height document and activates chapter 2.
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      value: CHAPTER_HEIGHT * 2,
+    });
+    const next = makeChapter(2, 0);
+    reader.setAdjacentChapters({ chapterId: 1, nextChapter: next });
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: next,
+      html: '<p>Two</p>',
+    });
+    const html =
+      '<p class="original-text">One</p><p class="translated-text">واحد</p>';
+    reader.replaceTranslation(1, html);
+    expect(
+      page
+        .chapterElement()
+        .querySelector('.translated-text')
+        ?.getAttribute('dir'),
+    ).toBe('rtl');
+    expect(reader.nextChapter.id).toBe(2);
+    expect(reader.segments).toHaveLength(2);
+    expect(
+      document.querySelector('.LNReader-chapter-continued')?.textContent,
+    ).toBe('Two');
+    await page.setChapter(3, 0, '<p>Three</p>');
+    reader.replaceTranslation(1, html);
+    expect(page.chapterElement().textContent).toBe('Three');
+    page.close();
+  });
+
+  it('keeps the original speech queue alive until it stops', async () => {
+    const page = await loadReader({ initialHTML: '<p>First paragraph</p>' });
+    const { reader, tts } = page.window;
+    tts.initializeQueueFromChapter();
+    reader.replaceTranslation(1, '<p>Translated</p>');
+    expect(page.chapterElement().textContent).toBe('First paragraph');
+    tts.reset();
+    await settle(page.window);
+    expect(page.chapterElement().textContent).toBe('Translated');
+    page.close();
+  });
+
   it('isolates cached Arabic translations on open, swap, infinite scroll and text re-render', async () => {
     const html =
       '<p class="original-text" dir="ltr">Alex arrived.</p><p class="translated-text" dir="auto">Alex وصل 123!</p>';
@@ -672,6 +722,24 @@ describe('reader.setChapter', () => {
     expect(page.posted).toContainEqual(
       expect.objectContaining({ type: 'save', chapterId: 2 }),
     );
+    page.close();
+  });
+
+  it('stays on the first page when a translation expands the preview during a mode change', async () => {
+    const page = await loadReader();
+    await page.setChapter(2, 0, '<p>Preview</p>');
+    const { reader, pageReader } = page.window;
+    Object.defineProperty(page.chapterElement(), 'scrollWidth', {
+      value: VIEWPORT.width * 30,
+    });
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      pageReader: true,
+    };
+    reader.replaceTranslation(2, '<p class="translated-text">نص</p>');
+    await settle(page.window);
+    expect(pageReader.totalPages.val).toBe(30);
+    expect(pageReader.page.val).toBe(0);
     page.close();
   });
 

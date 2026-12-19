@@ -293,3 +293,16 @@ it('keeps the staged backup available after a failed copy so it can be retried',
   await restoreNovelFiles('/staging', mappings);
   expect(files.get(migrated)).toBe(html);
 });
+
+it('repairs a previous false cache hit without overwriting the downloaded original', async () => {
+  const source = NOVEL_STORAGE + '/src.a/21/47/index.html';
+  const original = '<p class="translated-text">First</p><p>Second</p>';
+  files.set(target, original);
+  expect(await findCachedTranslation(key)).toBeNull();
+  files.set(source, '<p class="translated-text">Only one</p>');
+  files.set(target, files.get(source)!);
+  expect(await findCachedTranslation(key)).toBeNull();
+  await saveTranslationToCache(key, html);
+  expect((await findCachedTranslation(key))?.html).toBe(html);
+  expect(files.get(source)).toBe('<p class="translated-text">Only one</p>');
+});

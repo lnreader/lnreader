@@ -90,3 +90,15 @@ describe('isChapterRefreshUrl', () => {
     expect(isChapterRefreshUrl('https://example.com')).toBe(false);
   });
 });
+
+it('reserves dual layout classes for reader output and imported books', () => {
+  const source =
+    '<p class="verse translated-text">A</p><p class="original-text">B</p>';
+  expect(sanitizeChapterText('plugin', 'Novel', 'Chapter', source)).toBe(
+    '<p class="verse">A</p><p>B</p>',
+  );
+  expect(sanitizeChapterText('local', 'Novel', 'Chapter', source)).toBe(source);
+  expect(sanitizeChapterText('plugin', 'Novel', 'Chapter', source, true)).toBe(
+    source,
+  );
+});

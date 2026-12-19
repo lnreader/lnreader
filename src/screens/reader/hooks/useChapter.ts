@@ -44,6 +44,7 @@ import { useEventListener } from 'expo';
 import {
   useReaderTranslation,
   type ChapterContent,
+  type ChapterLoad,
 } from './useReaderTranslation';
 import {
   isOffline,
@@ -446,6 +447,36 @@ export default function useChapter(
     [],
   );
 
+  // The reader can navigate, trim a chapter or rebuild the document while
+  // the provider is working. Only replace the exact preview we published.
+  const finishTranslation = useCallback(
+    async (
+      id: number,
+      preview: ChapterContent,
+      pending: Promise<ChapterContent>,
+      loadId: number,
+      root: boolean,
+    ) => {
+      const result = await pending;
+      if (
+        loadIdRef.current !== loadId ||
+        documentHtmlRef.current.get(id) !== preview
+      ) {
+        return;
+      }
+      documentHtmlRef.current.set(id, result);
+      const active = chapterRef.current.id === id;
+      if (result.offlineOriginal && active) {
+        setOfflineLoad(loadId);
+        showToast(getString('translation.retryReading'));
+      }
+      if (result.html === preview.html) return;
+      if (root) setChapterText(result.html);
+      return result.html;
+    },
+    [],
+  );
+
   const getChapter = useCallback(
     async (navChapter?: ChapterInfo, canCommit?: () => boolean) => {
       const loadId = ++loadIdRef.current;
@@ -497,8 +528,8 @@ export default function useChapter(
         }
 
         let chap = dbChapter ?? requested;
-        const content: ChapterContent = translateEnabled
-          ? await translateChapter(chap, controller?.signal)
+        const content: ChapterLoad = translateEnabled
+          ? await translateChapter(chap, controller?.signal, !canCommit)
           : {
               html: identityChanged
                 ? await loadChapterHtml(chap)
@@ -524,6 +555,15 @@ export default function useChapter(
         setLoading(false);
 
         void resolveAdjacentChapters(chap);
+        if (content.pending) {
+          void finishTranslation(
+            chap.id,
+            content,
+            content.pending,
+            loadId,
+            true,
+          );
+        }
         return { chapter: chap, html };
       } catch (e: any) {
         if (isStale() || canCommit?.() === false) {
@@ -537,6 +577,7 @@ export default function useChapter(
     },
     [
       chapterTextCache,
+      finishTranslation,
       isChapterForNovel,
       loadChapterHtml,
       novel.id,
@@ -683,15 +724,24 @@ export default function useChapter(
       if (!next) {
         return null;
       }
-      const content = await translateChapter(next, signal);
+      const content = await translateChapter(next, signal, true);
       if (signal?.aborted || documentChapters !== documentChaptersRef.current) {
         return null;
       }
       documentChapters.set(next.id, next);
       documentHtmlRef.current.set(next.id, content);
-      return { chapter: next, html: content.html };
+      const translation =
+        content.pending &&
+        finishTranslation(
+          next.id,
+          content,
+          content.pending,
+          loadIdRef.current,
+          false,
+        );
+      return { chapter: next, html: content.html, translation };
     },
-    [loadNextPageChapter, translateChapter],
+    [finishTranslation, loadNextPageChapter, translateChapter],
   );
 
   /**

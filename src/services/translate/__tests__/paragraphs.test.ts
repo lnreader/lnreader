@@ -40,7 +40,9 @@ it('leaves translated EPUB text intact and handles missing source images without
     '/library/12/1/index.html',
     true,
   );
-  expect(await translateHtml(html, 'ar')).toBe(translated);
+  expect(
+    await translateHtml(html, 'ar', { providerId: 'gtx', localBook: true }),
+  ).toBe(translated);
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -168,4 +170,32 @@ it('respects both item and length limits without changing paid provider order', 
   expect(request.mock.calls.map(([batch]) => batch.length)).toEqual([
     128, 1, 1, 1, 1,
   ]);
+});
+
+it('translates a whole remote chapter inside a single translated-text tag', async () => {
+  jest.spyOn(GtxProvider, 'translateBatch').mockResolvedValue(['غائم']);
+  const $ = cheerio.load(
+    await translateHtml('<p class="note translated-text">Cloudy</p>', 'ar', {
+      providerId: 'gtx',
+      localBook: false,
+    }),
+  );
+  expect($('.note.original-text').text()).toBe('Cloudy');
+  expect($('.translated-text').text()).toBe('غائم');
+});
+
+it.each([
+  '<p class="translated-text">Cloudy</p><p>Sunrise</p>',
+  '<div class="translated-text"><p>Cloudy</p><p>Sunrise</p></div>',
+  '<p class="original-text">Cloudy</p><p>Sunrise</p>',
+])('translates a source that uses reader classes: %s', async source => {
+  const request = jest
+    .spyOn(GtxProvider, 'translateBatch')
+    .mockResolvedValue(['غائم', 'شروق']);
+  const html = await translateHtml(source, 'ar');
+  const $ = cheerio.load(html);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect($('.original-text').text()).toBe('CloudySunrise');
+  expect($('.translated-text[lang=ar][dir=rtl]').text()).toBe('غائمشروق');
+  expect($('.original-text.translated-text')).toHaveLength(0);
 });

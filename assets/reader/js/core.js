@@ -603,6 +603,19 @@ window.tts = new (function () {
     this.totalElements = 0;
     this.allReadableElements = [];
     this.textQueue = [];
+    const segment = reader.segments?.find(
+      item => item.element === reader.chapterElement,
+    );
+    if (segment?.pendingTranslation) {
+      const html = segment.pendingTranslation;
+      const chapter = segment.chapter;
+      segment.pendingTranslation = undefined;
+      queueMicrotask(() => {
+        if (segment.chapter === chapter && reader.segments.includes(segment)) {
+          reader.replaceTranslation(chapter.id, html);
+        }
+      });
+    }
     const playPauseButton = document.getElementById('TTS-PlayPause');
     if (playPauseButton) playPauseButton.innerHTML = resumeIcon;
     const progress = document.getElementById('TTS-Progress');
@@ -955,11 +968,16 @@ window.pageReader = new (function () {
       return;
     }
     if (reader.generalSettings.val.pageReader) {
-      const ratio = Math.min(
-        0.99,
-        (window.scrollY + reader.layoutHeight - reader.chapterTop) /
-          reader.chapterHeight,
-      );
+      // A pending translation can grow the page count before the frame
+      // runs. Anchor the start to page one, even for a short preview.
+      const ratio =
+        window.scrollY <= reader.chapterTop
+          ? 0
+          : Math.min(
+              0.99,
+              (window.scrollY + reader.layoutHeight - reader.chapterTop) /
+                reader.chapterHeight,
+            );
       window.continuousScroll.collapse();
       document.body.classList.add('page-reader');
       requestAnimationFrame(() => this.repaginate(ratio));
@@ -1455,6 +1473,80 @@ reader.setChapter = payload => {
   } catch (e) {
     reportChapterSwapFailure(payload?.chapter?.id, e);
   }
+};
+
+// Replace a preview without rebuilding the reader or discarding other
+// chapters. Translation can arrive after the user has scrolled past it.
+reader.replaceTranslation = (chapterId, html) => {
+  const segment = reader.segments.find(item => item.chapter.id === chapterId);
+  if (!segment || segment.rawHTML === html) return;
+  const active = segment.element === reader.chapterElement;
+  if (active && window.tts?.started) {
+    // The speech queue holds DOM nodes. Let it finish before replacing them.
+    segment.pendingTranslation = html;
+    return;
+  }
+
+  const paged = reader.generalSettings.val.pageReader;
+  const scroll = window.scrollY;
+  const element = segment.element;
+  const before = element.getBoundingClientRect();
+  const activeTop = reader.chapterElement.getBoundingClientRect().top;
+  const paragraph =
+    active && !paged && scroll > 0
+      ? document
+          .elementFromPoint?.(innerWidth / 2, innerHeight / 3)
+          ?.closest('p,li,h1,h2,h3,h4,h5,h6,blockquote')
+      : null;
+  const text =
+    paragraph && element.contains(paragraph) && paragraph.textContent.trim();
+  const top = text && paragraph.getBoundingClientRect().top;
+
+  segment.rawHTML = html;
+  reader.renderChapterHTML(segment);
+  try {
+    window.lnApplyCustomJS?.(element, segment.chapter);
+  } catch (e) {
+    console.error(e);
+  }
+  reader.refresh();
+  if (active) {
+    window.readerSearch?.invalidateCache();
+    if (window.readerSearch?.query) {
+      readerSearch.search(readerSearch.query, readerSearch.index);
+    }
+  }
+  if (paged) {
+    pageReader.repaginate(pageReader.page.val === 0 ? 0 : undefined);
+    return;
+  }
+
+  // Prefer the paragraph under the reader's eyes. With translated-only mode
+  // its visible neighbour is the anchor. Bare text falls back to a ratio.
+  let offset = reader.chapterElement.getBoundingClientRect().top - activeTop;
+  if (active && scroll > 0 && before.height > 0) {
+    // Repeated lines have no unique anchor. Keep relative progress instead
+    // of jumping to the first occurrence, which may be many pages away.
+    const matches = text
+      ? Array.from(element.querySelectorAll('.original-text')).filter(
+          node => node.textContent.trim() === text,
+        )
+      : [];
+    let anchor = matches.length === 1 ? matches[0] : null;
+    if (anchor && !anchor.getClientRects().length) {
+      anchor = anchor.nextElementSibling;
+    }
+    const after = element.getBoundingClientRect();
+    offset =
+      anchor && anchor.getClientRects().length
+        ? anchor.getBoundingClientRect().top - top
+        : after.top - before.top * (after.height / before.height);
+  }
+  if (offset && positionRestored) {
+    window.scrollTo({ top: Math.max(0, scroll + offset), behavior: 'instant' });
+  }
+  window.dispatchEvent(new Event('reader-position-restored'));
+  window.continuousScroll.update();
 };
 
 const showInitialChapter = () =>

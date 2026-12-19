@@ -19,6 +19,9 @@ import { backgroundTasks } from '@services/backgroundTasks/backgroundTasks';
 import { sanitizeChapterText } from '../utils/sanitizeChapterText';
 
 export type ChapterContent = { html: string; offlineOriginal?: boolean };
+export type ChapterLoad = ChapterContent & {
+  pending?: Promise<ChapterContent>;
+};
 
 export function useReaderTranslation(
   novel: NovelInfo,
@@ -74,7 +77,8 @@ export function useReaderTranslation(
     async (
       chap: ChapterInfo,
       signal?: AbortSignal,
-    ): Promise<ChapterContent> => {
+      preview = false,
+    ): Promise<ChapterLoad> => {
       if (!translateEnabled) return { html: await loadChapterHtml(chap) };
       const key = getTranslationKey(chap.id);
       // Dual HTML contains both texts. It can be read even if the original
@@ -99,44 +103,49 @@ export function useReaderTranslation(
       const html = await loadChapterHtml(chap);
       if (await isOffline()) return { html, offlineOriginal: true };
       if (signal?.aborted) return { html };
-      try {
-        const providerConfig = await getProviderConfig(
-          translateProvider ?? 'gtx',
-          { deeplPlan, microsoftRegion },
-          signal,
-        );
-        if (signal?.aborted) return { html };
-        const finalText = await translateHtml(
-          html,
-          translateTargetLanguage,
-          providerConfig,
-        );
-        if (signal?.aborted) return { html };
+      const finish = async (): Promise<ChapterContent> => {
         try {
-          await saveTranslationToCache(key, finalText);
-        } catch {
-          showToast(getString('translation.saveFailed'));
-        }
-        return { html: finalText };
-      } catch (failure) {
-        if (
-          !signal?.aborted &&
-          !(failure instanceof GtxCooldownError) &&
-          (await isOffline())
-        ) {
-          return { html, offlineOriginal: true };
-        }
-        if (!signal?.aborted) {
-          showToast(
-            failure instanceof GtxCooldownError
-              ? getString('translation.googlePaused', {
-                  time: new Date(failure.retryAt).toLocaleString(),
-                })
-              : getString('translation.failed'),
+          const providerConfig = await getProviderConfig(
+            translateProvider ?? 'gtx',
+            { deeplPlan, microsoftRegion },
+            signal,
           );
+          if (signal?.aborted) return { html };
+          const finalText = await translateHtml(html, translateTargetLanguage, {
+            ...providerConfig,
+            localBook: novel.pluginId === 'local',
+          });
+          if (signal?.aborted) return { html };
+          try {
+            await saveTranslationToCache(key, finalText);
+          } catch {
+            if (!signal?.aborted) {
+              showToast(getString('translation.saveFailed'));
+            }
+          }
+          return { html: finalText };
+        } catch (failure) {
+          if (
+            !signal?.aborted &&
+            !(failure instanceof GtxCooldownError) &&
+            (await isOffline())
+          ) {
+            return { html, offlineOriginal: true };
+          }
+          if (!signal?.aborted) {
+            showToast(
+              failure instanceof GtxCooldownError
+                ? getString('translation.googlePaused', {
+                    time: new Date(failure.retryAt).toLocaleString(),
+                  })
+                : getString('translation.failed'),
+            );
+          }
+          return { html };
         }
-        return { html };
-      }
+      };
+      // TTS transitions need the complete text before building their queue.
+      return preview ? { html, pending: finish() } : finish();
     },
     [
       getTranslationKey,

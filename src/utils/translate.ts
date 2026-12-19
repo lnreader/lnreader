@@ -11,6 +11,7 @@ import { MicrosoftProvider } from '@services/translate/providers/microsoftProvid
 
 export interface TranslateProviderConfig extends TranslationRequestOptions {
   providerId: ProviderId;
+  localBook?: boolean;
   apiKey?: string;
   extra?: Record<string, string>;
 }
@@ -117,9 +118,26 @@ export const translateHtml = async (
     throw new Error('Missing chapter text or target language');
   }
   const $ = cheerio.load(sanitizeTranslationHtml(html));
-  if ($('.translated-text').text().trim()) {
-    return $('body').html() ?? '';
+  // A plugin may use the reader's class names for its own formatting.
+  // Only reuse paired output, or a translated-only local EPUB.
+  const translatedBlocks = $('.translated-text');
+  if (translatedBlocks.length) {
+    const originals = $('.original-text');
+    const paired =
+      originals.length === translatedBlocks.length &&
+      translatedBlocks
+        .toArray()
+        .every(block => $(block).prev().hasClass('original-text'));
+    const translatedOnly = providerConfig?.localBook && !originals.length;
+    if ((paired || translatedOnly) && translatedBlocks.text().trim()) {
+      const remainder = $('body').clone();
+      remainder.find('.original-text, .translated-text').remove();
+      if (!remainder.text().trim()) return $('body').html() ?? '';
+    }
   }
+  $('.original-text, .translated-text').removeClass(
+    'original-text translated-text',
+  );
   const items = collectParagraphs($);
   if (!items.length) throw new Error('No translatable chapter text');
   const texts = items.map(item => item.text);

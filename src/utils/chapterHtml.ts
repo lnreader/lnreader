@@ -99,5 +99,29 @@ const translationOptions: sanitizeHtml.IOptions = {
 export const sanitizeTranslationHtml = (html: string) =>
   sanitizeHtml(html, translationOptions);
 
-export const sanitizeOriginalHtml = (html: string) =>
-  sanitizeHtml(html, sanitizeOptions);
+// Source classes must not hide original text when reader layout rules apply.
+const sourceOptions: sanitizeHtml.IOptions = {
+  ...sanitizeOptions,
+  transformTags: {
+    '*': (tagName, attribs) => {
+      if (attribs.class) {
+        attribs.class = attribs.class
+          .split(/\s+/)
+          .filter(
+            name => name !== 'original-text' && name !== 'translated-text',
+          )
+          .join(' ');
+        if (!attribs.class) delete attribs.class;
+      }
+      return { tagName, attribs };
+    },
+  },
+};
+
+export const sanitizeOriginalHtml = (html: string, localBook = false) =>
+  sanitizeHtml(
+    html,
+    localBook || !/(original|translated)-text/.test(html)
+      ? sanitizeOptions
+      : sourceOptions,
+  );

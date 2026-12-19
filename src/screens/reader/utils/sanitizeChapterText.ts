@@ -52,7 +52,7 @@ export const sanitizeChapterText = (
 ): string => {
   const text = translation
     ? sanitizeTranslationHtml(html)
-    : sanitizeOriginalHtml(html);
+    : sanitizeOriginalHtml(html, pluginId === 'local');
 
   return (
     text ||

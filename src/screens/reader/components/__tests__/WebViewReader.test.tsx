@@ -379,6 +379,42 @@ describe('WebViewReader chapter changes', () => {
     expect(mockWebView.props!.source).toBe(source);
   });
 
+  it('upgrades original and appended text without replacing the page or navigating', async () => {
+    const view = renderLoadedReader();
+    const source = mockWebView.props!.source;
+    const html =
+      '<p class="original-text">First chapter</p><p class="translated-text">الأول</p>';
+    mockContext = {
+      ...mockContext,
+      chapterText: html,
+      loadChapterAfter: jest.fn().mockResolvedValue({
+        chapter: makeChapter(2),
+        html: 'Second',
+        translation: Promise.resolve('الثاني'),
+      }),
+    };
+    view.rerender(ui());
+    await postAsync({ type: 'continuous-next', chapterId: 1 });
+    const scripts = injected().join('\n');
+    expect(scripts).toContain('replaceTranslation?.(1,');
+    expect(scripts).toContain('الأول');
+    expect(scripts).toContain('replaceTranslation?.(2,');
+    expect(scripts).toContain('الثاني');
+    expect(scripts).not.toContain('window.reader.setChapter(');
+    expect(mockWebView.props!.source).toBe(source);
+  });
+
+  it('upgrades a ready preview while its images are still loading', () => {
+    setContext(makeChapter(1), '<p>First</p><img src="slow.jpg">');
+    const view = render(ui(), { wrapper: TestWrapper });
+    const source = mockWebView.props!.source;
+    post({ type: 'reader-ready', chapterId: 1 });
+    mockContext = { ...mockContext, chapterText: '<p>الأول</p>' };
+    view.rerender(ui());
+    expect(injected().join('\n')).toContain('replaceTranslation?.(1,');
+    expect(mockWebView.props!.source).toBe(source);
+  });
+
   it('swaps the next chapter into the loaded page', () => {
     const view = renderLoadedReader();
     const source = mockWebView.props!.source;

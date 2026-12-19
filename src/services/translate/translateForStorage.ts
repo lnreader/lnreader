@@ -37,6 +37,7 @@ export async function translateForStorage(
   let inCooldown = false;
   const config: TranslateProviderConfig = {
     ...(await getProviderConfig(providerId, settings, signal)),
+    localBook: key.pluginId === 'local',
     // Successful batches count as progress even if one large chapter takes
     // longer than the worker stall timeout. Avoid a notification per request.
     onChunkComplete: () => {

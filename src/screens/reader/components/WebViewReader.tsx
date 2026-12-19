@@ -121,6 +121,9 @@ const areTTSSettingsEqual = (
   );
 };
 
+const updateTranslationScript = (id: number, html: string) =>
+  `window.reader?.replaceTranslation?.(${id}, ${serializeForScript(inlineReaderAssets(html))}); true;`;
+
 const toNativeTtsSettings = (
   settings: ChapterReaderSettings['tts'],
 ): TtsSettings => ({
@@ -657,10 +660,13 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       }),
     ),
   );
-  /** Set once the page has loaded; injected scripts are dropped before that. */
+  // The reader can update its text before remote images finish loading.
+  // Keep full chapter swaps gated on the WebView's load event.
+  const readerReadyRef = useRef(false);
   const shellReadyRef = useRef(false);
   const displayedChapterRef = useRef({
     chapter: documentChapter,
+    raw: html,
     html: processedHtml,
   });
   const pendingSwapRef = useRef<{
@@ -721,6 +727,8 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     // on from must still replace the chapters appended below it.
     const chapterChanged =
       displayed.chapter !== documentChapter || displayed.html !== processedHtml;
+    const upgradingPreview =
+      displayed.chapter === documentChapter && displayed.raw !== html;
     const swapFailed = failedSwaps !== handledFailedSwapsRef.current;
     handledFailedSwapsRef.current = failedSwaps;
 
@@ -729,12 +737,27 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
       reload = true;
     } else if (chapterChanged) {
       reload = shouldReloadShell(shell.key, shellKey, {
-        shellReady: shellReadyRef.current,
+        shellReady:
+          shellReadyRef.current || (upgradingPreview && readerReadyRef.current),
       });
     } else {
       reload = !isSameShellKey(shell.key, shellKey);
     }
     if (!chapterChanged && !reload) {
+      return;
+    }
+
+    // Upgrade a preview in place. A full chapter swap collapses continuous
+    // scrolling, resets adjacent buttons and restores the old saved position.
+    if (!reload && upgradingPreview) {
+      displayedChapterRef.current = {
+        chapter: documentChapter,
+        raw: html,
+        html: processedHtml,
+      };
+      webViewRef.current?.injectJavaScript(
+        updateTranslationScript(documentChapter.id, processedHtml),
+      );
       return;
     }
 
@@ -746,6 +769,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     });
     displayedChapterRef.current = {
       chapter: documentChapter,
+      raw: html,
       html: processedHtml,
     };
     clearPendingSwap();
@@ -770,6 +794,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           : rebuildTarget
             ? { ...swapPayload, chapter: rebuildTarget.chapter }
             : swapPayload;
+      readerReadyRef.current = false;
       shellReadyRef.current = false;
       setShell(createShell(payload));
       return;
@@ -799,6 +824,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
     adjacentChapterScript,
     documentChapter,
     getRebuildTarget,
+    html,
     clearPendingSwap,
     failedSwaps,
     novel,
@@ -1014,6 +1040,21 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           applyTextModifications(next.html, removeText, replaceText),
         ),
       });
+      if (next.translation) {
+        const translated = await next.translation;
+        if (!translated || sourceRef.current !== requestSource) return;
+        const settings = readerSettingsRef.current;
+        webViewRef.current?.injectJavaScript(
+          updateTranslationScript(
+            next.chapter.id,
+            applyTextModifications(
+              translated,
+              settings.removeText,
+              settings.replaceText,
+            ),
+          ),
+        );
+      }
     } catch (e) {
       recordNonFatalError('reader.infiniteScroll', e);
       inject('fail', chapterId, e instanceof Error ? e.message : String(e));
@@ -1122,6 +1163,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
               // The first push can arrive before core.js. Don't wait for remote
               // images (and onLoadEnd) to make the chapter controls usable.
               if (event.chapterId === chapter.id) {
+                readerReadyRef.current = true;
                 const latestSettings = readReaderSettings();
                 webViewRef.current?.injectJavaScript(
                   adjacentChapterScript +

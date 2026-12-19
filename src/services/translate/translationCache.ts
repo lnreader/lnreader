@@ -101,6 +101,34 @@ async function readTranslation(path: string) {
   return { path, html };
 }
 
+// Older builds could save an unchanged source as a translation when one
+// paragraph happened to use "translated-text". Keep standalone legacy
+// translations available offline unless we can identify a false hit.
+async function readProviderTranslation(key: TranslationKey, path: string) {
+  const cached = await readTranslation(path);
+  if (
+    !cached ||
+    key.pluginId === 'local' ||
+    cached.html.includes('original-text')
+  ) {
+    return cached;
+  }
+  const otherText = cached.html
+    .replace(
+      /<[^>]*\sclass=["'][^"']*\btranslated-text\b[^"']*["'][^>]*>[^<]*<\/[^>]+>/gi,
+      '',
+    )
+    .replace(/<[^>]+>/g, '')
+    .trim();
+  if (otherText) return null;
+  const source = `${NOVEL_STORAGE}/${key.pluginId}/${key.novelId}/${key.chapterId}/index.html`;
+  if (await NativeFile.exists(source)) {
+    const html = await NativeFile.readFile(source).catch(() => undefined);
+    if (html && html.trim() === cached.html.trim()) return null;
+  }
+  return cached;
+}
+
 async function publish(path: string, html: string, verify = false) {
   if (!hasTranslation(html)) throw new Error('No translated chapter text');
   await NativeFile.mkdir(path.slice(0, path.lastIndexOf('/')));
@@ -138,7 +166,7 @@ export const saveTranslationToCache = (key: TranslationKey, html: string) =>
     const path = getTranslationCachePath(key);
     // A foreground read and a background download can finish together.
     // Keep the first complete file, avoiding an in-place replacement.
-    if (await readTranslation(path)) return;
+    if (await readProviderTranslation(key, path)) return;
     await publish(path, html);
     listeners.forEach(listener => listener(key.chapterId));
   });
@@ -207,7 +235,11 @@ export const findCachedTranslation = async (key: TranslationKey) => {
   }
   const neutral = unlabelledPath(key, key.language);
   for (const candidate of [path, neutral]) {
-    const hit = await readTranslation(candidate).catch(() => null);
+    const hit = await (
+      candidate === path
+        ? readProviderTranslation(key, path)
+        : readTranslation(candidate)
+    ).catch(() => null);
     if (hit) return hit;
   }
 
