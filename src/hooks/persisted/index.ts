@@ -23,6 +23,6 @@ export {
 export type { PluginActions } from './usePlugins';
 export { getTracker, useTracker } from './useTracker';
 export { useTrackedNovel } from './useTrackedNovel';
-export { deleteCachedNovels } from './useNovel';
+export { deleteCachedNovels, removeNovelsFromLibrary } from './useNovel';
 export { default as useDownload } from './useDownload';
 export { default as useUserAgent } from './useUserAgent';

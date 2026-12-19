@@ -15,6 +15,13 @@ const mockUpdateNovelCategories = jest.fn();
 const mockGetCategoriesWithCount = jest.fn();
 const mockRefetchLibrary = jest.fn();
 const mockSetNovelFetchInterval = jest.fn();
+const mockRemoveNovelsFromLibrary = jest.fn();
+const mockNavigate = jest.fn();
+const mockGoBack = jest.fn();
+
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ navigate: mockNavigate, goBack: mockGoBack }),
+}));
 
 jest.mock('@services/updates/novelSchedule', () => ({
   setNovelFetchInterval: (...args: unknown[]) =>
@@ -42,6 +49,8 @@ jest.mock('@i18n/translations', () => ({
 }));
 
 jest.mock('@hooks/persisted', () => ({
+  removeNovelsFromLibrary: (...args: unknown[]) =>
+    mockRemoveNovelsFromLibrary(...args),
   useAppSettings: () => ({ reduceAppAnimations: false }),
   useTracker: () => ({ tracker: undefined }),
   useTrackedNovel: () => ({ trackedNovel: undefined }),
@@ -158,6 +167,77 @@ describe('NovelScreenButtonGroup', () => {
     expect(mockSetNovel).toHaveBeenCalledWith(
       expect.objectContaining({ id: 1, inLibrary: true }),
     );
+  });
+
+  describe('imported novels', () => {
+    const localNovel: NovelInfo = {
+      ...baseNovel,
+      pluginId: 'local',
+      path: '/novels/local/1',
+      isLocal: true,
+    };
+
+    it('asks before deleting an imported novel and closes its screen', async () => {
+      const handleFollowNovel = jest.fn();
+      mockRemoveNovelsFromLibrary.mockResolvedValue(undefined);
+      render(
+        <NovelScreenButtonGroup
+          novel={localNovel}
+          theme={theme}
+          handleTrackerSheet={jest.fn()}
+          handleFollowNovel={handleFollowNovel}
+        />,
+      );
+
+      fireEvent.press(screen.getByText('novelScreen.inLibaray'));
+      expect(
+        screen.getByText('libraryScreen.removeImportedMessage'),
+      ).toBeOnTheScreen();
+      expect(mockRemoveNovelsFromLibrary).not.toHaveBeenCalled();
+
+      fireEvent.press(screen.getByText('common.remove'));
+
+      await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
+      expect(mockRemoveNovelsFromLibrary).toHaveBeenCalledWith([1]);
+      expect(mockRefetchLibrary).toHaveBeenCalled();
+      expect(handleFollowNovel).not.toHaveBeenCalled();
+    });
+
+    it('keeps an imported novel when removal is cancelled', () => {
+      render(
+        <NovelScreenButtonGroup
+          novel={localNovel}
+          theme={theme}
+          handleTrackerSheet={jest.fn()}
+          handleFollowNovel={jest.fn()}
+        />,
+      );
+
+      fireEvent.press(screen.getByText('novelScreen.inLibaray'));
+      fireEvent.press(screen.getByText('common.cancel'));
+
+      expect(mockRemoveNovelsFromLibrary).not.toHaveBeenCalled();
+      expect(mockGoBack).not.toHaveBeenCalled();
+    });
+
+    it('adds an imported novel outside the library back without asking', () => {
+      const handleFollowNovel = jest.fn();
+      render(
+        <NovelScreenButtonGroup
+          novel={{ ...localNovel, inLibrary: false }}
+          theme={theme}
+          handleTrackerSheet={jest.fn()}
+          handleFollowNovel={handleFollowNovel}
+        />,
+      );
+
+      fireEvent.press(screen.getByText('novelScreen.addToLibaray'));
+
+      expect(handleFollowNovel).toHaveBeenCalled();
+      expect(
+        screen.queryByText('libraryScreen.removeImportedMessage'),
+      ).toBeNull();
+    });
   });
 
   describe('next update button', () => {

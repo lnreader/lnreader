@@ -4,6 +4,7 @@ jest.mock('@database/queries/NovelQueries', () => ({
   getNovelByPathPrefix: jest.fn(),
   deleteCachedNovels: jest.fn(),
   getCachedNovels: jest.fn(),
+  removeNovelsFromLibrary: jest.fn(),
   insertNovelAndChapters: jest.fn(),
 }));
 
