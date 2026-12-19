@@ -68,16 +68,27 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
       if (!novel) {
         return [];
       }
+      const unreadOnly =
+        options?.unreadOnly || novelSettings.filter.includes('not-read');
       const filter: ChapterFilterKey[] = novelSettings.filter.filter(
-        key => key !== 'not-downloaded' && key !== 'not-read',
+        key =>
+          key !== 'downloaded' &&
+          key !== 'not-downloaded' &&
+          key !== 'not-read' &&
+          !(unreadOnly && key === 'read'),
       );
       filter.push('not-downloaded');
-      if (options?.unreadOnly || novelSettings.filter.includes('not-read')) {
+      if (unreadOnly) {
         filter.push('not-read');
       }
+      // "Next" means the next chapters to read, so the list's own sort order
+      // (e.g. newest first) must not decide which ones are picked.
+      const sort = options?.unreadOnly
+        ? 'positionAsc'
+        : (novelSettings.sort ?? defaultChapterSort);
       return getPageChapters(
         novel.id,
-        novelSettings.sort ?? defaultChapterSort,
+        sort,
         filter,
         pages[pageIndex],
         undefined,
@@ -132,6 +143,16 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
       void downloadAvailableChapters(amount, { unreadOnly: true }),
     [downloadAvailableChapters],
   );
+  // "Next N chapters" continues from the reading progress, like the custom
+  // amount; "all" and "unread" are unaffected.
+  const downloadFromMenu = useCallback(
+    (amount: number | 'all' | 'unread') =>
+      void downloadAvailableChapters(
+        amount,
+        typeof amount === 'number' ? { unreadOnly: true } : undefined,
+      ),
+    [downloadAvailableChapters],
+  );
 
   const setCustomNovelCover = useCustomNovelCover(novel, setNovel);
   const { updating, refresh: onRefresh } = useNovelRefresh({
@@ -174,7 +195,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             <NovelAppbar
               novel={novel}
               deleteChapters={deleteDownloadedChapters}
-              downloadChapters={downloadAvailableChapters}
+              downloadChapters={downloadFromMenu}
               showEditInfoModal={showEditInfoModal}
               setCustomNovelCover={setCustomNovelCover}
               downloadCustomChapterModal={openDlChapterModal}
