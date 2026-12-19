@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "バッジ",
@@ -882,6 +884,7 @@
     "topNovelsByTimeSpent": "読書時間が長い作品",
     "topCategoriesByTimeSpent": "読書時間が長いカテゴリー",
     "totalTimeSpent": "合計読書時間",
+    "timeTrackingOff": "Time tracking is turned off. Turn it on in Settings > General to record your reading time.",
     "showNovels": "作品ごとに集計",
     "showCategories": "カテゴリーごとに集計",
     "plugins": "プラグイン",
