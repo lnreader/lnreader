@@ -26,6 +26,13 @@ export type NativeBackgroundTasksModule = {
   getTasks(): Promise<NativeBackgroundTaskSummary[]>;
   getTask(taskId: string): Promise<NativeBackgroundTaskRecord | null>;
 
+  // Only the Android WorkManager module provides connection events.
+  isInternetAvailable?(): Promise<boolean>;
+  addListener?(
+    event: 'InternetChanged',
+    listener: (event: { available: boolean }) => void,
+  ): { remove(): void };
+
   enqueue(
     type: string,
     payload: string,
@@ -41,11 +48,25 @@ export type NativeBackgroundTasksModule = {
     taskId: string,
     progress: number,
     progressText: string,
+    attempt: number,
   ): Promise<void>;
-  updateCheckpoint(taskId: string, checkpoint: string): Promise<void>;
+  updateCheckpoint(
+    taskId: string,
+    checkpoint: string,
+    attempt: number,
+  ): Promise<void>;
   postWarning(taskId: string, title: string, message: string): Promise<void>;
-  complete(taskId: string, completionText: string): Promise<void>;
-  fail(taskId: string, error: string, shouldRetry: boolean): Promise<void>;
+  complete(
+    taskId: string,
+    completionText: string,
+    attempt: number,
+  ): Promise<void>;
+  fail(
+    taskId: string,
+    error: string,
+    shouldRetry: boolean,
+    attempt: number,
+  ): Promise<void>;
   scheduleLibraryUpdates(
     intervalHours: number,
     title: string,

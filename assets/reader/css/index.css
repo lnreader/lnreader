@@ -63,7 +63,7 @@ html.no-animation *::after {
 body {
   margin-left: 0;
   margin-right: 0;
-  padding-bottom: 40px;
+  padding-bottom: max(40px, calc(var(--pageReader-footerHeight, 0px) + 8px));
   padding-top: var(--StatusBar-currentHeight);
 
   font-size: var(--readerSettings-textSize);
@@ -86,6 +86,77 @@ body {
 .LNReader-chapter-continued {
   padding-left: var(--readerSettings-padding);
   padding-right: var(--readerSettings-padding);
+}
+
+/* Both chapter hosts use the live reader values, even inside styled source
+   containers. Headings keep their relative size. */
+:where(#LNReader-chapter, .LNReader-chapter-continued)
+  :is(.original-text, .translated-text) {
+  font-family: var(--readerSettings-fontFamily, sans-serif) !important;
+  line-height: var(--readerSettings-lineHeight) !important;
+  text-align: var(--readerSettings-textAlign) !important;
+  color: var(--readerSettings-textColor) !important;
+}
+
+:where(#LNReader-chapter, .LNReader-chapter-continued)
+  :is(p, div, span, li, blockquote, td, th, section, article):is(
+    .original-text,
+    .translated-text
+  ) {
+  font-size: var(--readerSettings-textSize) !important;
+}
+
+.translated-text {
+  display: block;
+  unicode-bidi: isolate;
+}
+
+.translated-text:where([dir='rtl']) {
+  direction: rtl;
+  text-align: var(--readerSettings-rtlTextAlign, right) !important;
+}
+
+.translated-text:where([dir='ltr']) {
+  direction: ltr;
+}
+
+.chapter-swipe-preview {
+  position: fixed;
+  z-index: 1000;
+  inset-inline: 8%;
+  padding: 12px 16px 16px;
+  border-radius: 16px;
+  background: var(--readerSettings-theme);
+  color: var(--readerSettings-textColor);
+  box-shadow: 0 3px 18px #0004;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.chapter-swipe-preview.next {
+  bottom: max(40px, 6vh);
+}
+
+.chapter-swipe-preview.prev {
+  top: max(var(--StatusBar-currentHeight, 0px), 6vh);
+}
+
+.chapter-swipe-preview strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.chapter-swipe-preview div {
+  height: 4px;
+  margin-top: 8px;
+  background: currentColor;
+  border-radius: 4px;
 }
 
 .continuous-chapter-divider {

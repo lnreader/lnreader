@@ -8,7 +8,10 @@ import { dbManager } from '@database/db';
 import { novelSchema, chapterSchema } from '@database/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
-import { insertChapters } from '@database/queries/ChapterQueries';
+import {
+  getCustomPages,
+  insertChapters,
+} from '@database/queries/ChapterQueries';
 import { updateNovelSchedule } from './novelSchedule';
 
 /**
@@ -165,6 +168,7 @@ const updateNovelChapters = async (
 export interface UpdateNovelOptions {
   downloadNewChapters?: boolean;
   refreshNovelMetadata?: boolean;
+  fetchMissingPages?: boolean;
   enqueue?: BackgroundTaskEnqueuer;
   /** The user refreshed this novel, so its release schedule is always worked out again. */
   manual?: boolean;
@@ -246,8 +250,13 @@ const updateNovel = async (
         } catch {}
       }
 
-      // Fetch any new pages that were added
-      for (let page = oldTotalPages + 1; page <= novel.totalPages; page++) {
+      // In continuous mode the stored total can include pages never opened.
+      const storedPages = options.fetchMissingPages
+        ? new Set(getCustomPages(novelId).map(row => Number(row.page)))
+        : undefined;
+      const firstPage = storedPages ? 2 : oldTotalPages + 1;
+      for (let page = firstPage; page <= novel.totalPages; page++) {
+        if (page === oldTotalPages || storedPages?.has(page)) continue;
         try {
           const sourcePage = await fetchPage(pluginId, novelPath, String(page));
           newChapters += await updateNovelChapters(

@@ -361,7 +361,7 @@ const NovelScreenList = ({
     }
   }, [lastRead, firstUnreadChapter, fetchedNovel, navigation]);
 
-  const hasMultiplePages = pages.length > 1 || (novel?.totalPages ?? 0) > 1;
+  const hasMultiplePages = pages.length > 1;
 
   const openPageNavDrawer = useCallback(
     () => pageNavigationSheetRef.current?.present(),
@@ -477,7 +477,7 @@ const NovelScreenList = ({
             theme={theme}
           />
           <TrackSheet bottomSheetRef={trackerSheetRef} novel={novel} />
-          {(novel.totalPages ?? 0) > 1 || pages.length > 1 ? (
+          {hasMultiplePages ? (
             <PageNavigationBottomSheet
               bottomSheetRef={pageNavigationSheetRef}
               theme={theme}

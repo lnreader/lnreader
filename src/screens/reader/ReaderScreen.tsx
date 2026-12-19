@@ -126,6 +126,7 @@ export const ChapterContent = ({
     hiddenRef,
     hideHeader,
     refetch,
+    getChapter,
   } = useChapterContext();
   const hidden = useReaderChromeHidden();
   const readerSheetRef = useRef<BottomSheetRef>(null);
@@ -310,7 +311,12 @@ export const ChapterContent = ({
         />
       )}
       {readerSheetMounted ? (
-        <ReaderBottomSheetV2 bottomSheetRef={readerSheetRef} />
+        <ReaderBottomSheetV2
+          bottomSheetRef={readerSheetRef}
+          novel={novel}
+          chapterId={chapter?.id}
+          getChapter={getChapter}
+        />
       ) : null}
       {!hidden ? (
         <>

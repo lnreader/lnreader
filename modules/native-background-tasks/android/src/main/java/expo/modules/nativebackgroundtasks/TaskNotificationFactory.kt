@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 
 object TaskNotificationFactory {
     const val CHANNEL_ID = "lnreader_background_tasks"
@@ -113,6 +114,11 @@ object TaskNotificationFactory {
     fun postTerminal(context: Context, task: BackgroundTaskEntity) {
         require(task.state in listOf(BackgroundTaskState.SUCCEEDED, BackgroundTaskState.FAILED))
         dismissWarning(context, task.id)
+        // Reading a long book shouldn't leave a success notification for every page turn.
+        if (task.type == "DOWNLOAD_CHAPTER" && task.state == BackgroundTaskState.SUCCEEDED &&
+            task.payload.contains("\"readAhead\"") &&
+            runCatching { JSONObject(task.payload).optJSONObject("data")?.optBoolean("readAhead") }.getOrNull() == true
+        ) return
         context.getSystemService(NotificationManager::class.java)
             .notify(terminalNotificationId(task.id), build(context, task))
     }

@@ -34,6 +34,8 @@ const GeneralSettings = ({ navigation }: GeneralSettingsProps) => {
     secureScreen = false,
     setAppSettings,
     timeTrackingEnabled,
+    fastDownload,
+    showPaginatedChaptersAsOneList = false,
   } = useAppSettings();
 
   const downloadCooldownModal = useBoolean();
@@ -133,6 +135,26 @@ const GeneralSettings = ({ navigation }: GeneralSettingsProps) => {
               (chapterDownloadCooldownMs ?? 1000) / 1000
             ).toString()}s`}
             onPress={downloadCooldownModal.setTrue}
+            theme={theme}
+          />
+          <SettingSwitch
+            label={getString('fastDownload')}
+            description={getString('fastDownloadDesc')}
+            value={fastDownload}
+            onPress={() => setAppSettings({ fastDownload: !fastDownload })}
+            theme={theme}
+          />
+          <SettingSwitch
+            label={getString('generalSettingsScreen.disableChapterPagination')}
+            description={getString(
+              'generalSettingsScreen.disableChapterPaginationDesc',
+            )}
+            value={showPaginatedChaptersAsOneList}
+            onPress={() =>
+              setAppSettings({
+                showPaginatedChaptersAsOneList: !showPaginatedChaptersAsOneList,
+              })
+            }
             theme={theme}
           />
           <SettingSwitch

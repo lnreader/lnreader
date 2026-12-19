@@ -160,6 +160,45 @@ describe('bootstrapService', () => {
     );
   });
 
+  it('keeps continuous and paginated loads separate and loads later batches', async () => {
+    setupDbFirstSuccess();
+    mockGetChapterCount.mockResolvedValue(1001);
+    const options = {
+      novel: { ...mockNovel, totalPages: 3 },
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 1,
+      settingsSort,
+      settingsFilter,
+    };
+    const continuous = createBootstrapService(
+      {},
+      { showPaginatedChaptersAsOneList: true },
+    );
+    const [combined, paged] = await Promise.all([
+      continuous.bootstrapNovelAsync(options),
+      createBootstrapService().bootstrapNovelAsync(options),
+    ]);
+
+    expect(paged).toMatchObject({ pages: ['1', '2', '3'], pageIndex: 1 });
+    expect(combined).toMatchObject({ pages: [''], pageIndex: 0 });
+    if (!combined.ok) return;
+    const next = await continuous.getNextChapterBatch({
+      ...combined,
+      settingsSort,
+      settingsFilter,
+    });
+    expect(next?.batch).toBe(1);
+    expect(mockGetPageChaptersBatched).toHaveBeenLastCalledWith(
+      mockNovel.id,
+      settingsSort,
+      settingsFilter,
+      '',
+      1,
+      undefined,
+    );
+  });
+
   it('falls back to source page and inserts chapters when db count is 0', async () => {
     setupDbFirstSuccess();
     mockGetChapterCount

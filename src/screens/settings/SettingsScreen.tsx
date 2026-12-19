@@ -95,6 +95,16 @@ const SettingsScreen = ({ navigation }: SettingsScreenProps) => {
           theme={theme}
         />
         <List.Item
+          title={getString('translation.settings')}
+          icon="translate"
+          onPress={() =>
+            navigation.navigate('SettingsStack', {
+              screen: 'TranslateSettings',
+            })
+          }
+          theme={theme}
+        />
+        <List.Item
           title={getString('advancedSettings')}
           icon="code-tags"
           onPress={() =>

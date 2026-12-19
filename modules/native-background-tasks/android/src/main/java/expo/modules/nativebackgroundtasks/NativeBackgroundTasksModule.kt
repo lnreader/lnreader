@@ -1,5 +1,8 @@
 package expo.modules.nativebackgroundtasks
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.core.DeviceEventManagerModule
@@ -7,11 +10,28 @@ import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.lang.ref.WeakReference
 import java.util.UUID
 
 class NativeBackgroundTasksModule : Module() {
+    private var observedNetwork: ConnectivityManager? = null
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            sendEvent("InternetChanged", mapOf("available" to capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)))
+        }
+
+        override fun onLost(network: Network) {
+            sendEvent("InternetChanged", mapOf("available" to false))
+        }
+    }
+
+    private fun stopObservingNetwork() {
+        observedNetwork?.unregisterNetworkCallback(networkCallback)
+        observedNetwork = null
+    }
+
     private val dao by lazy {
         BackgroundTaskDatabase.get(appContext.reactContext!!).tasks()
     }
@@ -19,11 +39,34 @@ class NativeBackgroundTasksModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("NativeBackgroundTasks")
 
+        Events("InternetChanged")
+
+        AsyncFunction("isInternetAvailable") {
+            val manager = requireNotNull(appContext.reactContext).getSystemService(ConnectivityManager::class.java)
+            manager.getNetworkCapabilities(manager.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }
+
+        OnStartObserving("InternetChanged") {
+            val manager = requireNotNull(appContext.reactContext).getSystemService(ConnectivityManager::class.java)
+            manager.registerDefaultNetworkCallback(networkCallback)
+            observedNetwork = manager
+        }
+
+        OnStopObserving("InternetChanged") { stopObservingNetwork() }
+
+        // The worker already owns foreground execution. Its pacing must not
+        // depend on animation frames when the activity is hidden.
+        AsyncFunction("waitForDelay") Coroutine { milliseconds: Double ->
+            delay(milliseconds.toLong().coerceIn(0L, 60_000L))
+        }
+
         OnCreate {
             appContext.reactContext?.let { reactContextRef = WeakReference(it as ReactApplicationContext) }
         }
 
         OnDestroy {
+            stopObservingNetwork()
             reactContextRef?.clear()
             reactContextRef = null
         }
@@ -61,6 +104,7 @@ class NativeBackgroundTasksModule : Module() {
                 dao.deleteOldTerminal(
                     System.currentTimeMillis() - TERMINAL_TASK_RETENTION_MS,
                 )
+                BackgroundTaskScheduler.reconcileDownloads(appContext.reactContext!!, dao)
                 dao.getActive().map(::toSummary)
             }
         }
@@ -115,22 +159,26 @@ class NativeBackgroundTasksModule : Module() {
             }
         }
 
-        AsyncFunction("updateProgress") { taskId: String, progress: Double, progressText: String ->
+        AsyncFunction("updateProgress") { taskId: String, progress: Double, progressText: String, attempt: Int ->
             runBlocking(Dispatchers.IO) {
-                dao.updateProgress(
+                val updated = dao.updateProgress(
                     taskId,
                     progress.takeUnless { it < 0 },
                     progressText.ifEmpty { null },
                     System.currentTimeMillis(),
+                    attempt,
                 )
-                dao.get(taskId)?.let { TaskNotificationFactory.update(appContext.reactContext!!, it) }
+                if (updated > 0) {
+                    dao.get(taskId)?.let { TaskNotificationFactory.update(appContext.reactContext!!, it) }
+                }
             }
         }
 
-        AsyncFunction("updateCheckpoint") { taskId: String, checkpoint: String ->
+        AsyncFunction("updateCheckpoint") { taskId: String, checkpoint: String, attempt: Int ->
             runBlocking(Dispatchers.IO) {
-                requireTask(taskId)
-                dao.updateCheckpoint(taskId, checkpoint, System.currentTimeMillis())
+                check(dao.updateCheckpoint(taskId, checkpoint, System.currentTimeMillis(), attempt) > 0) {
+                    "Download attempt is no longer running"
+                }
             }
         }
 
@@ -145,19 +193,19 @@ class NativeBackgroundTasksModule : Module() {
             }
         }
 
-        AsyncFunction("complete") { taskId: String, completionText: String ->
+        AsyncFunction("complete") { taskId: String, completionText: String, attempt: Int ->
             runBlocking(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
-                dao.updateCheckpoint(taskId, null, now)
-                dao.updateProgress(taskId, null, completionText, now)
-                TaskExecutionRegistry.complete(taskId, TaskExecutionResult.Success)
+                dao.updateProgress(taskId, null, completionText, now, attempt)
+                TaskExecutionRegistry.complete(taskId, attempt, TaskExecutionResult.Success)
             }
         }
 
-        AsyncFunction("fail") { taskId: String, error: String, shouldRetry: Boolean ->
+        AsyncFunction("fail") { taskId: String, error: String, shouldRetry: Boolean, attempt: Int ->
             runBlocking(Dispatchers.IO) {
-                dao.updateProgress(taskId, null, error, System.currentTimeMillis())
-                TaskExecutionRegistry.complete(taskId, TaskExecutionResult.Failure(error, shouldRetry))
+                val progress = if (shouldRetry) dao.get(taskId)?.progress else null
+                dao.updateProgress(taskId, progress, error, System.currentTimeMillis(), attempt)
+                TaskExecutionRegistry.complete(taskId, attempt, TaskExecutionResult.Failure(error, shouldRetry))
             }
         }
 
@@ -225,13 +273,20 @@ class NativeBackgroundTasksModule : Module() {
         @Volatile
         private var reactContextRef: WeakReference<ReactApplicationContext>? = null
 
-        fun emitInterruption(taskId: String, action: String) {
-            reactContextRef?.get()?.let { ctx ->
-                ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                    ?.emit("LNReaderTaskInterrupted", Arguments.createMap().apply {
-                        putString("taskId", taskId)
-                        putString("action", action)
-                    })
+        fun emitInterruption(taskId: String, action: String, attempt: Int? = null) {
+            try {
+                reactContextRef?.get()?.takeIf { it.hasActiveReactInstance() }?.let { ctx ->
+                    ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                        ?.emit("LNReaderTaskInterrupted", Arguments.createMap().apply {
+                            putString("taskId", taskId)
+                            putString("action", action)
+                            attempt?.let { putInt("attempt", it) }
+                        })
+                }
+            } catch (error: RuntimeException) {
+                // The runtime may be torn down between the active check and emission.
+                // The worker must still persist its state if no listener survives.
+                android.util.Log.w("LNReaderTasks", "Unable to notify JS of interruption", error)
             }
         }
     }

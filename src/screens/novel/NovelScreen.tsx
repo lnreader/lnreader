@@ -20,7 +20,7 @@ import type { ChapterFilterKey } from '@database/constants';
 import NovelAppbar from './components/NovelAppbar';
 import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
-import { EmptyView, SafeAreaView } from '@components';
+import { ConfirmationDialog, EmptyView, SafeAreaView } from '@components';
 import { useNovelActions, useNovelValue } from './NovelContext';
 import type { NativeChapterListRef } from '@components/NativeChapterList';
 import { useCustomNovelCover } from './hooks/useCustomNovelCover';
@@ -32,7 +32,11 @@ import { backgroundTasks } from '@services/backgroundTasks';
 import {
   getPageChapterIds,
   getPageChapters,
+  getAllNovelChapters,
+  getUnreadNovelChapters,
 } from '@database/queries/ChapterQueries';
+import { clearNovelTranslationCache } from '@services/translate/translationCache';
+import { showToast } from '@utils/showToast';
 
 const Novel = ({ route, navigation }: NovelScreenProps) => {
   const novel = useNovelValue('novel');
@@ -45,8 +49,12 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const { setNovel, refreshNovel } = useNovelActions();
 
   const theme = useTheme();
-  const { downloadNewChapters, refreshNovelMetadata, defaultChapterSort } =
-    useAppSettings();
+  const {
+    defaultChapterSort,
+    downloadNewChapters,
+    refreshNovelMetadata,
+    showPaginatedChaptersAsOneList,
+  } = useAppSettings();
 
   const showNovelError = !novel && !loading && error;
 
@@ -100,6 +108,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const chapterListRef = useRef<NativeChapterListRef | null>(null);
 
   const deleteDownloadsSnackbar = useBoolean();
+  const [clearNovelId, setClearNovelId] = useState<number>();
+  const askToClear = useCallback(() => setClearNovelId(novel?.id), [novel?.id]);
   const {
     value: setCategoriesModalVisible,
     setTrue: showSetCategoriesModal,
@@ -138,6 +148,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     novel,
     downloadNewChapters,
     refreshNovelMetadata,
+    showPaginatedChaptersAsOneList,
     reloadNovel: refreshNovel,
     enqueue: backgroundTasks.enqueue,
   });
@@ -147,6 +158,49 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     [],
   );
   const hideEditInfoModal = useCallback(() => showEditInfoModal(false), []);
+
+  const translateChapters = useCallback(
+    async (amount: 'all' | 'unread') => {
+      if (!novel) return;
+
+      // Always query DB for all pages — `chapters` only contains the current page.
+      let chapterIds: number[];
+      if (amount === 'unread') {
+        const allUnread = await getUnreadNovelChapters(novel.id);
+        chapterIds = allUnread.map(c => c.id);
+      } else {
+        const allChapters = await getAllNovelChapters(novel.id);
+        chapterIds = allChapters.map(c => c.id);
+      }
+
+      if (chapterIds.length > 0) {
+        backgroundTasks.enqueue({
+          name: 'TRANSLATE_NOVEL',
+          data: {
+            novelId: novel.id,
+            novelName: novel.name,
+            chapterIds,
+          },
+        });
+      }
+    },
+    [novel],
+  );
+
+  const clearNovelTranslations = useCallback(async () => {
+    if (!novel) return;
+    try {
+      // The displayed chapter list may be filtered and only contains one page.
+      const all = await getAllNovelChapters(novel.id);
+      await clearNovelTranslationCache(
+        novel,
+        all.map(c => c.id),
+      );
+      showToast(getString('novelScreen.removeTranslationsSuccess'));
+    } catch {
+      showToast(getString('translation.clearFailed'));
+    }
+  }, [novel]);
   const snackbarTheme = useMemo(() => ({ colors: theme }), [theme]);
   const titleStyle = useMemo(
     () => ({ color: theme.onSurface }),
@@ -175,6 +229,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
               novel={novel}
               deleteChapters={deleteDownloadedChapters}
               downloadChapters={downloadAvailableChapters}
+              translateChapters={translateChapters}
+              clearNovelTranslations={askToClear}
               showEditInfoModal={showEditInfoModal}
               setCustomNovelCover={setCustomNovelCover}
               downloadCustomChapterModal={openDlChapterModal}
@@ -211,6 +267,20 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             </Animated.View>
           )}
         </Portal>
+        {novel && clearNovelId === novel.id && (
+          <ConfirmationDialog
+            visible
+            title={getString('novelScreen.removeTranslations')}
+            message={
+              getString('translation.confirmClearNovel', { name: novel.name }) +
+              '\n\n' +
+              getString('translation.clearWarning')
+            }
+            confirmLabel={getString('common.clear')}
+            onConfirm={clearNovelTranslations}
+            onDismiss={() => setClearNovelId(undefined)}
+          />
+        )}
         <SafeAreaView excludeTop excludeBottom>
           {showNovelError ? (
             <EmptyView

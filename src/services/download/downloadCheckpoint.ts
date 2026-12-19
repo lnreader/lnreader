@@ -1,6 +1,9 @@
 export type DownloadCheckpoint = {
   nextIndex: number;
   failures: string[];
+  // Older checkpoints completed translation inline up to nextIndex.
+  translationIndex?: number;
+  skipped?: number[];
 };
 
 export const parseDownloadCheckpoint = (
@@ -11,7 +14,7 @@ export const parseDownloadCheckpoint = (
 
   try {
     const parsed = JSON.parse(checkpoint) as Partial<DownloadCheckpoint>;
-    return {
+    const result: DownloadCheckpoint = {
       nextIndex:
         typeof parsed.nextIndex === 'number' &&
         Number.isInteger(parsed.nextIndex)
@@ -23,6 +26,22 @@ export const parseDownloadCheckpoint = (
           )
         : [],
     };
+    if (
+      typeof parsed.translationIndex === 'number' &&
+      Number.isInteger(parsed.translationIndex)
+    ) {
+      result.translationIndex = Math.min(
+        Math.max(parsed.translationIndex, 0),
+        result.nextIndex,
+      );
+      if (Array.isArray(parsed.skipped)) {
+        result.skipped = parsed.skipped.filter(
+          index =>
+            Number.isInteger(index) && index >= 0 && index < result.nextIndex,
+        );
+      }
+    }
+    return result;
   } catch {
     return { nextIndex: 0, failures: [] };
   }

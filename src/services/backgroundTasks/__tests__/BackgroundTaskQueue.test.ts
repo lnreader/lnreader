@@ -1,8 +1,10 @@
+import { DeviceEventEmitter } from 'react-native';
 import NativeBackgroundTasks from '@modules/native-background-tasks';
 import { setMMKVObject } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
 import { BackgroundTaskQueue } from '../BackgroundTaskQueue';
 import { executeBackgroundTask } from '../executeTask';
+import { isOffline, observeInternet, OfflineError } from '../connectivity';
 
 let mockStoredTasks: unknown[] = [];
 
@@ -59,10 +61,39 @@ const task = {
   data: { sourceUri: 'file://backup.zip' },
 };
 
+it('supports task runners without Android connection monitoring', async () => {
+  const onChange = jest.fn();
+  expect(observeInternet(onChange)).toBeUndefined();
+  await expect(isOffline()).resolves.toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 describe('BackgroundTaskQueue completion notifications', () => {
   beforeEach(() => {
     mockStoredTasks = [];
     jest.clearAllMocks();
+  });
+
+  it('signals active translation when its background task is cancelled', async () => {
+    const queue = new BackgroundTaskQueue();
+    let signal: AbortSignal | undefined;
+    jest
+      .mocked(executeBackgroundTask)
+      .mockImplementationOnce(async (_task, _update, _enqueue, context) => {
+        signal = context.signal;
+        await new Promise<void>(resolve =>
+          signal?.addEventListener('abort', () => resolve()),
+        );
+      });
+    const running = queue.run('translate-1', {
+      name: 'TRANSLATE_NOVEL',
+      data: { novelId: 1, novelName: 'Novel', chapterIds: [1] },
+    });
+    expect(signal?.aborted).toBe(false);
+    await queue.cancel('translate-1');
+    expect(signal?.aborted).toBe(true);
+    await running;
+    expect(NativeBackgroundTasks.complete).not.toHaveBeenCalled();
   });
 
   it('passes a task-provided completion summary to the native notification', async () => {
@@ -80,6 +111,7 @@ describe('BackgroundTaskQueue completion notifications', () => {
     expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
       'restore-1',
       'Backup restored with warnings',
+      0,
     );
   });
 
@@ -95,6 +127,7 @@ describe('BackgroundTaskQueue completion notifications', () => {
       'restore-2',
       'Failed: Invalid backup',
       false,
+      0,
     );
   });
 
@@ -120,6 +153,7 @@ describe('BackgroundTaskQueue completion notifications', () => {
     expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
       'restore-3',
       'Completed',
+      0,
     );
     expect(NativeBackgroundTasks.fail).not.toHaveBeenCalled();
   });
@@ -249,11 +283,13 @@ describe('BackgroundTaskQueue completion notifications', () => {
       'first',
       -1,
       'file://first.zip',
+      0,
     );
     expect(NativeBackgroundTasks.updateProgress).toHaveBeenCalledWith(
       'second',
       -1,
       'file://second.zip',
+      0,
     );
 
     resolvers.forEach(resolve => resolve());
@@ -312,6 +348,75 @@ describe('BackgroundTaskQueue subscriptions', () => {
     jest.clearAllMocks();
   });
 
+  it('keeps disconnected work queued for the same native request and completes the next attempt', async () => {
+    const queue = new BackgroundTaskQueue();
+    jest
+      .mocked(executeBackgroundTask)
+      .mockRejectedValueOnce(new OfflineError())
+      .mockResolvedValueOnce(undefined);
+    await queue.run('offline', downloadTask, undefined, 1);
+    expect(NativeBackgroundTasks.fail).toHaveBeenCalledWith(
+      'offline',
+      expect.any(String),
+      true,
+      1,
+    );
+    expect(NativeBackgroundTasks.complete).not.toHaveBeenCalled();
+    expect(queue.getSnapshot()[0]).toMatchObject({
+      id: 'offline',
+      state: 'queued',
+      meta: { isRunning: false },
+    });
+    await queue.run('offline', downloadTask, 'saved', 2);
+    expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
+      'offline',
+      'Completed',
+      2,
+    );
+    expect(queue.getSnapshot()).toEqual([]);
+    expect(NativeBackgroundTasks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent automatic requests and avoids a queued toast', async () => {
+    const queue = new BackgroundTaskQueue();
+    const novel = { id: 42, pluginId: 'source-a', name: 'Example Novel' };
+    const chapter = { id: 7, name: 'Chapter 7' };
+    await Promise.all([
+      queue.enqueueNextTranslation(novel, chapter),
+      queue.enqueueNextTranslation(novel, chapter),
+    ]);
+    expect(NativeBackgroundTasks.enqueue).toHaveBeenCalledTimes(1);
+    expect(queue.getSnapshot()[0].task).toEqual({
+      name: 'DOWNLOAD_CHAPTER',
+      data: {
+        ...downloadTask.data,
+        readAhead: true,
+        chapters: [downloadTask.data.chapters[0]],
+      },
+    });
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('does not enqueue another chapter behind its own download or a paused batch', async () => {
+    const novel = { id: 42, pluginId: 'source-a', name: 'Example Novel' };
+    for (const state of ['running', 'paused']) {
+      mockStoredTasks = [
+        {
+          id: 'existing',
+          task: downloadTask,
+          state,
+          meta: { downloadedCount: 2 },
+        },
+      ];
+      const queue = new BackgroundTaskQueue();
+      await queue.enqueueNextTranslation(novel, {
+        id: state === 'running' ? 7 : 9,
+        name: 'Next',
+      });
+    }
+    expect(NativeBackgroundTasks.enqueue).not.toHaveBeenCalled();
+  });
+
   it('notifies subscribers of progress without persisting or rebuilding the download index', async () => {
     const queue = new BackgroundTaskQueue();
     const listener = jest.fn();
@@ -367,6 +472,38 @@ describe('BackgroundTaskQueue subscriptions', () => {
       novelIds: new Set(),
     });
     expect(mockStoredTasks).toEqual([]);
+  });
+
+  it('stops the old download on a worker interruption and ignores late callbacks after restart', async () => {
+    const queue = new BackgroundTaskQueue();
+    let settle!: () => void;
+    let signal: AbortSignal | undefined;
+    jest
+      .mocked(executeBackgroundTask)
+      .mockImplementationOnce(async (_task, _meta, _enqueue, context) => {
+        signal = context.signal;
+        await new Promise<void>(resolve => {
+          settle = resolve;
+        });
+      })
+      .mockResolvedValueOnce(undefined);
+    const old = queue.run('retry-test', downloadTask, undefined, 1);
+    DeviceEventEmitter.emit('LNReaderTaskInterrupted', {
+      taskId: 'retry-test',
+      action: 'retry',
+      attempt: 1,
+    });
+    expect(signal?.aborted).toBe(true);
+    await queue.run('retry-test', downloadTask, 'checkpoint', 2);
+    settle();
+    await old;
+    expect(NativeBackgroundTasks.complete).toHaveBeenCalledTimes(1);
+    expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
+      'retry-test',
+      'Completed',
+      2,
+    );
+    expect(NativeBackgroundTasks.fail).not.toHaveBeenCalled();
   });
 
   it('drops chapters from the download index as soon as the task processes them', async () => {

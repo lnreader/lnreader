@@ -30,7 +30,10 @@ type PeriodicSchedule = {
   nextRunAt: number;
 };
 
-export type InProcessTaskRunner = (taskId: string) => Promise<void>;
+export type InProcessTaskRunner = (data: {
+  taskId: string;
+  attempt: number;
+}) => Promise<void>;
 
 const RETRY_DELAY_MS = 30 * 1000;
 const MAX_CONCURRENT_DOWNLOADS = 3;
@@ -324,7 +327,7 @@ export class InProcessBackgroundTasks implements NativeBackgroundTasksModule {
     const retry = await new Promise<boolean>(resolve => {
       this.executions.set(task.id, resolve);
       // Catches runners that end without complete() or fail()
-      runner(task.id).then(
+      runner({ taskId: task.id, attempt: task.attempt }).then(
         () => this.settle(task.id, false),
         () => this.settle(task.id, false),
       );

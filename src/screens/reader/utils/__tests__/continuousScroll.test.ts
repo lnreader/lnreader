@@ -89,6 +89,7 @@ type SimulatedReader = {
   chapterTop: number;
   chapterHeight: number;
   layoutHeight: number;
+  setAdjacentChapters(update: { chapterId: number }): void;
   post(message: Record<string, unknown>): void;
   chapterEnds(): number[];
   measureChapter(ends?: number[]): void;
@@ -128,6 +129,7 @@ const loadContinuousScroll = () => {
     chapterTop: 0,
     chapterHeight: CHAPTER_HEIGHT,
     layoutHeight: page.layoutHeight,
+    setAdjacentChapters: jest.fn(),
     post: message => {
       posts.push(message);
     },
@@ -250,6 +252,11 @@ describe('reader infinite scrolling', () => {
     // Into chapter 4, three chapters below the first.
     scrollTo(3500);
     expect(reader.chapter.id).toBe(4);
+    // Do not leave an earlier chapter's Next button active while the app
+    // resolves the neighbours of the newly visible chapter.
+    expect(reader.setAdjacentChapters).toHaveBeenLastCalledWith({
+      chapterId: 4,
+    });
 
     const current = reader.chapterElement;
     const topBefore = current.getBoundingClientRect().top;

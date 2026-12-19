@@ -6,6 +6,7 @@ import { type EpubExportChapter } from '@modules/nitro-epub';
 import NativeFile from '@modules/native-file';
 
 import { NovelInfo } from '@database/types';
+import { getPlugin } from '@plugins/pluginManager';
 import { useChapterReaderSettings, useTheme } from '@hooks/persisted';
 import { useBoolean } from '@hooks/index';
 import { showToast } from '@utils/showToast';
@@ -13,6 +14,12 @@ import { NOVEL_STORAGE } from '@utils/Storages';
 import { getString } from '@i18n/translations';
 import { getNovelDownloadedChapters } from '@database/queries/ChapterQueries';
 import { backgroundTasks } from '@services/backgroundTasks';
+import { getMMKVObject } from '@utils/mmkv/mmkv';
+import {
+  TRANSLATE_SETTINGS,
+  TranslateSettings,
+  initialTranslateSettings,
+} from '@hooks/persisted/useTranslateSettings';
 
 import ExportEpubModal, { EpubExportOptions } from './ExportEpubModal';
 
@@ -129,6 +136,10 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
         resolvedDestinationUri = selectedFolder.uri;
       }
 
+      const translateSettings =
+        getMMKVObject<TranslateSettings>(TRANSLATE_SETTINGS) ??
+        initialTranslateSettings;
+
       const epubChapters: EpubExportChapter[] = chapters.map(
         (chapter, index) => {
           const chapterNumber = chapter.chapterNumber ?? index + 1;
@@ -156,16 +167,64 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
           destinationUri: resolvedDestinationUri,
           fileName,
           chapters: epubChapters,
+          translation: translateSettings.translateEnabled
+            ? {
+                pluginId: novel.pluginId,
+                language: translateSettings.translateTargetLanguage,
+                provider: translateSettings.translateProvider ?? 'gtx',
+                mode: translateSettings.translateMode,
+              }
+            : undefined,
           metadata: {
             title: novel.name,
-            language: 'en',
+            language: getPlugin(novel.pluginId)?.lang || 'und',
             coverPath: novel.cover || '',
             description: novel.summary || '',
             author: novel.author || '',
             bookId: `urn:lnreader:${novel.pluginId}:${novel.id}`,
             stylesheet:
               (options.useAppTheme ? appThemeStylesheet : '') +
-              (options.useCustomCSS ? customStylesheet : ''),
+              (options.useCustomCSS ? customStylesheet : '') +
+              (translateSettings.translateEnabled
+                ? `
+                .translated-text {
+                  color: ${
+                    translateSettings.translateMode !== 'dual' ||
+                    !/^#[0-9a-f]{6}$/i.test(translateSettings.translateColor)
+                      ? 'inherit'
+                      : translateSettings.translateColor
+                  };
+                  ${
+                    translateSettings.translateMode === 'dual' &&
+                    translateSettings.translateItalic
+                      ? 'font-style: italic;'
+                      : ''
+                  }
+                  ${
+                    translateSettings.translateMode === 'dual' &&
+                    translateSettings.translateUnderline
+                      ? 'text-decoration: underline;'
+                      : ''
+                  }
+                  ${
+                    ['left', 'right', 'center', 'justify'].includes(
+                      translateSettings.translateTextAlign,
+                    )
+                      ? `text-align: ${translateSettings.translateTextAlign};`
+                      : 'text-align: start;'
+                  }
+                  display: block;
+                  unicode-bidi: isolate;
+                }
+                .translated-text[dir="rtl"] { direction: rtl; }
+                .translated-text[dir="ltr"] { direction: ltr; }
+                ${
+                  translateSettings.translateMode === 'translated'
+                    ? '.original-text { display: none !important; }'
+                    : ''
+                }
+                `
+                : ''),
             javascript: options.useCustomJS ? epubJavaScript : '',
           },
         },

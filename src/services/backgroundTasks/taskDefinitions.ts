@@ -1,3 +1,4 @@
+import { parseDownloadCheckpoint } from '../download/downloadCheckpoint';
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
 import { getString } from '@i18n/translations';
 import type {
@@ -17,6 +18,7 @@ const MULTIPLICABLE_TASKS: BackgroundTask['name'][] = [
   'IMPORT_EPUB',
   'EXPORT_EPUB',
   'MIGRATE_NOVEL',
+  'TRANSLATE_NOVEL',
 ];
 
 const BACKGROUND_TASK_QUEUE_PREFIX = 'lnreader-background-task';
@@ -53,6 +55,21 @@ const isRestoreTask = (name: BackgroundTask['name']) =>
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
 
+// A download can still be translating after it leaves the download index.
+// Bulk translation jobs also list undownloaded chapters, but skip those.
+export const findChapterTask = (
+  tasks: QueuedBackgroundTask[],
+  chapterId: number,
+  downloaded: boolean,
+) =>
+  tasks.find(({ task }) =>
+    task.name === 'DOWNLOAD_CHAPTER'
+      ? task.data.chapters.some(chapter => chapter.chapterId === chapterId)
+      : downloaded &&
+        task.name === 'TRANSLATE_NOVEL' &&
+        task.data.chapterIds.includes(chapterId),
+  );
+
 export const getDownloadProgressKey = (
   tasks: (QueuedBackgroundTask | BackgroundTask)[] | undefined,
   novelId?: number,
@@ -69,7 +86,7 @@ export const getDownloadProgressKey = (
     .map(
       task =>
         `${task.id}:${task.state ?? 'queued'}:${
-          task.meta.progress ?? 'pending'
+          task.meta.downloadedCount ?? task.meta.progress ?? 'pending'
         }`,
     )
     .join('|');
@@ -79,16 +96,14 @@ export type DownloadIndex = {
   novelIds: Set<number>;
 };
 
-/**
- * `downloadChapters` reports `index / chapters.length` as its progress just
- * before each chapter, so the progress also says how many chapters the task
- * has already processed. Native task records report -1 for no progress.
- */
+/** Keep source availability independent of combined translation progress. */
 export const getProcessedChapterCount = ({
   task,
   meta,
 }: QueuedBackgroundTask) => {
-  if (task?.name !== 'DOWNLOAD_CHAPTER' || !meta?.progress) return 0;
+  if (task?.name !== 'DOWNLOAD_CHAPTER') return 0;
+  if (meta?.downloadedCount !== undefined) return meta.downloadedCount;
+  if (!meta?.progress) return 0;
   const total = task.data.chapters.length;
   return Math.min(Math.max(Math.round(meta.progress * total), 0), total);
 };
@@ -206,6 +221,10 @@ export const getBackgroundTaskTitle = (task: BackgroundTask) => {
             task.data.categoryName
           }`
         : getString('notifications.UPDATE_LIBRARY');
+    case 'TRANSLATE_NOVEL':
+      return `${getString('notifications.TRANSLATE_NOVEL')}: ${
+        task.data.novelName
+      }`;
     default:
       return getString(`notifications.${task.name}`);
   }
@@ -240,6 +259,13 @@ export const fromNativeTaskRecord = (
       name: record.title,
       isRunning: record.state === 'running',
       progress: record.progress,
+      ...(task.name === 'DOWNLOAD_CHAPTER' &&
+        record.checkpoint && {
+          downloadedCount: parseDownloadCheckpoint(
+            record.checkpoint,
+            task.data.chapters.length,
+          ).nextIndex,
+        }),
       progressText: record.progressText,
     },
   };

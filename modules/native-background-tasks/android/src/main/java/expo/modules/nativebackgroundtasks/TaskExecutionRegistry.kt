@@ -9,20 +9,28 @@ sealed interface TaskExecutionResult {
 }
 
 object TaskExecutionRegistry {
-    private val executions = ConcurrentHashMap<String, CompletableDeferred<TaskExecutionResult>>()
-
-    fun register(taskId: String): CompletableDeferred<TaskExecutionResult> {
-        val execution = CompletableDeferred<TaskExecutionResult>()
-        executions.put(taskId, execution)?.cancel()
-        return execution
+    private class Execution(val attempt: Int) {
+        val result = CompletableDeferred<TaskExecutionResult>()
     }
 
-    fun complete(taskId: String, result: TaskExecutionResult) {
-        executions.remove(taskId)?.complete(result)
+    private val executions = ConcurrentHashMap<String, Execution>()
+
+    fun register(taskId: String, attempt: Int): CompletableDeferred<TaskExecutionResult> {
+        val execution = Execution(attempt)
+        check(executions.putIfAbsent(taskId, execution) == null)
+        return execution.result
     }
 
-    fun cancel(taskId: String) {
-        executions.remove(taskId)?.cancel()
+    fun complete(taskId: String, attempt: Int, result: TaskExecutionResult) {
+        val execution = executions[taskId] ?: return
+        if (execution.attempt == attempt) execution.result.complete(result)
+    }
+
+    fun cancel(taskId: String, attempt: Int) {
+        val execution = executions[taskId] ?: return
+        if (execution.attempt == attempt && executions.remove(taskId, execution)) {
+            execution.result.cancel()
+        }
     }
 
     fun isActive(taskId: String): Boolean = executions.containsKey(taskId)

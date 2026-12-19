@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { initializeInstalledPlugins } from '@plugins/pluginManager';
 import { backgroundTasks } from '@services/backgroundTasks';
@@ -50,6 +51,12 @@ export const useInitializeAppServices = (
     if (!databaseReady) return;
 
     let isActive = true;
+    // Notification actions and system rescheduling can happen without a UI.
+    const subscription = AppState.addEventListener('change', next => {
+      if (next === 'active') {
+        void backgroundTasks.refresh().catch(() => undefined);
+      }
+    });
 
     initializeAppServices()
       .then(() => {
@@ -66,6 +73,7 @@ export const useInitializeAppServices = (
 
     return () => {
       isActive = false;
+      subscription.remove();
     };
   }, [databaseReady]);
 

@@ -9,6 +9,16 @@ react {
 
 android {
     defaultConfig {
+        // Expo's 1024-character limit exceeds the Ninja bundled with CMake 3.22.1.
+        // Let CMake shorten long React Native codegen paths on Windows.
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DCMAKE_OBJECT_PATH_MAX=240"
+                }
+            }
+        }
+
         // Library resources (Material Components, RN, play-services) only for
         // languages the app itself ships (src/i18n/languages/*); other locales
         // fall back to English, matching the app's own JS fallback.
