@@ -15,6 +15,7 @@ import { useBatteryLevel } from 'react-native-device-info';
 import { useTtsSession } from '@screens/reader/hooks/useTtsSession';
 import type { TtsSettings } from '@modules/nitro-tts';
 import { dummyHTML } from '@screens/settings/SettingsCustomCodeScreen/Components/dummies';
+import { inlineReaderAssets } from '@screens/reader/utils/readerAssets';
 
 type WebViewPostEvent = {
   type: string;
@@ -231,7 +232,7 @@ const SettingsReaderWebView = ({
         }
       }}
       source={{
-        html: `
+        html: inlineReaderAssets(`
             <html>
               <head>
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
@@ -275,7 +276,7 @@ const SettingsReaderWebView = ({
                 ${customJS ?? readerSettings.customJS}
               </script>
             </html>
-            `,
+            `),
       }}
     />
   );

@@ -1,4 +1,8 @@
-import { requireNativeModule } from 'expo-modules-core';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+import {
+  InProcessBackgroundTasks,
+  type InProcessTaskRunner,
+} from './InProcessBackgroundTasks';
 
 export type NativeBackgroundTaskSummary = {
   id: string;
@@ -18,7 +22,7 @@ export type NativeBackgroundTaskRecord = NativeBackgroundTaskSummary & {
   checkpoint?: string;
 };
 
-type NativeBackgroundTasksModule = {
+export type NativeBackgroundTasksModule = {
   getTasks(): Promise<NativeBackgroundTaskSummary[]>;
   getTask(taskId: string): Promise<NativeBackgroundTaskRecord | null>;
 
@@ -57,6 +61,17 @@ type NativeBackgroundTasksModule = {
   cancelAutomaticBackups(): Promise<void>;
 };
 
-export default requireNativeModule<NativeBackgroundTasksModule>(
+const nativeModule = requireOptionalNativeModule<NativeBackgroundTasksModule>(
   'NativeBackgroundTasks',
 );
+
+// Only Android has the WorkManager module
+// iOS runs tasks in the app process
+const inProcessTasks = nativeModule ? null : new InProcessBackgroundTasks();
+
+/** Registers the in-process task runner, a no-op on Android */
+export const registerInProcessTaskRunner = (runner: InProcessTaskRunner) => {
+  inProcessTasks?.setRunner(runner);
+};
+
+export default (nativeModule ?? inProcessTasks) as NativeBackgroundTasksModule;

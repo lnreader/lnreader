@@ -2,6 +2,10 @@ import './mocks';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import SwitchItem from '../SwitchItem';
 
+// Jest prefers .ios files, so test the Android one
+jest.mock('../SwitchItem', () => jest.requireActual('../SwitchItem.tsx'));
+jest.mock('../Switch', () => jest.requireActual('../Switch.tsx'));
+
 const mockUseTheme = jest.fn();
 
 jest.mock('@hooks/persisted', () => ({

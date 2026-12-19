@@ -2,6 +2,8 @@ html {
   scroll-behavior: smooth;
   overflow-x: hidden;
   word-wrap: break-word;
+  /* Default reader font, instead of WebKit's Times */
+  font-family: sans-serif;
 }
 
 html.no-animation,
@@ -70,6 +72,14 @@ body {
   text-align: var(--readerSettings-textAlign);
   line-height: var(--readerSettings-lineHeight);
   font-family: var(--readerSettings-fontFamily);
+}
+
+/* iOS WebKit only fires taps on clickable-looking targets */
+@supports (-webkit-touch-callout: none) {
+  body {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 #LNReader-chapter,
@@ -224,11 +234,7 @@ td {
 mark.lnreader-search-match {
   border-radius: 2px;
   color: inherit;
-  background-color: color-mix(
-    in srgb,
-    var(--theme-tertiary) 55%,
-    transparent
-  );
+  background-color: color-mix(in srgb, var(--theme-tertiary) 55%, transparent);
 }
 
 mark.lnreader-search-match-active {

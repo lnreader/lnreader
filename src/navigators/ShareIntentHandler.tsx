@@ -54,14 +54,16 @@ export const flushPendingShare = () => {
   dispatchSharedText(text);
 };
 
-const ShareIntentHandler = () => {
+type ShareReceiver = NonNullable<typeof NativeShareReceiver>;
+
+const ShareIntentListener = ({ receiver }: { receiver: ShareReceiver }) => {
   const handleSharedText = useCallback((text: string) => {
     dispatchSharedText(text);
   }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.resolve(NativeShareReceiver.getInitialSharedText())
+    Promise.resolve(receiver.getInitialSharedText())
       .then(text => {
         if (active && text) {
           handleSharedText(text);
@@ -73,16 +75,16 @@ const ShareIntentHandler = () => {
     return () => {
       active = false;
     };
-  }, [handleSharedText]);
+  }, [handleSharedText, receiver]);
 
-  useEventListener(NativeShareReceiver, 'SharedText', ({ text }) => {
+  useEventListener(receiver, 'SharedText', ({ text }) => {
     if (text) {
       handleSharedText(text);
     }
   });
 
   useEffect(() => {
-    if (!NativeShareReceiver.takeOpenedEpubs) {
+    if (!receiver.takeOpenedEpubs) {
       return;
     }
 
@@ -92,10 +94,10 @@ const ShareIntentHandler = () => {
         error instanceof Error ? error.message : String(error),
       );
     const enqueueOpenedEpubs = async () => {
-      const uris = await NativeShareReceiver.takeOpenedEpubs?.();
+      const uris = await receiver.takeOpenedEpubs?.();
       for (const uri of uris ?? []) {
         try {
-          const file = await NativeShareReceiver.stageOpenedEpub(uri);
+          const file = await receiver.stageOpenedEpub(uri);
           backgroundTasks.enqueue({
             name: 'IMPORT_EPUB',
             data: { files: [file] },
@@ -108,15 +110,18 @@ const ShareIntentHandler = () => {
     const receiveOpenedEpubs = () => {
       void enqueueOpenedEpubs().catch(reportFailure);
     };
-    const subscription = NativeShareReceiver.addListener(
-      'EpubOpened',
-      receiveOpenedEpubs,
-    );
+    const subscription = receiver.addListener('EpubOpened', receiveOpenedEpubs);
     receiveOpenedEpubs();
     return () => subscription.remove();
-  }, []);
+  }, [receiver]);
 
   return null;
 };
+
+// The receiver is Android-only
+const ShareIntentHandler = () =>
+  NativeShareReceiver ? (
+    <ShareIntentListener receiver={NativeShareReceiver} />
+  ) : null;
 
 export default ShareIntentHandler;
