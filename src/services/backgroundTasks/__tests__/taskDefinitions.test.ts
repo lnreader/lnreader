@@ -52,6 +52,34 @@ describe('background task definitions', () => {
     });
   });
 
+  it('shows the translation chapter count until progress is available, including after restore', () => {
+    const task: BackgroundTask = {
+      name: 'TRANSLATE_NOVEL',
+      data: { novelId: 42, novelName: 'Book', chapterIds: [1, 2, 3] },
+    };
+    const meta = createBackgroundTaskMetadata(task, false);
+    expect(meta.name).toContain('Book');
+    expect(meta.progressText).toBe('common.chapters (3)');
+    const record: NativeBackgroundTaskRecord = {
+      id: 'translation-1',
+      type: task.name,
+      title: meta.name,
+      payload: JSON.stringify(task),
+      state: 'queued',
+      progressText: '',
+      attempt: 1,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    expect(fromNativeTaskRecord(record).meta.progressText).toBe(
+      meta.progressText,
+    );
+    record.progressText = 'Translating chapter 2 of 3';
+    expect(fromNativeTaskRecord(record).meta.progressText).toBe(
+      record.progressText,
+    );
+  });
+
   it('serializes downloads from one plugin but separates other plugin lanes', () => {
     const createDownload = (pluginId: string): BackgroundTask => ({
       name: 'DOWNLOAD_CHAPTER',

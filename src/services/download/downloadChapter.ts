@@ -87,7 +87,8 @@ const downloadChapter = async (chapterId: number, signal: AbortSignal) => {
   if (!novel) {
     throw new Error('Novel not found for chapter: ' + chapter.name);
   }
-  const plugin = getPlugin(novel.pluginId);
+  const plugin =
+    novel.pluginId === 'local' ? undefined : getPlugin(novel.pluginId);
 
   let chapterText = '';
 
@@ -124,9 +125,10 @@ const downloadChapter = async (chapterId: number, signal: AbortSignal) => {
 
   checkRunning(signal);
   if (chapterText && chapterText.length) {
-    if (plugin) {
-      await downloadFiles(chapterText, plugin, novel.id, chapter.id, signal);
-    }
+    // Imported files are already available to the translation worker.
+    // Only a successful source download should change the download flag.
+    if (!plugin) return 0;
+    await downloadFiles(chapterText, plugin, novel.id, chapter.id, signal);
 
     await dbManager.write(async tx => {
       tx.update(chapterSchema)

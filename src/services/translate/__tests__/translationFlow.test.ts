@@ -1,4 +1,5 @@
 import NativeFile from '@modules/native-file';
+import { dbManager } from '@database/db';
 import NativeBackgroundTasks from '@modules/native-background-tasks';
 import { OfflineError } from '@services/backgroundTasks/connectivity';
 import {
@@ -22,14 +23,16 @@ import { translateForStorage } from '../translateForStorage';
 const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
 const mockSource = jest.fn();
 const mockLookup = jest.fn();
+const mockNovel = jest.fn();
 jest.mock('@plugins/pluginManager', () => ({
-  getPlugin: () => ({ id: 'source', parseChapter: mockSource }),
+  getPlugin: (id: string) =>
+    id === 'local' ? undefined : { id: 'source', parseChapter: mockSource },
 }));
 jest.mock('@database/queries/ChapterQueries', () => ({
   getChapter: (id: number) => mockLookup(id),
 }));
 jest.mock('@database/queries/NovelQueries', () => ({
-  getNovelById: () => ({ id: 1, pluginId: 'source' }),
+  getNovelById: () => mockNovel(),
 }));
 jest.mock('@database/db', () => ({ dbManager: { write: jest.fn() } }));
 jest.mock('@hooks/persisted/useSettings', () => ({
@@ -80,6 +83,7 @@ const tick = (ms: number) => jest.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNovel.mockReturnValue({ id: 1, pluginId: 'source' });
   mockInternet.mockResolvedValue(true);
   jest.useFakeTimers({ now: time });
   time += 86_400_000;
@@ -358,6 +362,22 @@ const prepareBatch = (ids: number[]) => {
   };
 };
 
+it('translates an imported chapter without rewriting it or marking it downloaded', async () => {
+  const local = { id: 1, pluginId: 'local' };
+  mockNovel.mockReturnValue(local);
+  const job = downloadChapters(prepareBatch([390]), update, context);
+  await tick(5000);
+  await job;
+  const path = getTranslationCachePath(translationKey(local, 390, settings));
+  expect(files.get(path)).toContain('مرحبا');
+  expect(NativeFile.writeFile).not.toHaveBeenCalledWith(
+    expect.stringMatching(/\/index\.html$/),
+    expect.anything(),
+  );
+  expect(dbManager.write).not.toHaveBeenCalled();
+  expect(mockSource).not.toHaveBeenCalled();
+});
+
 it('reports progress within a single chapter taking over five minutes without caching partial text', async () => {
   const source = Array.from(
     { length: 32 },
@@ -485,6 +505,25 @@ it('restarts an interrupted source request even when the plugin is still waiting
   expect(files.get(cachePath(398))).toContain('Resumed request');
   expect(mockSource).toHaveBeenCalledTimes(2);
   expect(context.postWarning).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['en', 'EN-US'],
+  ['pt', 'PT-PT'],
+  ['en-GB', 'EN-GB'],
+  ['pt-BR', 'PT-BR'],
+  ['ar', 'AR'],
+])('sends %s to DeepL as %s', async (language, expected) => {
+  network.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ translations: [{ text: 'Translated' }] }),
+  } as Response);
+  await translateHtml('<p>Original</p>', language, {
+    providerId: 'deepl',
+    apiKey: 'mock',
+  });
+  const body = JSON.parse(String(network.mock.calls[0][1]?.body));
+  expect(body.target_lang).toBe(expected);
 });
 
 it('bills a concurrent reader and downloader only once for an identical paid translation', async () => {

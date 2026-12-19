@@ -7,6 +7,14 @@ const URLS = {
 };
 const MAX_CHARS_PER_BATCH = 20_000;
 
+function deepLTargetLanguage(language: string) {
+  const code = language.toUpperCase().replace('_', '-');
+  // Make DeepL's defaults explicit without overriding a regional choice.
+  if (code === 'EN') return 'EN-US';
+  if (code === 'PT') return 'PT-PT';
+  return code;
+}
+
 /**
  * DeepL translation provider.
  * Requires an API key. Supports free and pro plans (different base URLs).
@@ -44,7 +52,7 @@ async function callDeepL(
     },
     body: JSON.stringify({
       text: texts,
-      target_lang: targetLang.toUpperCase(), // DeepL requires uppercase: 'EN', 'JA', 'AR'
+      target_lang: deepLTargetLanguage(targetLang),
     }),
   });
   if (!res.ok) {

@@ -230,6 +230,11 @@ export const getBackgroundTaskTitle = (task: BackgroundTask) => {
   }
 };
 
+const initialTranslationProgress = (task: BackgroundTask) =>
+  task.name === 'TRANSLATE_NOVEL'
+    ? `${getString('common.chapters')} (${task.data.chapterIds.length})`
+    : undefined;
+
 export const createBackgroundTaskMetadata = (
   task: BackgroundTask,
   isRunning: boolean,
@@ -244,7 +249,7 @@ export const createBackgroundTaskMetadata = (
         ? task.data.files[0]?.filename
         : task.name === 'EXPORT_EPUB'
           ? getString('novelScreen.epub.preparingExport')
-          : undefined,
+          : initialTranslationProgress(task),
 });
 
 export const fromNativeTaskRecord = (
@@ -266,7 +271,7 @@ export const fromNativeTaskRecord = (
             task.data.chapters.length,
           ).nextIndex,
         }),
-      progressText: record.progressText,
+      progressText: record.progressText || initialTranslationProgress(task),
     },
   };
 };
