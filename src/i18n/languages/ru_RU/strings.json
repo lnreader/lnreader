@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "Значки",
@@ -882,6 +884,7 @@
     "topNovelsByTimeSpent": "Самые популярные новеллы по времени чтения",
     "topCategoriesByTimeSpent": "Категории по времени чтения",
     "totalTimeSpent": "Общее время чтения",
+    "timeTrackingOff": "Time tracking is turned off. Turn it on in Settings > General to record your reading time.",
     "showNovels": "Группировать по новеллам",
     "showCategories": "Группировать по категориям",
     "plugins": "Источников",
