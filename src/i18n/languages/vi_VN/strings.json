@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "Nhãn",
@@ -882,6 +884,7 @@
     "topNovelsByTimeSpent": "Top truyện theo thời gian bỏ ra",
     "topCategoriesByTimeSpent": "Top danh mục theo thời gian bỏ ra",
     "totalTimeSpent": "Tổng thời gian bỏ ra",
+    "timeTrackingOff": "Time tracking is turned off. Turn it on in Settings > General to record your reading time.",
     "showNovels": "Nhóm theo truyện",
     "showCategories": "Nhóm theo danh mục",
     "plugins": "Plugin",
