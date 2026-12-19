@@ -41,7 +41,10 @@ const ListItemContent = ({
       }}
     >
       <ComposeListItem.HeadlineContent>
-        <ComposeText color={headlineColor} style={{ typography: 'bodyLarge' }}>
+        <ComposeText
+          color={headlineColor}
+          style={{ typography: 'bodyLarge', letterSpacing: 0 }}
+        >
           {title}
         </ComposeText>
       </ComposeListItem.HeadlineContent>
@@ -51,7 +54,7 @@ const ListItemContent = ({
             color={supportingColor}
             maxLines={descriptionNumberOfLines}
             overflow={descriptionNumberOfLines ? 'ellipsis' : undefined}
-            style={{ typography: 'bodyMedium' }}
+            style={{ typography: 'bodyMedium', letterSpacing: 0 }}
           >
             {description}
           </ComposeText>
