@@ -11,15 +11,20 @@ import {
 } from '@database/queries/HistoryQueries';
 import { parseChapterNumber } from '@utils/parseChapterNumber';
 
-const useHistory = () => {
+const useHistory = ({
+  enabled = true,
+  limit,
+}: { enabled?: boolean; limit?: number } = {}) => {
   const [isLoading, setIsLoading] = useState(true);
   const [history, setHistory] = useState<History[]>([]);
   const [error, setError] = useState<string>();
 
   const getHistory = useCallback(
-    () =>
-      getHistoryFromDb()
-        .then(res =>
+    (shouldApply: () => boolean = () => true) =>
+      getHistoryFromDb(limit)
+        .then(res => {
+          if (!shouldApply()) return;
+          setError(undefined);
           setHistory(
             res.map(localHistory => {
               return {
@@ -32,11 +37,15 @@ const useHistory = () => {
                     ),
               };
             }),
-          ),
-        )
-        .catch((err: Error) => setError(err.message))
-        .finally(() => setIsLoading(false)),
-    [],
+          );
+        })
+        .catch((err: Error) => {
+          if (shouldApply()) setError(err.message);
+        })
+        .finally(() => {
+          if (shouldApply()) setIsLoading(false);
+        }),
+    [limit],
   );
 
   const clearAllHistory = async () => {
@@ -56,12 +65,18 @@ const useHistory = () => {
 
   useFocusEffect(
     useCallback(() => {
-      void getHistory();
-    }, [getHistory]),
+      if (!enabled) return;
+      let active = true;
+      if (limit !== undefined) setIsLoading(true);
+      void getHistory(() => active);
+      return () => {
+        active = false;
+      };
+    }, [enabled, getHistory, limit]),
   );
 
   return {
-    isLoading,
+    isLoading: enabled && isLoading,
     history,
     error,
     removeChapterFromHistory,

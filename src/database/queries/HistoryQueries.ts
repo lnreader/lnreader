@@ -10,7 +10,7 @@ import { withoutChapterUpdateTrigger } from '@database/queries/ChapterQueries';
  * Get reading history from the database using Drizzle ORM.
  * Takes the latest read chapter for each novel.
  */
-export const getHistoryFromDb = async () => {
+export const getHistoryFromDb = async (limit?: number) => {
   const latestRead = alias(chapterSchema, 'latestRead');
   // A per-novel seek on chapterNovelReadTimeIndex; grouping all read
   // chapters instead scans the whole Chapter table.
@@ -23,7 +23,7 @@ export const getHistoryFromDb = async () => {
     .orderBy(desc(latestRead.readTime))
     .limit(1);
 
-  return dbManager
+  const query = dbManager
     .select({
       ...getColumns(chapterSchema),
       inLibrary: novelSchema.inLibrary,
@@ -39,7 +39,9 @@ export const getHistoryFromDb = async () => {
       eq(chapterSchema.id, sql`(${latestReadChapterId})`),
     )
     .orderBy(desc(chapterSchema.readTime))
-    .all();
+    .$dynamic();
+
+  return (limit === undefined ? query : query.limit(limit)).all();
 };
 
 /**

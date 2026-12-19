@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
-
+import { AppState } from 'react-native';
 import {
-  getCategoriesFromDb,
   getCategoriesQuery,
   hasUserCategories,
 } from '@database/queries/CategoryQueries';
 import {
-  getLibraryNovelKeysFromDb,
   getLibraryNovelKeysQuery,
-  getLibraryNovelsFromDb,
   getLibraryNovelsQuery,
 } from '@database/queries/LibraryQueries';
-import { useLiveQuery } from '@database/manager/liveQuery';
+import {
+  useLiveQuery,
+  useRefreshableLiveQuery,
+} from '@database/manager/liveQuery';
 
 import { Category, NovelInfo } from '@database/types';
 
@@ -25,31 +24,45 @@ import {
 } from '@database/queries/NovelQueries';
 import {
   BackgroundTask,
-  getDownloadProgressKey,
   QueuedBackgroundTask,
 } from '@services/backgroundTasks';
 import { useBackgroundTasks } from '@hooks/persisted/useBackgroundTasks';
 
-const RESTORE_TASK_NAMES: (string | undefined)[] = [
-  'LOCAL_RESTORE',
-  'DRIVE_RESTORE',
-  'SELF_HOST_RESTORE',
-  'WEBDAV_RESTORE',
-  'S3_RESTORE',
-];
+const getActiveLibraryTasks = (tasks: QueuedBackgroundTask[]) => {
+  const active: string[] = [];
+  for (const entry of tasks) {
+    if (
+      entry.state === 'paused' ||
+      !entry.id ||
+      entry.id.startsWith('pending-')
+    ) {
+      continue;
+    }
+    const name = entry.task?.name ?? (entry as unknown as BackgroundTask).name;
+    if (name === 'DOWNLOAD_CHAPTER' || name === 'UPDATE_LIBRARY') {
+      active.push(`novels:${entry.id}`);
+    } else if (
+      name?.endsWith('_RESTORE') ||
+      name === 'IMPORT_EPUB' ||
+      name === 'MIGRATE_NOVEL'
+    ) {
+      active.push(`library:${entry.id}`);
+    }
+  }
+  return active.join('|');
+};
 
-const countRestoreTasks = (tasks: QueuedBackgroundTask[]) =>
-  tasks.filter(t =>
-    RESTORE_TASK_NAMES.includes(
-      // Entries persisted before tasks were wrapped in queue metadata.
-      t?.task?.name || (t as unknown as BackgroundTask)?.name,
-    ),
-  ).length;
+type LibraryKey = Pick<NovelInfo, 'pluginId' | 'path'>;
+const sameLibraryKeys = (previous: LibraryKey[], next: LibraryKey[]) =>
+  previous.length === next.length &&
+  previous.every(
+    ({ pluginId, path }, index) =>
+      pluginId === next[index].pluginId && path === next[index].path,
+  );
 
-// type Library = Category & { novels: LibraryNovelInfo[] };
 export type ExtendedCategory = Category & { novelIds: number[] };
 type CategoryRowWithNovelIds = Awaited<
-  ReturnType<typeof getCategoriesFromDb>
+  ReturnType<ReturnType<typeof getCategoriesQuery>['all']>
 >[number];
 
 const toExtendedCategories = (
@@ -79,11 +92,8 @@ export type PendingLibraryAddition = {
 export type UseLibraryReturnType = {
   library: NovelInfo[];
   categories: ExtendedCategory[];
-  isLoading: boolean;
   error?: unknown;
-  setCategories: React.Dispatch<React.SetStateAction<ExtendedCategory[]>>;
   refreshCategories: () => Promise<void>;
-  setLibrary: React.Dispatch<React.SetStateAction<NovelInfo[]>>;
   novelInLibrary: (pluginId: string, novelPath: string) => boolean;
   switchNovelToLibrary: (
     novelPath: string,
@@ -93,10 +103,11 @@ export type UseLibraryReturnType = {
   cancelPendingLibraryAddition: () => void;
   confirmPendingLibraryAddition: (categoryIds: number[]) => Promise<void>;
   refetchLibrary: () => Promise<void>;
-  setLibrarySearchText: (text: string) => void;
 };
 
-export const useLibrary = (): UseLibraryReturnType => {
+export const useLibrary = (
+  settings: ReturnType<typeof useLibrarySettings>,
+): UseLibraryReturnType => {
   const {
     filters,
     includedGenres,
@@ -104,108 +115,72 @@ export const useLibrary = (): UseLibraryReturnType => {
     sortOrder = LibrarySortOrder.DateAdded_DESC,
     downloadedOnlyMode = false,
     promptForCategoryOnAdd = false,
-  } = useLibrarySettings();
+  } = settings;
 
-  const [unfilteredLibrary, setLibrary] = useState<NovelInfo[]>([]);
-  // Genres are matched here rather than in SQL: each is a name inside a
-  // comma-separated column whose spelling and spacing vary by source.
+  const libraryQuery = useMemo(
+    () => getLibraryNovelsQuery({ sortOrder, filters, downloadedOnlyMode }),
+    [downloadedOnlyMode, filters, sortOrder],
+  );
+  const categoriesQuery = useMemo(() => getCategoriesQuery(), []);
+  const libraryKeysQuery = useMemo(() => getLibraryNovelKeysQuery(), []);
+
+  const { data: unfilteredLibrary, refresh: refreshNovels } =
+    useRefreshableLiveQuery(libraryQuery, [{ table: 'Novel' }]);
+  const { data: categoryRows, refresh: refreshCategoryRows } =
+    useRefreshableLiveQuery(categoriesQuery, [
+      { table: 'Category' },
+      { table: 'NovelCategory' },
+    ]);
+  const { data: libraryKeys, refresh: refreshKeys } = useRefreshableLiveQuery(
+    libraryKeysQuery,
+    [{ table: 'Novel' }],
+    sameLibraryKeys,
+  );
+
   const library = useMemo(
     () =>
-      filterNovelsByGenres(unfilteredLibrary, {
+      filterNovelsByGenres(normalizeLibraryNovels(unfilteredLibrary), {
         included: includedGenres,
         excluded: excludedGenres,
       }),
     [excludedGenres, includedGenres, unfilteredLibrary],
   );
-  const [categories, setCategories] = useState<ExtendedCategory[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const categories = useMemo(
+    () => toExtendedCategories(categoryRows),
+    [categoryRows],
+  );
   const [error, setError] = useState<unknown>();
-  const [searchText, setSearchText] = useState('');
-  const hasLoadedRef = useRef(false);
-  const hasErrorRef = useRef(false);
-  const loadRequestIdRef = useRef(0);
-  const pendingLibraryAdditionRef = useRef<
-    | {
-        novelPath: string;
-        pluginId: string;
-        resolve: (completed: boolean) => void;
-      }
-    | undefined
-  >(undefined);
-  const [pendingLibraryAddition, setPendingLibraryAddition] =
-    useState<PendingLibraryAddition>();
-
-  const libraryQuery = useMemo(
-    () =>
-      getLibraryNovelsQuery(sortOrder, filters, searchText, downloadedOnlyMode),
-    [downloadedOnlyMode, filters, searchText, sortOrder],
+  const refreshCategories = useCallback(
+    async () => refreshCategoryRows(),
+    [refreshCategoryRows],
   );
-  useLiveQuery(libraryQuery, [{ table: 'Novel' }], setLibrary);
-
-  const categoriesQuery = useMemo(() => getCategoriesQuery(), []);
-  const categoriesVersion = useRef(0);
-  useLiveQuery(
-    categoriesQuery,
-    [{ table: 'Category' }, { table: 'NovelCategory' }],
-    rows => {
-      categoriesVersion.current += 1;
-      setCategories(toExtendedCategories(rows));
-    },
-  );
-
-  const [libraryKeys, setLibraryKeys] = useState<
-    Pick<NovelInfo, 'pluginId' | 'path'>[]
-  >([]);
-  const libraryKeysQuery = useMemo(() => getLibraryNovelKeysQuery(), []);
-  useLiveQuery(libraryKeysQuery, [{ table: 'Novel' }], setLibraryKeys);
-
-  const refreshCategories = useCallback(async () => {
-    const version = categoriesVersion.current;
-    const rows = await getCategoriesFromDb();
-    // A live update that landed meanwhile is newer than this read.
-    if (version === categoriesVersion.current) {
-      setCategories(toExtendedCategories(rows));
-    }
-  }, []);
-
-  const getLibrary = useCallback(async () => {
-    const requestId = ++loadRequestIdRef.current;
-    if (!hasLoadedRef.current || hasErrorRef.current || searchText) {
-      setIsLoading(true);
-    }
-    hasErrorRef.current = false;
-    setError(undefined);
-
-    try {
-      const [, novels, keys] = await Promise.all([
-        refreshCategories(),
-        getLibraryNovelsFromDb(
-          sortOrder,
-          filters,
-          searchText,
-          downloadedOnlyMode,
-        ),
-        getLibraryNovelKeysFromDb(),
-      ]);
-
-      if (requestId === loadRequestIdRef.current) {
-        setLibrary(novels);
-        setLibraryKeys(keys);
-      }
-    } catch (loadError) {
-      if (requestId === loadRequestIdRef.current) {
-        hasErrorRef.current = true;
+  const refreshLibraryData = useCallback(
+    async (includeMembership: boolean) => {
+      try {
+        refreshNovels();
+        if (includeMembership) {
+          refreshCategoryRows();
+          refreshKeys();
+        }
+        setError(undefined);
+      } catch (loadError) {
         setError(loadError);
       }
-    }
+    },
+    [refreshNovels, refreshCategoryRows, refreshKeys],
+  );
+  const refetchLibrary = useCallback(
+    () => refreshLibraryData(true),
+    [refreshLibraryData],
+  );
 
-    // Not a `finally`: React Compiler skips any function containing one, which
-    // left this hook's return value (the library context value) unmemoized.
-    if (requestId === loadRequestIdRef.current) {
-      hasLoadedRef.current = true;
-      setIsLoading(false);
-    }
-  }, [downloadedOnlyMode, filters, refreshCategories, searchText, sortOrder]);
+  const pendingLibraryAdditionRef = useRef<{
+    novelPath: string;
+    pluginId: string;
+    resolve: (completed: boolean) => void;
+  }>(undefined);
+  const [pendingLibraryAddition, setPendingLibraryAddition] =
+    useState<PendingLibraryAddition>();
 
   const libraryLookup = useMemo(() => {
     const set = new Set<string>();
@@ -229,25 +204,9 @@ export const useLibrary = (): UseLibraryReturnType => {
         categoryIds,
       );
 
-      // Important to get correct chapters count
-      // Count is set by sql trigger
-      await refreshCategories();
-      const [novels, keys] = await Promise.all([
-        getLibraryNovelsFromDb(
-          sortOrder,
-          filters,
-          searchText,
-          downloadedOnlyMode,
-        ),
-        getLibraryNovelKeysFromDb(),
-      ]);
-
-      setLibrary(novels);
-      setLibraryKeys(keys);
-
       return result !== undefined;
     },
-    [downloadedOnlyMode, filters, refreshCategories, searchText, sortOrder],
+    [],
   );
 
   const switchNovelToLibrary = useCallback(
@@ -316,65 +275,54 @@ export const useLibrary = (): UseLibraryReturnType => {
     [],
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      void getLibrary();
-    }, [getLibrary]),
-  );
-
-  const downloadProgressKey = useBackgroundTasks(getDownloadProgressKey);
-  const previousDownloadProgressKeyRef = useRef(downloadProgressKey);
-  const hadDownloadTasksRef = useRef(downloadProgressKey.length > 0);
-
   useEffect(() => {
-    if (downloadProgressKey.length > 0) {
-      if (
-        hadDownloadTasksRef.current &&
-        previousDownloadProgressKeyRef.current !== downloadProgressKey
-      ) {
-        void getLibrary();
-      }
-      hadDownloadTasksRef.current = true;
-    } else if (hadDownloadTasksRef.current) {
-      hadDownloadTasksRef.current = false;
-      void getLibrary();
-    }
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refetchLibrary();
+    });
+    return () => subscription.remove();
+  }, [refetchLibrary]);
 
-    previousDownloadProgressKeyRef.current = downloadProgressKey;
-  }, [downloadProgressKey, getLibrary]);
-
-  const restoreTasksCount = useBackgroundTasks(countRestoreTasks);
-  const prevRestoreTasksCountRef = useRef(restoreTasksCount);
-
+  const activeTaskIds = useBackgroundTasks(getActiveLibraryTasks);
+  const previousTaskIds = useRef(activeTaskIds);
   useEffect(() => {
-    if (prevRestoreTasksCountRef.current > 0 && restoreTasksCount === 0) {
-      getLibrary();
+    const active = new Set(activeTaskIds.split('|'));
+    const finished = previousTaskIds.current
+      .split('|')
+      .filter(id => id && !active.has(id));
+    if (finished.length) {
+      void refreshLibraryData(finished.some(id => id.startsWith('library:')));
     }
-    prevRestoreTasksCountRef.current = restoreTasksCount;
-  }, [getLibrary, restoreTasksCount]);
+    previousTaskIds.current = activeTaskIds;
+  }, [activeTaskIds, refreshLibraryData]);
 
   return {
     library,
     categories,
-    isLoading,
     error,
-    setLibrary,
-    setCategories,
     refreshCategories,
     novelInLibrary,
     switchNovelToLibrary,
     pendingLibraryAddition,
     cancelPendingLibraryAddition,
     confirmPendingLibraryAddition,
-    refetchLibrary: getLibrary,
-    setLibrarySearchText: setSearchText,
+    refetchLibrary,
   };
 };
 
-export const useLibraryNovels = () => {
-  const { sortOrder = LibrarySortOrder.DateAdded_DESC } = useLibrarySettings();
-  const query = useMemo(() => getLibraryNovelsQuery(sortOrder), [sortOrder]);
-  const library = useLiveQuery(query, [{ table: 'Novel' }]);
+// Raw SQLite result rows represent booleans as integers.
+const normalizeLibraryNovels = (novels: NovelInfo[]): NovelInfo[] =>
+  novels.map(novel => ({
+    ...novel,
+    isLocal: novel.isLocal == null ? novel.isLocal : Boolean(novel.isLocal),
+    inLibrary: Boolean(novel.inLibrary),
+  }));
 
-  return { library };
+export const useLibraryNovels = (pluginId: string) => {
+  const { sortOrder = LibrarySortOrder.DateAdded_DESC } = useLibrarySettings();
+  const query = useMemo(
+    () => getLibraryNovelsQuery({ sortOrder, pluginId }),
+    [pluginId, sortOrder],
+  );
+  const rows = useLiveQuery(query, [{ table: 'Novel' }]);
+  return useMemo(() => normalizeLibraryNovels(rows), [rows]);
 };

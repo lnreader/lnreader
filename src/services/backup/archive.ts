@@ -19,7 +19,6 @@ import { ZipBackupName } from './types';
 import NativeFile from '@modules/native-file';
 import { getString } from '@i18n/translations';
 import type { TaskProgressUpdater } from '@services/backgroundTasks/contracts';
-import { sleep } from '@utils/sleep';
 import {
   extractSectionArchive,
   getBackupSectionSource,
@@ -53,8 +52,6 @@ export const packageBackupToArchive = async (
     progressText: getString('backupScreen.preparingSelectedFiles'),
   }));
 
-  await sleep(200);
-
   for (const section of getSelectedBackupFileSections(options)) {
     await NativeZipArchive.zip(
       await getBackupSectionSource(section),
@@ -67,8 +64,6 @@ export const packageBackupToArchive = async (
     progress: 2 / 4,
     progressText: getString('backupScreen.uploadingData'),
   }));
-
-  await sleep(200);
 
   await NativeZipArchive.zip(CACHE_DIR_PATH, archivePath);
 
@@ -128,8 +123,6 @@ export const restoreFromArchiveFile = async (
         progressText: getString('backupScreen.restoringData'),
       }));
 
-      await sleep(200);
-
       const restoreResult = await restoreData(source, setMeta);
 
       setMeta?.(meta => ({
@@ -137,8 +130,6 @@ export const restoreFromArchiveFile = async (
         progress: 3 / 4,
         progressText: getString('backupScreen.restoringSelectedFiles'),
       }));
-
-      await sleep(200);
 
       if (restoreResult.manifest.formatVersion === 1) {
         if (!(await source.exists(ZipBackupName.DOWNLOAD))) {

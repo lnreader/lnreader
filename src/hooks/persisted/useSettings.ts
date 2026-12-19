@@ -472,29 +472,28 @@ const defaultLibrarySettings: LibrarySettings = {
   sortOrder: LibrarySortOrder.DateAdded_DESC,
 };
 
-const useValueMemo = <T>(value: T): T => {
-  const serialized = JSON.stringify(value);
-  return useMemo(() => JSON.parse(serialized) as T, [serialized]);
-};
+const EMPTY_GENRES: string[] = [];
 
 export const useLibrarySettings = () => {
   const [librarySettings, setSettings] =
     useMMKVObject<LibrarySettings>(LIBRARY_SETTINGS);
 
   const setLibrarySettings = (value: Partial<LibrarySettings>) =>
-    setSettings({ ...librarySettings, ...value });
+    setSettings(current => ({ ...current, ...value }));
 
-  const filters = useValueMemo(
-    resolveLibraryFilters(librarySettings?.filters, librarySettings?.filter),
+  const savedFilters = librarySettings?.filters;
+  const legacyFilter = librarySettings?.filter;
+  const filters = useMemo(
+    () => resolveLibraryFilters(savedFilters, legacyFilter),
+    [savedFilters, legacyFilter],
   );
-  const includedGenres = useValueMemo(librarySettings?.includedGenres ?? []);
-  const excludedGenres = useValueMemo(librarySettings?.excludedGenres ?? []);
 
   return {
-    ...{ ...defaultLibrarySettings, ...librarySettings },
+    ...defaultLibrarySettings,
+    ...librarySettings,
     filters,
-    includedGenres,
-    excludedGenres,
+    includedGenres: librarySettings?.includedGenres ?? EMPTY_GENRES,
+    excludedGenres: librarySettings?.excludedGenres ?? EMPTY_GENRES,
     setLibrarySettings,
   };
 };

@@ -219,6 +219,41 @@ describe('initializeInstalledPlugins', () => {
     expect(getPlugin('legacy')).toMatchObject({ id: 'legacy' });
   });
 
+  it('leaves a missing-bundle repair pending when the app starts', async () => {
+    const plugin = {
+      id: 'deferred-repair',
+      name: 'Deferred repair',
+      url: 'https://example.com/deferred-repair.js',
+    } as PluginItem;
+    jest
+      .mocked(getMMKVObject)
+      .mockReturnValueOnce([plugin])
+      .mockReturnValueOnce([plugin]);
+    jest.mocked(NativeFile.exists).mockResolvedValue(false);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockRejectedValue(new Error('Missing bundle'));
+
+    let finishDownload!: (response: Response) => void;
+    const fetchSpy = jest.spyOn(global, 'fetch').mockReturnValue(
+      new Promise(resolve => {
+        finishDownload = resolve;
+      }),
+    );
+    fetchSpy.mockClear();
+    await initializeInstalledPlugins({ waitForRepairs: false });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(getPlugin(plugin.id)).toBeUndefined();
+
+    // The headless initializer can still wait for the same repair.
+    const initialization = initializeInstalledPlugins();
+    finishDownload({ text: async () => pluginCode(plugin.id) } as Response);
+    await initialization;
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(getPlugin(plugin.id)).toMatchObject({ id: plugin.id });
+  });
+
   it('downloads a replacement when the installed bundle is missing', async () => {
     const plugin = {
       id: 'missing',

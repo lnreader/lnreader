@@ -157,12 +157,18 @@ const migrateLegacyPluginFiles = async (pluginId: string) => {
   }
 };
 
+const pendingRepairs = new Map<string, Promise<Plugin | undefined>>();
+
 const installPlugin = async (
   _plugin: PluginItem,
+  shouldInstall: () => boolean = () => true,
 ): Promise<Plugin | undefined> => {
   const rawCode = await fetch(_plugin.url, {
     headers: { 'pragma': 'no-cache', 'cache-control': 'no-cache' },
   }).then(res => res.text());
+  if (!shouldInstall()) {
+    return undefined;
+  }
   const plugin = initPlugin(_plugin.id, rawCode);
   if (!plugin) {
     return undefined;
@@ -185,7 +191,13 @@ const installPlugin = async (
     } else if (await NativeFile.exists(customCSSPath)) {
       await NativeFile.unlink(customCSSPath);
     }
+    if (!shouldInstall()) {
+      return undefined;
+    }
     await NativeFile.writeFile(pluginPath, rawCode);
+    if (!shouldInstall()) {
+      return undefined;
+    }
     plugins[plugin.id] = plugin;
     currentPlugin = plugin;
   }
@@ -193,6 +205,7 @@ const installPlugin = async (
 };
 
 const uninstallPlugin = async (_plugin: PluginItem) => {
+  pendingRepairs.delete(_plugin.id);
   plugins[_plugin.id] = undefined;
   store.getAllKeys().forEach(key => {
     if (key.startsWith(_plugin.id)) {
@@ -315,7 +328,21 @@ const getFilterSuggestions = async (
   return plugin.getFilterSuggestions(filterKey, query);
 };
 
-const initializeInstalledPlugins = async () => {
+const repairInstalledPlugin = (plugin: PluginItem) => {
+  let repair = pendingRepairs.get(plugin.id);
+  if (!repair) {
+    const isCurrent = () => pendingRepairs.get(plugin.id) === repair;
+    repair = installPlugin(plugin, isCurrent).finally(() => {
+      if (isCurrent()) {
+        pendingRepairs.delete(plugin.id);
+      }
+    });
+    pendingRepairs.set(plugin.id, repair);
+  }
+  return repair;
+};
+
+const initializeInstalledPlugins = async ({ waitForRepairs = true } = {}) => {
   const installedPlugins =
     getMMKVObject<PluginItem[]>(INSTALLED_PLUGINS_KEY) || [];
   await Promise.allSettled(
@@ -328,7 +355,12 @@ const initializeInstalledPlugins = async () => {
 
       const installedPlugin = await loadPlugin(plugin.id);
       if (!installedPlugin) {
-        await installPlugin(plugin);
+        const repair = repairInstalledPlugin(plugin);
+        if (waitForRepairs) {
+          await repair;
+        } else {
+          void repair.catch(() => undefined);
+        }
       }
     }),
   );

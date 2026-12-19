@@ -36,10 +36,6 @@ jest.mock('@utils/Storages', () => ({
   ROOT_STORAGE: '/storage',
 }));
 
-jest.mock('@utils/sleep', () => ({
-  sleep: jest.fn().mockResolvedValue(undefined),
-}));
-
 jest.mock('@i18n/translations', () => ({
   getString: (key: string) => key,
 }));

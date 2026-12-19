@@ -1,4 +1,3 @@
-import { sleep } from '@utils/sleep';
 import { download, upload } from '@api/remote';
 import { getString } from '@i18n/translations';
 import {
@@ -50,8 +49,6 @@ export const createSelfHostBackup = async (
     progressText: getString('backupScreen.uploadingData'),
   }));
 
-  await sleep(200);
-
   await upload(host, backupFolder, ZipBackupName.DATA, CACHE_DIR_PATH);
 
   setMeta(meta => ({
@@ -59,8 +56,6 @@ export const createSelfHostBackup = async (
     progress: 2 / 3,
     progressText: getString('backupScreen.uploadingSelectedFiles'),
   }));
-
-  await sleep(200);
 
   for (const section of getSelectedBackupFileSections(options)) {
     await upload(
@@ -101,8 +96,6 @@ const restoreFromSelfHost = async (
     progressText: getString('backupScreen.restoringData'),
   }));
 
-  await sleep(200);
-
   const restoreResult = await restoreData(CACHE_DIR_PATH, setMeta);
 
   setMeta(meta => ({
@@ -110,8 +103,6 @@ const restoreFromSelfHost = async (
     progress: 2 / 3,
     progressText: getString('backupScreen.restoringSelectedFiles'),
   }));
-
-  await sleep(200);
 
   if (restoreResult.manifest.formatVersion === 1) {
     const legacyFilesRestorePath = getLegacyFilesRestorePath(CACHE_DIR_PATH);

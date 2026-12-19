@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView } from 'react-native';
 import { act, fireEvent, render, screen } from '@test-utils';
-import { useLibraryContext } from '@components/Context/LibraryContext';
+import {
+  useLibraryActions,
+  useNovelInLibrary,
+} from '@components/Context/LibraryContext';
 import { showToast } from '@utils/showToast';
 import { getString } from '@i18n/translations';
 import type { BrowseSourceScreenProps } from '@navigators/types';
@@ -13,7 +16,8 @@ jest.mock('@components/index', () => ({
   SearchbarV2: require('@components/SearchbarV2/SearchbarV2').default,
 }));
 jest.mock('@components/Context/LibraryContext', () => ({
-  useLibraryContext: jest.fn(),
+  useLibraryActions: jest.fn(),
+  useNovelInLibrary: jest.fn(),
 }));
 jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
 jest.mock('@components/NovelCoverImage', () => () => null);
@@ -62,14 +66,17 @@ const mockLibraryContext = (
   inLibrary: boolean,
   switchNovelToLibrary = jest.fn(),
 ) => {
-  const context: Partial<ReturnType<typeof useLibraryContext>> = {
-    novelInLibrary: (pluginId, path) =>
-      inLibrary && pluginId === 'test' && path === '/example',
-    switchNovelToLibrary,
-  };
   jest
-    .mocked(useLibraryContext)
-    .mockReturnValue(context as ReturnType<typeof useLibraryContext>);
+    .mocked(useNovelInLibrary)
+    .mockReturnValue(
+      (pluginId, path) =>
+        inLibrary && pluginId === 'test' && path === '/example',
+    );
+  jest.mocked(useLibraryActions).mockReturnValue({
+    switchNovelToLibrary,
+    refetchLibrary: jest.fn(),
+    refreshCategories: jest.fn(),
+  });
 };
 
 const layoutList = () => {

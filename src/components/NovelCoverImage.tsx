@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { createContext, memo, useContext, useState } from 'react';
 import {
   Image as ReactNativeImage,
   type ImageStyle,
@@ -14,7 +14,8 @@ import Color from 'color';
 import { defaultCover } from '@plugins/helpers/constants';
 import type { ImageRequestInit } from '@plugins/types';
 import type { ThemeColors } from '@theme/types';
-import { useAppSettings } from '@hooks/persisted/useSettings';
+
+export const CoverImageReduceMotionContext = createContext(false);
 
 interface NovelCoverImageProps extends Pick<
   ImageProps,
@@ -101,7 +102,7 @@ const NovelCoverImage = ({
   testID,
   transition = { duration: 150, skipOnCacheHit: 'all' },
 }: NovelCoverImageProps) => {
-  const { reduceAppAnimations = false } = useAppSettings();
+  const reduceAppAnimations = useContext(CoverImageReduceMotionContext);
   const normalizedUri = uri?.trim();
   const [failedUri, setFailedUri] = useState<string>();
   const showPlaceholder =

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNovelInLibrary } from '@components/Context/LibraryContext';
 import { StyleSheet, FlatList, Text, FlatListProps } from 'react-native';
 import GlobalSearchNovelCover from '../globalsearch/GlobalSearchNovelCover';
 
@@ -7,7 +8,7 @@ import { getString } from '@i18n/translations';
 import { MigrateNovelScreenProps } from '@navigators/types';
 import { NovelInfo } from '@database/types';
 import { ThemeColors } from '@theme/types';
-import { SourceSearchResult } from './MigrationNovels';
+import type { PluginSearchResult } from '@screens/browse/hooks/usePluginSearch';
 import { NovelItem } from '@plugins/types';
 import {
   backgroundTasks,
@@ -16,10 +17,9 @@ import {
 import MigrationReviewDialog from './MigrationReviewDialog';
 
 interface MigrationNovelListProps {
-  data: SourceSearchResult;
+  data: PluginSearchResult;
   fromNovel: NovelInfo;
   theme: ThemeColors;
-  library: NovelInfo[];
   navigation: MigrateNovelScreenProps['navigation'];
 }
 
@@ -38,16 +38,15 @@ const MigrationNovelList = ({
   data,
   fromNovel,
   theme,
-  library,
   navigation,
 }: MigrationNovelListProps) => {
-  const pluginId = data.id;
+  const pluginId = data.plugin.id;
   const [selectedNovel, setSelectedNovel] = useState<SelectedNovel>();
   const [migrationOptions, setMigrationOptions] =
     useState<MigrationNovelOptions>(DEFAULT_MIGRATION_OPTIONS);
 
-  const inLibrary = (path: string) =>
-    library.some(obj => obj.pluginId === pluginId && obj.path === path);
+  const novelInLibrary = useNovelInLibrary();
+  const inLibrary = (path: string) => novelInLibrary(pluginId, path);
 
   const renderItem: FlatListProps<NovelItem>['renderItem'] = ({ item }) => (
     <GlobalSearchNovelCover

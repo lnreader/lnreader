@@ -3,7 +3,9 @@ import { StyleSheet, View, FlatList, Text, FlatListProps } from 'react-native';
 import MigrationSourceItem from './MigrationSourceItem';
 
 import { useFilteredInstalledPlugins, useTheme } from '@hooks/persisted';
-import { useLibraryNovels } from '@screens/library/hooks/useLibrary';
+import { useMemo } from 'react';
+import { useLiveQuery } from '@database/manager/liveQuery';
+import { getLibraryCountsBySourceQuery } from '@database/queries/LibraryQueries';
 import { Appbar } from '@components';
 import { MigrationScreenProps } from '@navigators/types';
 import { PluginItem } from '@plugins/types';
@@ -12,21 +14,22 @@ import { getString } from '@i18n/translations';
 const Migration = ({ navigation }: MigrationScreenProps) => {
   const theme = useTheme();
 
-  const { library } = useLibraryNovels();
+  const query = useMemo(() => getLibraryCountsBySourceQuery(), []);
+  const counts = useLiveQuery(query, [{ table: 'Novel' }]);
+  const novelsPerSource = useMemo(
+    () => new Map(counts.map(({ pluginId, novels }) => [pluginId, novels])),
+    [counts],
+  );
   const filteredInstalledPlugins = useFilteredInstalledPlugins();
-
-  const novelsPerSource = (pluginId: string) =>
-    library.filter(novel => novel.pluginId === pluginId).length;
-
-  const plugins = filteredInstalledPlugins.filter(
-    plugin => library.find(novel => novel.pluginId === plugin.id) !== undefined,
+  const plugins = filteredInstalledPlugins.filter(plugin =>
+    novelsPerSource.has(plugin.id),
   );
 
   const renderItem: FlatListProps<PluginItem>['renderItem'] = ({ item }) => (
     <MigrationSourceItem
       item={item}
       theme={theme}
-      noOfNovels={novelsPerSource(item.id)}
+      noOfNovels={novelsPerSource.get(item.id) ?? 0}
       onPress={() => navigation.navigate('SourceNovels', { pluginId: item.id })}
     />
   );

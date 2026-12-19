@@ -12,10 +12,11 @@ let initializationPromise: Promise<void> | undefined;
 
 const initializeAppServices = (): Promise<void> => {
   if (!initializationPromise) {
-    initializationPromise = initializeInstalledPlugins()
-      .then(async () => {
-        await backgroundTasks.refresh();
-      })
+    initializationPromise = Promise.all([
+      initializeInstalledPlugins({ waitForRepairs: false }),
+      backgroundTasks.refresh(),
+    ])
+      .then(() => undefined)
       .catch(error => {
         initializationPromise = undefined;
         throw error;

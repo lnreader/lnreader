@@ -13,8 +13,6 @@ import {
 import { useLibrarySettings } from '@hooks/persisted';
 import SetCategoriesModal from '@screens/novel/components/SetCategoriesModal';
 
-// type Library = Category & { novels: LibraryNovelInfo[] };
-
 type LibraryContextType = UseLibraryReturnType & {
   settings: ReturnType<typeof useLibrarySettings>;
 };
@@ -33,6 +31,9 @@ export type LibraryActions = Pick<
 
 const defaultValue = {} as LibraryContextType;
 const LibraryContext = createContext<LibraryContextType>(defaultValue);
+const LibraryMembershipContext = createContext<
+  UseLibraryReturnType['novelInLibrary']
+>(() => false);
 const LibraryActionsContext = createContext<LibraryActions>(
   {} as LibraryActions,
 );
@@ -42,8 +43,8 @@ export function LibraryContextProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const useLibraryParams = useLibrary();
   const settings = useLibrarySettings();
+  const useLibraryParams = useLibrary(settings);
   const {
     pendingLibraryAddition,
     cancelPendingLibraryAddition,
@@ -78,9 +79,13 @@ export function LibraryContextProvider({
   return (
     <>
       <LibraryActionsContext.Provider value={actions}>
-        <LibraryContext.Provider value={{ ...useLibraryParams, settings }}>
-          {children}
-        </LibraryContext.Provider>
+        <LibraryMembershipContext.Provider
+          value={useLibraryParams.novelInLibrary}
+        >
+          <LibraryContext.Provider value={{ ...useLibraryParams, settings }}>
+            {children}
+          </LibraryContext.Provider>
+        </LibraryMembershipContext.Provider>
       </LibraryActionsContext.Provider>
       {pendingLibraryAddition ? (
         <SetCategoriesModal
@@ -106,3 +111,5 @@ export const useLibraryContext = (): LibraryContextType => {
 export const useLibraryActions = (): LibraryActions => {
   return useContext(LibraryActionsContext);
 };
+
+export const useNovelInLibrary = () => useContext(LibraryMembershipContext);

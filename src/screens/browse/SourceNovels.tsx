@@ -11,9 +11,7 @@ import { useLibraryNovels } from '@screens/library/hooks/useLibrary';
 const SourceNovels = ({ navigation, route }: SourceNovelsScreenProps) => {
   const pluginId = route.params.pluginId;
   const theme = useTheme();
-  const { library } = useLibraryNovels();
-
-  const sourceNovels = library.filter(novel => novel.pluginId === pluginId);
+  const sourceNovels = useLibraryNovels(pluginId);
 
   const renderItem: FlatListProps<NovelInfo>['renderItem'] = ({ item }) => (
     <ListView

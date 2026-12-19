@@ -39,7 +39,7 @@ describe('useLibraryNovels', () => {
     const renders: number[][] = [];
 
     renderHook(() => {
-      renders.push(useLibraryNovels().library.map(novel => novel.id));
+      renders.push(useLibraryNovels('source').map(novel => novel.id));
     });
 
     expect(renders[0]).toEqual([1, 2]);

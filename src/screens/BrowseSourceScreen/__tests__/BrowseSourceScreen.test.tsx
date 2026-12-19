@@ -13,7 +13,8 @@ jest.mock('@components/index', () => ({
 }));
 
 jest.mock('@components/Context/LibraryContext', () => ({
-  useLibraryContext: () => ({ novelInLibrary: jest.fn() }),
+  useNovelInLibrary: () => jest.fn(),
+  useLibraryActions: () => ({ switchNovelToLibrary: jest.fn() }),
 }));
 
 jest.mock('@hooks', () => ({
