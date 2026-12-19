@@ -41,3 +41,4 @@ export const useLibraryActions = jest.fn(() => ({
   refreshCategories: defaultLibraryContext.refreshCategories,
   switchNovelToLibrary: defaultLibraryContext.switchNovelToLibrary,
 }));
+export const useLiveLibraryWhileFocused = jest.fn();

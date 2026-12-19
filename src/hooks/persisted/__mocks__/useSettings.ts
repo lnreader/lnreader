@@ -14,7 +14,6 @@ export const initialAppSettings = {
   disableLoadingAnimations: false,
   dateFormat: 'default',
   relativeTimestamps: true,
-  downloadedOnlyMode: false,
   useLibraryFAB: false,
   smartUpdateSkipCompleted: false,
   smartUpdateSkipUnstarted: false,

@@ -9,6 +9,7 @@ import m0005 from './20261122113536_ancient_darkhawk/migration.sql';
 import m0006 from './20261122122157_open_dexter_bennett/migration.sql';
 import m0007 from './20261201101744_downloaded_chapter_index/migration.sql';
 import m0008 from './20261207194930_blushing_barracuda/migration.sql';
+import m0009 from './20261217210358_panoramic_iron_monger/migration.sql';
 
 export default {
   migrations: {
@@ -21,5 +22,6 @@ export default {
     '20261122122157_open_dexter_bennett': m0006,
     '20261201101744_downloaded_chapter_index': m0007,
     '20261207194930_blushing_barracuda': m0008,
+    '20261217210358_panoramic_iron_monger': m0009,
   },
 };

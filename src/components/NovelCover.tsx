@@ -53,6 +53,7 @@ interface INovelCover<TNovel> {
   libraryStatus: boolean;
   theme: ThemeColors;
   isSelected: boolean;
+  isPinned?: boolean;
   addSkeletonLoading?: boolean;
   skeletonTint?: string;
   inActivity?: boolean;
@@ -78,6 +79,7 @@ function NovelCover<
   libraryStatus,
   theme,
   isSelected,
+  isPinned,
   addSkeletonLoading,
   skeletonTint,
   inActivity,
@@ -169,6 +171,7 @@ function NovelCover<
       >
         <View style={styles.badgeContainer}>
           {libraryStatus ? <InLibraryBadge theme={theme} /> : null}
+          {isPinned ? <PinBadge theme={theme} /> : null}
           {isFromDB(item) ? (
             <>
               {showDownloadBadges &&
@@ -253,6 +256,7 @@ function NovelCover<
         ) : null
       }
       inLibraryBadge={libraryStatus && <InLibraryBadge theme={theme} />}
+      pinBadge={isPinned ? <PinBadge theme={theme} /> : null}
       theme={theme}
       onPress={selectionActive ? selectNovel : onPress}
       onLongPress={selectNovel}
@@ -315,6 +319,18 @@ const InLibraryBadge = ({ theme }: { theme: ThemeColors }) => (
   >
     {getString('novelScreen.inLibaray')}
   </Text>
+);
+
+const PinBadge = ({ theme }: { theme: ThemeColors }) => (
+  <View
+    style={[
+      styles.pinBadge,
+      { backgroundColor: theme.primary },
+      styles.standardBorderRadius,
+    ]}
+  >
+    <MaterialCommunityIcons name="pin" size={12} color={theme.onPrimary} />
+  </View>
 );
 
 const InActivityBadge = ({ theme }: { theme: ThemeColors }) => (
@@ -446,6 +462,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
 
+  pinBadge: {
+    marginEnd: 4,
+    padding: 3,
+  },
   opac: {
     borderRadius: 4,
     flex: 1,

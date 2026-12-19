@@ -584,6 +584,34 @@ describe('selective backup data', () => {
       );
     });
 
+    it('restores pinned novels mapped to the restored ids, and old backups without any', async () => {
+      mockBackup({ '1.json': novelFile(1), '2.json': novelFile(2) }, [
+        {
+          id: 7,
+          name: 'Favourites',
+          sort: 1,
+          novelIds: [1, 2, 9],
+          pinnedNovelIds: [2, 9],
+        },
+        { id: 8, name: 'Old', sort: 2, novelIds: [1] },
+      ]);
+
+      await restoreData('/cache');
+
+      expect(_restoreCategory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 7,
+          novelIds: [1, 2],
+          pinnedNovelIds: [2],
+        }),
+        expect.anything(),
+      );
+      expect(_restoreCategory).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 8, novelIds: [1], pinnedNovelIds: [] }),
+        expect.anything(),
+      );
+    });
+
     const novelProgress = async () => {
       const texts: string[] = [];
       await restoreData('/cache', transformer => {

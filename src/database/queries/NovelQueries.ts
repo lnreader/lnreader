@@ -7,6 +7,7 @@ import {
   desc,
   sql,
   inArray,
+  notInArray,
   ne,
   getColumns,
   is,
@@ -420,13 +421,17 @@ export const updateNovelCategories = async (
       .where(inArray(novelSchema.id, novelIds))
       .run();
 
-    // Delete existing categories (keeping local category if present)
+    // Drop links to categories that are no longer selected (keeping the local
+    // category). Links that stay are left alone so their pins survive.
     await tx
       .delete(novelCategorySchema)
       .where(
         and(
           inArray(novelCategorySchema.novelId, novelIds),
           ne(novelCategorySchema.categoryId, BUILT_IN_CATEGORY_IDS.local),
+          categoryIds.length
+            ? notInArray(novelCategorySchema.categoryId, categoryIds)
+            : undefined,
         ),
       )
       .run();

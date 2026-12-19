@@ -458,6 +458,9 @@ export const prepareBackupData = async (
               novelIds: novelCategories
                 .filter(nc => nc.categoryId === category.id)
                 .map(nc => nc.novelId),
+              pinnedNovelIds: novelCategories
+                .filter(nc => nc.categoryId === category.id && nc.pinned)
+                .map(nc => nc.novelId),
             };
           }),
         ),
@@ -879,6 +882,9 @@ export const restoreData = async (
             {
               ...category,
               novelIds: category.novelIds.filter(novelId =>
+                novelIdMap.has(novelId),
+              ),
+              pinnedNovelIds: (category.pinnedNovelIds ?? []).filter(novelId =>
                 novelIdMap.has(novelId),
               ),
             },

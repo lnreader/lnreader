@@ -7,6 +7,9 @@ let appStateHandler: (state: AppStateStatus) => void;
 
 describe('useTimeTracking', () => {
   const increaseTimeSpent = jest.fn();
+  // A long gap is saved in minute-long pieces, so compare the sum.
+  const totalSaved = () =>
+    increaseTimeSpent.mock.calls.reduce((sum, [, ms]) => sum + ms, 0);
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -109,7 +112,7 @@ describe('useTimeTracking', () => {
     expect(increaseTimeSpent).not.toHaveBeenCalled();
   });
 
-  it('does not track time when the user is inactive for too long', () => {
+  it('caps the time at the inactivity timeout when the user is inactive for too long', () => {
     const onUserInteraction = renderHook(() =>
       useTimeTracking(1, false, 60000, true, increaseTimeSpent),
     ).result.current.onUserInteraction;
@@ -119,7 +122,8 @@ describe('useTimeTracking', () => {
       onUserInteraction();
     });
 
-    expect(increaseTimeSpent).not.toHaveBeenCalled();
+    expect(increaseTimeSpent).toHaveBeenCalledTimes(1);
+    expect(increaseTimeSpent).toHaveBeenCalledWith(1, 60000);
   });
 
   it('resets inactivity timeout correctly', () => {
@@ -160,7 +164,7 @@ describe('useTimeTracking', () => {
     expect(increaseTimeSpent).toHaveBeenCalledTimes(3);
   });
 
-  it('tracks time accurately even when the user goes inactive for a while', () => {
+  it('caps a long inactive gap and tracks normally afterwards', () => {
     const onUserInteraction = renderHook(() =>
       useTimeTracking(1, false, 60000, true, increaseTimeSpent),
     ).result.current.onUserInteraction;
@@ -175,17 +179,13 @@ describe('useTimeTracking', () => {
 
       // Inactivity
       jest.advanceTimersByTime(100000);
-      onUserInteraction(); // shouldn't do anything
+      onUserInteraction(); // counts only the 60s timeout
       jest.advanceTimersByTime(30000);
       onUserInteraction();
     });
 
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(1, 1, 30000);
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(2, 1, 10000);
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(3, 1, 50000);
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(4, 1, 30000);
-
-    expect(increaseTimeSpent).toHaveBeenCalledTimes(4);
+    // 30s + 10s + 50s, then the 100s gap capped at 60s, then 30s
+    expect(totalSaved()).toBe(180000);
   });
 
   it('does not track time in incognito mode', () => {
@@ -211,7 +211,7 @@ describe('useTimeTracking', () => {
       result.current.onUserInteraction();
     });
 
-    expect(increaseTimeSpent).toHaveBeenCalledWith(1, 70000);
+    expect(totalSaved()).toBe(70000);
   });
 
   it('tracks time when TTS is reading even if the app goes to the background', () => {
@@ -227,8 +227,8 @@ describe('useTimeTracking', () => {
       result.current.onUserInteraction();
     });
 
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(1, 1, 70000); // on background
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(2, 1, 10000); // on user interaction after background
+    // 70s up to the background, then 10s on the interaction after it
+    expect(totalSaved()).toBe(80000);
   });
   it('does not double-count when onUserInteraction is called back-to-back during TTS', () => {
     const { result } = renderHook(() =>
@@ -259,8 +259,86 @@ describe('useTimeTracking', () => {
       result.current.onUserInteraction();
     });
 
-    expect(increaseTimeSpent).toHaveBeenNthCalledWith(1, 1, 5000);
-    expect(increaseTimeSpent).toHaveBeenCalledTimes(1);
+    // 5s of TTS, then the 70s gap capped at 60s
+    expect(totalSaved()).toBe(65000);
+  });
+
+  describe('periodic saving', () => {
+    it('saves the time read so far every minute', () => {
+      renderHook(() =>
+        useTimeTracking(1, false, 300000, true, increaseTimeSpent),
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(60000);
+      });
+      expect(increaseTimeSpent).toHaveBeenCalledWith(1, 60000);
+
+      act(() => {
+        jest.advanceTimersByTime(60000);
+      });
+      expect(increaseTimeSpent).toHaveBeenCalledTimes(2);
+      expect(totalSaved()).toBe(120000);
+    });
+
+    it('does not count the same time twice after a periodic save', () => {
+      const { result } = renderHook(() =>
+        useTimeTracking(1, false, 300000, true, increaseTimeSpent),
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(60000);
+        jest.advanceTimersByTime(30000);
+        result.current.onUserInteraction();
+      });
+
+      expect(increaseTimeSpent).toHaveBeenNthCalledWith(1, 1, 60000);
+      expect(increaseTimeSpent).toHaveBeenNthCalledWith(2, 1, 30000);
+      expect(increaseTimeSpent).toHaveBeenCalledTimes(2);
+    });
+
+    it('still caps idle time at the timeout across periodic saves', () => {
+      const { result } = renderHook(() =>
+        useTimeTracking(1, false, 120000, true, increaseTimeSpent),
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(600000);
+        result.current.onUserInteraction();
+      });
+
+      expect(totalSaved()).toBe(120000);
+    });
+
+    it('saves nothing periodically when tracking is off or incognito', () => {
+      renderHook(() =>
+        useTimeTracking(1, false, 300000, false, increaseTimeSpent),
+      );
+      renderHook(() =>
+        useTimeTracking(1, true, 300000, true, increaseTimeSpent),
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(180000);
+      });
+
+      expect(increaseTimeSpent).not.toHaveBeenCalled();
+    });
+
+    it('does not count background time through the periodic save', () => {
+      renderHook(() =>
+        useTimeTracking(1, false, 300000, true, increaseTimeSpent),
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(10000);
+        AppState.currentState = 'background';
+        appStateHandler('background'); // saves 10s
+        jest.advanceTimersByTime(180000);
+      });
+
+      expect(totalSaved()).toBe(10000);
+    });
   });
 
   it('does not count the time another screen covers the reader', () => {

@@ -243,6 +243,12 @@ export const migrateNovel = async (
         destination.id,
       ],
     );
+    // A destination already in a category keeps its own link, so carry the pin
+    // over to it before the old links go.
+    await tx.execute(
+      'UPDATE NovelCategory SET pinned = 1 WHERE novelId = ? AND categoryId IN (SELECT categoryId FROM NovelCategory WHERE novelId = ? AND pinned = 1)',
+      [destination.id, fromNovel.id],
+    );
     // OR IGNORE: the destination may already sit in one of the same categories.
     await tx.execute(
       'UPDATE OR IGNORE NovelCategory SET novelId = ? WHERE novelId = ?',
