@@ -63,18 +63,15 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     );
   }, [novel, novelSettings, pageIndex, pages]);
 
-  const getUndownloadedChapters = useCallback(
-    async (limit: number, options?: { unreadOnly?: boolean }) => {
+  const getCustomDownloadChapters = useCallback(
+    async (limit: number) => {
       if (!novel) {
         return [];
       }
       const filter: ChapterFilterKey[] = novelSettings.filter.filter(
         key => key !== 'not-downloaded' && key !== 'not-read',
       );
-      filter.push('not-downloaded');
-      if (options?.unreadOnly || novelSettings.filter.includes('not-read')) {
-        filter.push('not-read');
-      }
+      filter.push('not-downloaded', 'not-read');
       return getPageChapters(
         novel.id,
         novelSettings.sort ?? defaultChapterSort,
@@ -121,15 +118,16 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     selectionActions,
     shareNovel,
   } = useNovelScreenActions({
-    getUndownloadedChapters,
     clearSelection,
+    excludedScanlators: novelSettings.excludedScanlators,
+    getCustomDownloadChapters,
     novel,
     selectedIds: selected,
     selectedChapters,
   });
-  const downloadNextUnreadChapters = useCallback(
+  const downloadCustomChapters = useCallback(
     (amount: number) =>
-      void downloadAvailableChapters(amount, { unreadOnly: true }),
+      void downloadAvailableChapters(amount, { currentPageOnly: true }),
     [downloadAvailableChapters],
   );
 
@@ -283,7 +281,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
                 modalVisible={dlChapterModalVisible}
                 hideModal={closeDlChapterModal}
                 theme={theme}
-                downloadChapters={downloadNextUnreadChapters}
+                downloadChapters={downloadCustomChapters}
               />
             </>
           ) : null}

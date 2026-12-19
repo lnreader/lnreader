@@ -13,6 +13,7 @@ const mockUseNovelValue = jest.fn();
 const mockUseNovelActions = jest.fn();
 const mockGetNovelDownloadedChapters = jest.fn();
 const mockGetPageChapters = jest.fn();
+const mockGetUndownloadedAndUnread = jest.fn();
 let mockSnackbarVisible = false;
 
 jest.mock('@hooks/persisted', () => ({
@@ -69,7 +70,8 @@ jest.mock('@i18n/translations', () => ({
 }));
 
 jest.mock('@database/queries/ChapterQueries', () => ({
-  getAllUndownloadedAndUnreadChapters: jest.fn().mockResolvedValue([]),
+  getAllUndownloadedAndUnreadChapters: (...args: unknown[]) =>
+    mockGetUndownloadedAndUnread(...args),
   getAllUndownloadedChapters: jest.fn().mockResolvedValue([]),
   getChaptersByIds: jest.fn().mockResolvedValue([]),
   getPageChapterIds: (...args: unknown[]) => mockGetPageChapterIds(...args),
@@ -380,7 +382,7 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     mockSnackbarVisible = false;
   });
 
-  it('downloads the next undownloaded chapters of the open page, loaded or not', async () => {
+  it('downloads the next unread chapters across pages and skips hidden groups', async () => {
     const store = createStore({
       novelSettings: {
         filter: ['not-read'],
@@ -389,8 +391,8 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
       },
     });
     wireStoreSelectors(store);
-    const next = [{ id: 1201, isDownloaded: false }];
-    mockGetPageChapters.mockResolvedValue(next);
+    const next = [{ id: 1201, isDownloaded: false, unread: true }];
+    mockGetUndownloadedAndUnread.mockResolvedValue(next);
 
     render(
       // @ts-expect-error narrowed test props
@@ -402,15 +404,10 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     await waitFor(() =>
       expect(mockDownloadChapters).toHaveBeenCalledWith(baseNovel, next),
     );
-    expect(mockGetPageChapters).toHaveBeenCalledWith(
-      7,
-      'positionDesc',
-      ['not-downloaded', 'not-read'],
-      '1',
-      undefined,
-      5,
-      ['Group A'],
-    );
+    expect(mockGetUndownloadedAndUnread).toHaveBeenCalledWith(7, 5, [
+      'Group A',
+    ]);
+    expect(mockGetPageChapters).not.toHaveBeenCalled();
   });
 
   it('downloads a custom amount of unread chapters beyond the loaded ones', async () => {
