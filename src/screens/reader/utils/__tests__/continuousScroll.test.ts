@@ -92,6 +92,7 @@ type SimulatedReader = {
   post(message: Record<string, unknown>): void;
   chapterEnds(): number[];
   measureChapter(ends?: number[]): void;
+  normalizeHTML(html: string): string;
   renderChapterHTML(segment: { element: LayoutElement }): void;
   attachChapterGestures(): void;
   refresh(): void;
@@ -143,6 +144,7 @@ const loadContinuousScroll = () => {
       reader.chapterTop = index > 0 ? ends[index - 1] : 0;
       reader.chapterHeight = ends[index] - reader.chapterTop;
     },
+    normalizeHTML: html => html,
     renderChapterHTML: segment => {
       segment.element.height = CHAPTER_HEIGHT;
     },
