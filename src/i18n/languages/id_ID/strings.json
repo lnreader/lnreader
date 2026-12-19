@@ -573,6 +573,8 @@
   "libraryScreen": {
     "removeSelectedTitle": "Remove from library?",
     "removeSelectedMessage": "Selected entries: %{count}",
+    "pinned": "Pinned %{count} in %{category}",
+    "unpinned": "Unpinned %{count} in %{category}",
     "bottomSheet": {
       "display": {
         "badges": "Lencana",
@@ -882,6 +884,7 @@
     "topNovelsByTimeSpent": "Novel teratas berdasarkan waktu yang dihabiskan",
     "topCategoriesByTimeSpent": "Kategori teratas berdasarkan waktu yang dihabiskan",
     "totalTimeSpent": "Total waktu yang dihabiskan",
+    "timeTrackingOff": "Time tracking is turned off. Turn it on in Settings > General to record your reading time.",
     "showNovels": "Kelompokkan berdasarkan novel",
     "showCategories": "Kelompokkan berdasarkan kategori",
     "plugins": "Plugin",
