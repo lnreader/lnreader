@@ -25,6 +25,7 @@ chapter.innerHTML = chapter.innerHTML
 
 //↓↓ Verification Code  —  expected output
 chapter.innerHTML = chapter.innerHTML
+.replace(/<![^>]+>/, '')
 .replace(/#1(?=<p>aa<\/p>)/, '✔️')
 .replace(/#2(?=<p>bb<\/p>)/, '✔️')
 .replace(/#3(?=<p>cccc<\/p><p>ukauka<\/p>)/, '✔️')
