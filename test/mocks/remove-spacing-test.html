@@ -1,0 +1,49 @@
+<html><head></head><body><div id="LNReader-chapter">
+
+#1<p><br>aa<br></p>
+#2<p>bb<br>​</p><!-- here a \u200b near bb← -->
+#3<p>cccc</p><br><br> <br> <p>ukauka</p>
+#4<p>cccc</p><br> <br><p>ukauka</p>
+#5<p>cccc</p><br> <p>ukauka</p>
+#6<b>aa<br><br> bb<br><br><br>cc</b>
+#7<p><span style="yes"><br>aa</span></p>
+#8<p>wakawaka&nbsp; &nbsp;</p>
+
+
+
+</div></body>
+  
+<script>
+//↓↓↓↓ remove-extra-paragraph-spacing SNIPPET
+chapter = document.querySelector('#LNReader-chapter');
+chapter.innerHTML = chapter.innerHTML
+.replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
+.replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
+.replace(/<br>\s*<br>[^]+/, _ => `${/\/p>/.test(_)?_.replace(/<br>\s*<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?><br>\s*<br>))\s*/g, ''):_}`) //if p exists, delete all double br near p
+.replace(/<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>(?:<[^>]+>)*\s*<br>))\s*/g, '');
+//↑↑↑↑
+
+//↓↓ Verification Code  —  expected output
+chapter.innerHTML = chapter.innerHTML
+.replace(/#1(?=<p>aa<\/p>)/, '✔️')
+.replace(/#2(?=<p>bb<\/p>)/, '✔️')
+.replace(/#3(?=<p>cccc<\/p><p>ukauka<\/p>)/, '✔️')
+.replace(/#4(?=<p>cccc<\/p><p>ukauka<\/p>)/, '✔️')
+.replace(/#5(?=<p>cccc<\/p><p>ukauka<\/p>)/, '✔️')
+.replace(/#6(?=<b>aa<br><br> bb<br><br>cc<\/b>)/, '✔️')
+.replace(/#7(?=<p><span style="yes">aa<\/span><\/p>)/, '✔️')
+.replace(/#8(?=<p>wakawaka<\/p>)/, '✔️')
+
+
+
+.replace(/#\d/g, '✖️$&')
+chapter.innerText = chapter.outerHTML
+//↑↑ 
+//NOTES:
+// 1. A html file made to VERY easly **test** the code of "remove extra paragraph spacing" feature, and to make sure eventual code changes do not regress already fixed cases (html content).
+// 2. Just run the html file, if there are any ✖️, the change you made regressed.
+// 3. No need to keep this file up-to-date, it is just a ready-playground to test easly even on mobile. I use the app QuickEdit or Acode
+
+</script>
+</html>
+
