@@ -80,9 +80,9 @@ export const translateNovel = async (
       text = await NativeFile.readFile(filePath);
     } else if (novel.pluginId !== 'local' && plugin) {
       try {
-        text = await fetchPluginChapter(plugin, chapter.path);
+        text = await fetchPluginChapter(plugin, chapter.path, signal);
       } catch (error) {
-        await throwIfOffline();
+        if (!signal?.aborted) await throwIfOffline();
         throw error;
       }
     } else {

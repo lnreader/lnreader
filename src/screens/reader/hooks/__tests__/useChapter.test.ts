@@ -334,6 +334,46 @@ describe('useChapter', () => {
     expect(mockGetNextChapter).toHaveBeenCalledTimes(1);
   });
 
+  it('retries the next source page on reconnect without reloading the cached translation', async () => {
+    cachedCurrent();
+    const nextPageChapter = makeChapter(2, '2');
+    mockGetNextChapter.mockReset().mockResolvedValue(undefined);
+    mockGetChapterCount.mockResolvedValue(0);
+    mockFetchPage
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementationOnce(async () => {
+        mockGetNextChapter.mockResolvedValue(nextPageChapter);
+        return { chapters: [{ name: nextPageChapter.name }] };
+      });
+    jest
+      .mocked(NativeBackgroundTasks.isInternetAvailable)
+      .mockResolvedValue(false);
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.chapterText).toContain('مرحبا'));
+    expect(result.current.nextChapter).toBeUndefined();
+    expect(backgroundTasks.enqueueNextTranslation).not.toHaveBeenCalled();
+    expect(NativeBackgroundTasks.addListener).toHaveBeenCalled();
+    const [[, change]] = jest.mocked(NativeBackgroundTasks.addListener).mock
+      .calls;
+    jest
+      .mocked(NativeBackgroundTasks.isInternetAvailable)
+      .mockResolvedValue(true);
+    await act(async () => {
+      change({ available: true });
+      change({ available: true });
+    });
+    await waitFor(() =>
+      expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledWith(
+        novel,
+        nextPageChapter,
+      ),
+    );
+    expect(result.current.nextChapter).toEqual(nextPageChapter);
+    expect(mockFetchPage).toHaveBeenCalledTimes(2);
+    expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledTimes(1);
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the original offline and translates once at the live reading position on reconnect', async () => {
     const original = '<p>Interesting story</p>';
     mockUseNovelActions.mockReturnValue(createStore({ 1: original }).state);

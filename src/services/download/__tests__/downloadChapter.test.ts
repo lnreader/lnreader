@@ -219,7 +219,27 @@ describe('download rate-limit retry', () => {
     ).rejects.toBeInstanceOf(OfflineError);
     expect(updateCheckpoint).not.toHaveBeenCalled();
     expect(postWarning).not.toHaveBeenCalled();
-    expect(mockParseChapter).not.toHaveBeenCalledWith('2');
+    expect(mockParseChapter).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('reports a storage failure even when the connection drops after fetching', async () => {
+    mockParseChapter.mockResolvedValueOnce('<p>Chapter text</p>');
+    jest
+      .mocked(NativeFile.writeFile)
+      .mockRejectedValueOnce(new Error('Disk full'));
+    await jest
+      .mocked(NativeBackgroundTasks.isInternetAvailable)
+      .withImplementation(
+        async () => false,
+        async () => {
+          await expect(
+            downloadChapters(singleChapterBatch, jest.fn(), setupContext()),
+          ).rejects.toThrow('Disk full');
+        },
+      );
+    expect(postWarning).toHaveBeenCalledTimes(1);
+    expect(mockParseChapter).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry on ordinary non-rate-limit errors', async () => {

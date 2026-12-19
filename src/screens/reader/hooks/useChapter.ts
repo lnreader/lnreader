@@ -102,6 +102,7 @@ export default function useChapter(
   const [loading, setLoading] = useState(true);
   const [chapterText, setChapterText] = useState('');
   const [offlineLoad, setOfflineLoad] = useState<number>();
+  const [retryNextPage, setRetryNextPage] = useState<() => void>();
 
   const {
     translateEnabled,
@@ -415,6 +416,7 @@ export default function useChapter(
         setAdjacentChapter(adjacent);
       };
       publish(NO_ADJACENT_CHAPTERS);
+      setRetryNextPage(undefined);
 
       // A slow or failed previous-page lookup cannot hold back Next Chapter.
       const resolve = async (direction: 'NEXT' | 'PREV') => {
@@ -428,7 +430,16 @@ export default function useChapter(
         );
         if (isStale()) return;
         if (!neighbour && forward) {
-          neighbour = await loadNextPageChapter(chap, excludedScanlators);
+          try {
+            neighbour = await loadNextPageChapter(chap, excludedScanlators);
+          } catch {
+            if ((await isOffline()) && !isStale()) {
+              setRetryNextPage(() => () => {
+                if (!isStale()) void resolve('NEXT').catch(() => {});
+              });
+            }
+            return;
+          }
         } else if (!neighbour && Number(chap.page) > 1) {
           neighbour = await loadPageBoundaryChapter(
             chap,
@@ -446,6 +457,26 @@ export default function useChapter(
     },
     [loadNextPageChapter, loadPageBoundaryChapter],
   );
+
+  // A cached chapter needs no reload. Only the next page of the chapter
+  // list may be missing, so preserve the current text and previous button.
+  useEffect(() => {
+    if (
+      !isFocused ||
+      !readAhead ||
+      !retryNextPage ||
+      offlineLoad !== undefined
+    ) {
+      return;
+    }
+    let started = false;
+    return observeInternet(available => {
+      if (!available || started) return;
+      started = true;
+      setRetryNextPage(undefined);
+      retryNextPage();
+    });
+  }, [isFocused, readAhead, retryNextPage, offlineLoad]);
 
   const isChapterForNovel = useCallback(
     (row: ChapterInfo | undefined, expectedPath: string): row is ChapterInfo =>

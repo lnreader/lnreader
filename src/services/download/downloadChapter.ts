@@ -113,19 +113,23 @@ const downloadChapter = async (chapterId: number, signal: AbortSignal) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         checkRunning(signal);
-        chapterText = await fetchPluginChapter(plugin, chapter.path);
+        chapterText = await fetchPluginChapter(plugin, chapter.path, signal);
         if (chapterText) break;
       } catch (e) {
+        checkRunning(signal);
         // Rate limits are retried once by the batch, with its pause check and backoff.
+        if (isRateLimitError(e)) throw e;
+        await throwIfOffline();
         const networkError =
           e &&
           typeof e === 'object' &&
           'code' in e &&
           e.code === PluginError.NetworkError;
-        if (attempt === 3 || isRateLimitError(e) || !networkError) throw e;
+        if (attempt === 3 || !networkError) throw e;
         await sleep(1000 * attempt, signal);
       }
     }
+    if (!chapterText) await throwIfOffline();
   }
 
   checkRunning(signal);
@@ -307,8 +311,6 @@ export const downloadChapters = async (
         } catch (error) {
           checkRunning(signal);
           if (error instanceof OfflineError) throw error;
-          if (!isRateLimitError(error)) await throwIfOffline();
-          checkRunning(signal);
           if (attempt === 0 && isRateLimitError(error)) continue;
           if (settings.translateEnabled) skipped.add(downloaded);
           await recordFailure(downloaded, error);

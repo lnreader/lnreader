@@ -466,6 +466,36 @@ it('shares a source request when the reader opens a chapter during read-ahead', 
   expect(mockSource).toHaveBeenCalledTimes(2);
 });
 
+it('restarts an interrupted source request even when the plugin is still waiting', async () => {
+  const job = prepareBatch([398]);
+  const pending: ((html: string) => void)[] = [];
+  mockSource.mockImplementation(
+    () => new Promise<string>(resolve => pending.push(resolve)),
+  );
+  const controller = new AbortController();
+  const interrupted = downloadChapters(job, update, {
+    ...context,
+    signal: controller.signal,
+  });
+  await tick(1);
+  const reading = fetchChapter('source', '398');
+  controller.abort();
+  const retry = downloadChapters(job, update, context);
+  await expect(interrupted).rejects.toThrow('Download interrupted');
+  await tick(1);
+  expect(mockSource).toHaveBeenCalledTimes(2);
+
+  pending[0]('<p>First request</p>');
+  expect(await reading).toContain('First request');
+  const reopened = fetchChapter('source', '398');
+  pending[1]('<p>Resumed request</p>');
+  expect(await reopened).toContain('Resumed request');
+  await retry;
+  expect(files.get(cachePath(398))).toContain('Resumed request');
+  expect(mockSource).toHaveBeenCalledTimes(2);
+  expect(context.postWarning).not.toHaveBeenCalled();
+});
+
 it('bills a concurrent reader and downloader only once for an identical paid translation', async () => {
   const config = { providerId: 'deepl' as const, apiKey: 'mock' };
   network.mockResolvedValue({
