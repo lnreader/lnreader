@@ -102,6 +102,11 @@ function collectParagraphs($: cheerio.CheerioAPI) {
   return items;
 }
 
+// Paid providers bill per character. When a reader opens a chapter during
+// read-ahead, reuse the matching batch but render each caller's own HTML.
+// GTX already shares individual requests and handles cancellation per caller.
+const paidBatches = new Map<string, Promise<string[]>>();
+
 export const translateHtml = async (
   html: string,
   targetLang: string,
@@ -118,13 +123,32 @@ export const translateHtml = async (
   const items = collectParagraphs($);
   if (!items.length) throw new Error('No translatable chapter text');
   const texts = items.map(item => item.text);
-  const translated = await PROVIDERS[providerId].translateBatch(
-    texts,
-    targetLang,
-    providerConfig?.apiKey,
-    providerConfig?.extra,
-    providerConfig,
-  );
+  const request = () =>
+    PROVIDERS[providerId].translateBatch(
+      texts,
+      targetLang,
+      providerConfig?.apiKey,
+      providerConfig?.extra,
+      providerConfig,
+    );
+  let translated: string[];
+  if (providerId === 'gtx') {
+    translated = await request();
+  } else {
+    const key = JSON.stringify([
+      providerId,
+      targetLang,
+      providerConfig?.apiKey,
+      providerConfig?.extra,
+      texts,
+    ]);
+    let pending = paidBatches.get(key);
+    if (!pending) {
+      pending = request().finally(() => paidBatches.delete(key));
+      paidBatches.set(key, pending);
+    }
+    translated = await pending;
+  }
   if (
     translated.length !== texts.length ||
     texts.some((_, i) => !translated[i]?.trim()) ||

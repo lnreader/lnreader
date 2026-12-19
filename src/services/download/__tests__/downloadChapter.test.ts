@@ -1,4 +1,6 @@
 import NativeFile from '@modules/native-file';
+import NativeBackgroundTasks from '@modules/native-background-tasks';
+import { OfflineError } from '@services/backgroundTasks/connectivity';
 import { getChapterDownloadCooldownMs } from '@hooks/persisted/useSettings';
 import { createPluginError } from '@plugins/helpers/pluginError';
 import { PluginError } from '@plugins/types';
@@ -203,6 +205,21 @@ describe('download rate-limit retry', () => {
         failures: [`Chapter 1: ${PluginError.RateLimited}`],
       }),
     );
+  });
+
+  it('leaves a disconnected source at the current checkpoint for WorkManager', async () => {
+    jest
+      .mocked(NativeBackgroundTasks.isInternetAvailable)
+      .mockResolvedValueOnce(false);
+    mockParseChapter.mockRejectedValue(
+      createPluginError(PluginError.NetworkError),
+    );
+    await expect(
+      downloadChapters(batch, jest.fn(), setupContext()),
+    ).rejects.toBeInstanceOf(OfflineError);
+    expect(updateCheckpoint).not.toHaveBeenCalled();
+    expect(postWarning).not.toHaveBeenCalled();
+    expect(mockParseChapter).not.toHaveBeenCalledWith('2');
   });
 
   it('does not retry on ordinary non-rate-limit errors', async () => {

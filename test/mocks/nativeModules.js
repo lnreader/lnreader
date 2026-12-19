@@ -22,6 +22,14 @@ jest.mock('react-native-device-info', () => ({
   useBatteryLevel: jest.fn(() => 1),
 }));
 
+jest.mock('@modules/native-background-tasks', () => ({
+  __esModule: true,
+  default: {
+    isInternetAvailable: jest.fn().mockResolvedValue(true),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}));
+
 jest.mock('@modules/native-file', () => ({
   __esModule: true,
   default: {

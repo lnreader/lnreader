@@ -1,5 +1,6 @@
 import { NOVEL_STORAGE } from '@utils/Storages';
 import { getPlugin } from '@plugins/pluginManager';
+import { fetchPluginChapter } from '@services/plugin/fetch';
 import { getString } from '@i18n/translations';
 import { getChapter } from '@database/queries/ChapterQueries';
 import { getNovelById } from '@database/queries/NovelQueries';
@@ -17,6 +18,10 @@ import {
 import { findCachedTranslation, translationKey } from './translationCache';
 import { GtxCooldownError } from './providers/gtxQueue';
 import { translateForStorage } from './translateForStorage';
+import {
+  OfflineError,
+  throwIfOffline,
+} from '@services/backgroundTasks/connectivity';
 
 export const translateNovel = async (
   {
@@ -74,7 +79,12 @@ export const translateNovel = async (
     if (await NativeFile.exists(filePath)) {
       text = await NativeFile.readFile(filePath);
     } else if (novel.pluginId !== 'local' && plugin) {
-      text = await plugin.parseChapter(chapter.path);
+      try {
+        text = await fetchPluginChapter(plugin, chapter.path);
+      } catch (error) {
+        await throwIfOffline();
+        throw error;
+      }
     } else {
       throw new Error('Downloaded chapter unavailable');
     }
@@ -92,7 +102,13 @@ export const translateNovel = async (
       try {
         await translateOne(chapterId);
       } catch (error) {
-        if (signal?.aborted || error instanceof GtxCooldownError) throw error;
+        if (
+          signal?.aborted ||
+          error instanceof GtxCooldownError ||
+          error instanceof OfflineError
+        ) {
+          throw error;
+        }
         failed++;
         firstFailure ??= `#${chapterId} ${error instanceof Error ? error.message : String(error)}`;
       }

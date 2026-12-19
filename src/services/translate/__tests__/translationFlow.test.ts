@@ -1,4 +1,6 @@
 import NativeFile from '@modules/native-file';
+import NativeBackgroundTasks from '@modules/native-background-tasks';
+import { OfflineError } from '@services/backgroundTasks/connectivity';
 import {
   initialTranslateSettings,
   TRANSLATE_SETTINGS,
@@ -11,6 +13,7 @@ import type {
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
 import { downloadChapters } from '@services/download/downloadChapter';
+import { fetchChapter } from '@services/plugin/fetch';
 import { translateNovel } from '../translateNovel';
 import { GtxCooldownError } from '../providers/gtxQueue';
 import { translateForStorage } from '../translateForStorage';
@@ -76,6 +79,9 @@ const tick = (ms: number) => jest.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(NativeBackgroundTasks.isInternetAvailable)
+    .mockResolvedValue(true);
   jest.useFakeTimers({ now: time });
   time += 86_400_000;
   network = jest
@@ -376,6 +382,121 @@ it('reports progress within a single chapter taking over five minutes without ca
   await tick(20_000);
   await work;
   expect(files.has(cachePath(811))).toBe(true);
+});
+
+it('resumes a disconnected translation from the saved original without skipping it or warning', async () => {
+  const job = prepareBatch([381, 382]);
+  jest
+    .mocked(NativeBackgroundTasks.isInternetAvailable)
+    .mockResolvedValue(false);
+  network
+    .mockResolvedValueOnce(reply('translated one'))
+    .mockRejectedValue(new TypeError('Network request failed'));
+  const first = downloadChapters(job, update, context).catch(error => error);
+  await tick(6000);
+  expect(await first).toBeInstanceOf(OfflineError);
+  const checkpoint = context.updateCheckpoint.mock.calls.at(-1)![0];
+  expect(JSON.parse(checkpoint)).toEqual({
+    nextIndex: 2,
+    translationIndex: 1,
+    failures: [],
+  });
+  expect(context.postWarning).not.toHaveBeenCalled();
+  expect(files.has(cachePath(381))).toBe(true);
+  expect(files.has(cachePath(382))).toBe(false);
+
+  jest
+    .mocked(NativeBackgroundTasks.isInternetAvailable)
+    .mockResolvedValue(true);
+  network.mockClear().mockResolvedValue(reply('translated two'));
+  await downloadChapters(job, update, { ...context, checkpoint });
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(mockSource).toHaveBeenCalledTimes(2);
+  expect(files.get(cachePath(382))).toContain('translated two');
+});
+
+it('stops bulk translation on network loss and reuses saved results on reconnect', async () => {
+  const job = { ...novel, chapterIds: [4391, 4392, 4393] };
+  files.set(cachePath(4391), cachedHtml);
+  jest
+    .mocked(NativeBackgroundTasks.isInternetAvailable)
+    .mockResolvedValue(false);
+  network.mockRejectedValue(new TypeError('Offline'));
+  const first = translateNovel(job, update, context).catch(error => error);
+  await tick(6000);
+  expect(await first).toBeInstanceOf(OfflineError);
+  expect(mockLookup).not.toHaveBeenCalledWith(4393);
+  jest
+    .mocked(NativeBackgroundTasks.isInternetAvailable)
+    .mockResolvedValue(true);
+  network.mockClear().mockResolvedValue(reply('online'));
+  const second = translateNovel(job, update, context);
+  await tick(1000);
+  await second;
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(files.get(cachePath(4391))).toBe(cachedHtml);
+  expect(files.get(cachePath(4393))).toContain('online');
+});
+
+it('skips delayed automatic downloads if read-ahead is now off', async () => {
+  const job = { ...prepareBatch([395]), readAhead: true };
+  await downloadChapters(job, update, context);
+  expect(mockSource).not.toHaveBeenCalled();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('shares a source request when the reader opens a chapter during read-ahead', async () => {
+  const job = prepareBatch([399]);
+  let finish!: (html: string) => void;
+  mockSource.mockImplementationOnce(
+    () =>
+      new Promise<string>(resolve => {
+        finish = resolve;
+      }),
+  );
+  const downloading = downloadChapters(job, update, context);
+  await tick(1);
+  const reading = fetchChapter('source', '399');
+  finish('<p>Shared content</p>');
+  expect(await reading).toBe('<p>Shared content</p>');
+  await downloading;
+  expect(mockSource).toHaveBeenCalledTimes(1);
+  expect(files.get(cachePath(399))).toContain('Shared content');
+  await fetchChapter('source', '399');
+  expect(mockSource).toHaveBeenCalledTimes(2);
+});
+
+it('bills a concurrent reader and downloader only once for an identical paid translation', async () => {
+  const config = { providerId: 'deepl' as const, apiKey: 'mock' };
+  network.mockResolvedValue({
+    ok: true,
+    json: async () => ({ translations: [{ text: 'ترجمة' }] }),
+  } as Response);
+  const [read, saved] = await Promise.all([
+    translateHtml('<p>Shared text</p>', 'ar', config),
+    translateHtml('<div>Shared text</div>', 'ar', config),
+  ]);
+  expect(read).toContain('<p class="translated-text"');
+  expect(saved).toContain('<div class="translated-text"');
+  expect(network).toHaveBeenCalledTimes(1);
+  await translateHtml('<p>Shared text</p>', 'ar', config);
+  expect(network).toHaveBeenCalledTimes(2);
+});
+
+it('prepares the original and saved translation in one read-ahead task', async () => {
+  const job = { ...prepareBatch([397]), readAhead: true };
+  jest
+    .mocked(getMMKVObject)
+    .mockImplementation(key =>
+      key === TRANSLATE_SETTINGS
+        ? { ...settings, downloadNextTranslation: true }
+        : undefined,
+    );
+  await downloadChapters(job, update, context);
+  expect(mockSource).toHaveBeenCalledTimes(1);
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(files.get(cachePath(397))).toContain('Book original 397');
+  expect(files.get(cachePath(397))).toContain('مرحبا');
 });
 
 it('stops sending chapters when translation is disabled during download', async () => {

@@ -18,6 +18,7 @@ import { getString } from '@i18n/translations';
 import {
   TranslationLayout,
   MatchReaderStyle,
+  DownloadNextTranslation,
 } from '@screens/reader/components/TranslationLayout';
 import { PROVIDER_LIST, ProviderId } from '@services/translate/types';
 import { showToast } from '@utils/showToast';
@@ -136,6 +137,8 @@ const SettingsTranslateScreen = ({ navigation }: any) => {
                 onPress={() => setLanguageModalVisible(true)}
                 theme={theme}
               />
+
+              <DownloadNextTranslation />
 
               <List.SubHeader theme={theme}>
                 {getString('translation.defaultTranslationLayout')}

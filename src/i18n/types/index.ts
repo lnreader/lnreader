@@ -846,6 +846,17 @@ export interface StringMap {
   'translation.generalOptions': 'string';
   'translation.enableTranslation': 'string';
   'translation.enableTranslationDesc': 'string';
+  'translation.downloadNext': 'string';
+  'translation.downloadNextHint': 'string';
+  'translation.waitingForConnection': 'string';
+  'translation.retryPending': 'string';
+  'translation.retryReading': 'string';
+  'translation.nextReady': 'string';
+  'translation.nextQueued': 'string';
+  'translation.nextPaused': 'string';
+  'translation.nextDownloading': 'string';
+  'translation.nextTranslating': 'string';
+  'translation.nextRetry': 'string';
   'translation.defaultTargetLanguage': 'string';
   'translation.defaultTranslationLayout': 'string';
   'translation.dualText': 'string';

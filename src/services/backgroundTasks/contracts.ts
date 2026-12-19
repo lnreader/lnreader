@@ -123,6 +123,7 @@ export type DownloadChapterTask = {
   name: 'DOWNLOAD_CHAPTER';
   data: {
     novelName: string;
+    readAhead?: boolean;
     /**
      * Optional for compatibility with download tasks queued before
      * per-plugin execution lanes were introduced.

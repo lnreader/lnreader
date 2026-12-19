@@ -6,7 +6,11 @@ import {
   clearTranslationCache,
 } from '@services/translate/translationCache';
 import { TranslationActions } from '../ReaderBottomSheet/TranslationActions';
-import { MatchReaderStyle, TranslationLayout } from '../TranslationLayout';
+import {
+  DownloadNextTranslation,
+  MatchReaderStyle,
+  TranslationLayout,
+} from '../TranslationLayout';
 
 const mockSave = jest.fn();
 const load = jest.fn().mockResolvedValue(undefined);
@@ -52,6 +56,16 @@ const press = (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+it('opts into downloading the next translation without changing the current layout', () => {
+  render(<DownloadNextTranslation />, options);
+  const toggle = screen.getByRole('switch', {
+    name: 'translation.downloadNext',
+    checked: false,
+  });
+  fireEvent.press(toggle);
+  expect(mockSave).toHaveBeenCalledWith({ downloadNextTranslation: true });
 });
 
 it('keeps the language and provider when changing layout or matching the reader style', () => {

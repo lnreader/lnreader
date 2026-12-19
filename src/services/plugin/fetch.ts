@@ -1,6 +1,6 @@
 import { getPlugin } from '@plugins/pluginManager';
 import { isUrlAbsolute } from '@plugins/helpers/isAbsoluteUrl';
-import { ChapterItem } from '@plugins/types';
+import { ChapterItem, Plugin } from '@plugins/types';
 
 function formatChapters<T extends ChapterItem[] | undefined>(chapters: T): T {
   if (!chapters) {
@@ -29,13 +29,26 @@ export const fetchNovel = async (pluginId: string, novelPath: string) => {
   return res;
 };
 
+// A page turn can race the background download. Share only the source
+// request, since the reader and downloader handle HTML and images differently.
+const pendingChapters = new Map<string, Promise<string>>();
+
+export const fetchPluginChapter = (plugin: Plugin, path: string) => {
+  const key = JSON.stringify([plugin.id, path]);
+  const pending = pendingChapters.get(key);
+  if (pending) return pending;
+  const request = Promise.resolve(plugin.parseChapter(path)).finally(() =>
+    pendingChapters.delete(key),
+  );
+  pendingChapters.set(key, request);
+  return request;
+};
+
 export const fetchChapter = async (pluginId: string, chapterPath: string) => {
   const plugin = getPlugin(pluginId);
-  let chapterText = `Unknown plugin: ${pluginId}`;
-  if (plugin) {
-    chapterText = await plugin.parseChapter(chapterPath);
-  }
-  return chapterText;
+  return plugin
+    ? fetchPluginChapter(plugin, chapterPath)
+    : `Unknown plugin: ${pluginId}`;
 };
 
 export const fetchPage = async (

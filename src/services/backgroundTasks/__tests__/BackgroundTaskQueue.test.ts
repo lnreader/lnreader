@@ -4,6 +4,7 @@ import { setMMKVObject } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
 import { BackgroundTaskQueue } from '../BackgroundTaskQueue';
 import { executeBackgroundTask } from '../executeTask';
+import { OfflineError } from '../connectivity';
 
 let mockStoredTasks: unknown[] = [];
 
@@ -338,6 +339,75 @@ describe('BackgroundTaskQueue subscriptions', () => {
   beforeEach(() => {
     mockStoredTasks = [];
     jest.clearAllMocks();
+  });
+
+  it('keeps disconnected work queued for the same native request and completes the next attempt', async () => {
+    const queue = new BackgroundTaskQueue();
+    jest
+      .mocked(executeBackgroundTask)
+      .mockRejectedValueOnce(new OfflineError())
+      .mockResolvedValueOnce(undefined);
+    await queue.run('offline', downloadTask, undefined, 1);
+    expect(NativeBackgroundTasks.fail).toHaveBeenCalledWith(
+      'offline',
+      expect.any(String),
+      true,
+      1,
+    );
+    expect(NativeBackgroundTasks.complete).not.toHaveBeenCalled();
+    expect(queue.getSnapshot()[0]).toMatchObject({
+      id: 'offline',
+      state: 'queued',
+      meta: { isRunning: false },
+    });
+    await queue.run('offline', downloadTask, 'saved', 2);
+    expect(NativeBackgroundTasks.complete).toHaveBeenCalledWith(
+      'offline',
+      'Completed',
+      2,
+    );
+    expect(queue.getSnapshot()).toEqual([]);
+    expect(NativeBackgroundTasks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent automatic requests and avoids a queued toast', async () => {
+    const queue = new BackgroundTaskQueue();
+    const novel = { id: 42, pluginId: 'source-a', name: 'Example Novel' };
+    const chapter = { id: 7, name: 'Chapter 7' };
+    await Promise.all([
+      queue.enqueueNextTranslation(novel, chapter),
+      queue.enqueueNextTranslation(novel, chapter),
+    ]);
+    expect(NativeBackgroundTasks.enqueue).toHaveBeenCalledTimes(1);
+    expect(queue.getSnapshot()[0].task).toEqual({
+      name: 'DOWNLOAD_CHAPTER',
+      data: {
+        ...downloadTask.data,
+        readAhead: true,
+        chapters: [downloadTask.data.chapters[0]],
+      },
+    });
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('does not enqueue another chapter behind its own download or a paused batch', async () => {
+    const novel = { id: 42, pluginId: 'source-a', name: 'Example Novel' };
+    for (const state of ['running', 'paused']) {
+      mockStoredTasks = [
+        {
+          id: 'existing',
+          task: downloadTask,
+          state,
+          meta: { downloadedCount: 2 },
+        },
+      ];
+      const queue = new BackgroundTaskQueue();
+      await queue.enqueueNextTranslation(novel, {
+        id: state === 'running' ? 7 : 9,
+        name: 'Next',
+      });
+    }
+    expect(NativeBackgroundTasks.enqueue).not.toHaveBeenCalled();
   });
 
   it('notifies subscribers of progress without persisting or rebuilding the download index', async () => {

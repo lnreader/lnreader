@@ -55,6 +55,21 @@ const isRestoreTask = (name: BackgroundTask['name']) =>
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
 
+// A download can still be translating after it leaves the download index.
+// Bulk translation jobs also list undownloaded chapters, but skip those.
+export const findChapterTask = (
+  tasks: QueuedBackgroundTask[],
+  chapterId: number,
+  downloaded: boolean,
+) =>
+  tasks.find(({ task }) =>
+    task.name === 'DOWNLOAD_CHAPTER'
+      ? task.data.chapters.some(chapter => chapter.chapterId === chapterId)
+      : downloaded &&
+        task.name === 'TRANSLATE_NOVEL' &&
+        task.data.chapterIds.includes(chapterId),
+  );
+
 export const getDownloadProgressKey = (
   tasks: (QueuedBackgroundTask | BackgroundTask)[] | undefined,
   novelId?: number,

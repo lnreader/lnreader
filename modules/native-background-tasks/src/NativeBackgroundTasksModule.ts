@@ -1,4 +1,4 @@
-import { requireNativeModule } from 'expo-modules-core';
+import { NativeModule, requireNativeModule } from 'expo-modules-core';
 
 export type NativeBackgroundTaskSummary = {
   id: string;
@@ -18,7 +18,10 @@ export type NativeBackgroundTaskRecord = NativeBackgroundTaskSummary & {
   checkpoint?: string;
 };
 
-type NativeBackgroundTasksModule = {
+declare class NativeBackgroundTasksModule extends NativeModule<{
+  InternetChanged: (event: { available: boolean }) => void;
+}> {
+  isInternetAvailable(): Promise<boolean>;
   getTasks(): Promise<NativeBackgroundTaskSummary[]>;
   getTask(taskId: string): Promise<NativeBackgroundTaskRecord | null>;
 
@@ -69,7 +72,7 @@ type NativeBackgroundTasksModule = {
     directoryUri: string,
   ): Promise<void>;
   cancelAutomaticBackups(): Promise<void>;
-};
+}
 
 export default requireNativeModule<NativeBackgroundTasksModule>(
   'NativeBackgroundTasks',

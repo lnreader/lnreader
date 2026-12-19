@@ -3,6 +3,7 @@ import { NOVEL_STORAGE } from '@utils/Storages';
 import { Plugin, PluginError } from '@plugins/types';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { getPlugin } from '@plugins/pluginManager';
+import { fetchPluginChapter } from '@services/plugin/fetch';
 import { getString } from '@i18n/translations';
 import { getChapter } from '@database/queries/ChapterQueries';
 import { backgroundDelay as sleep } from '@utils/backgroundDelay';
@@ -19,6 +20,10 @@ import NativeFile from '@modules/native-file';
 import { eq } from 'drizzle-orm';
 import { getMMKVObject } from '@utils/mmkv/mmkv';
 import { parseDownloadCheckpoint } from './downloadCheckpoint';
+import {
+  OfflineError,
+  throwIfOffline,
+} from '@services/backgroundTasks/connectivity';
 import {
   TRANSLATE_SETTINGS,
   TranslateSettings,
@@ -71,6 +76,8 @@ const downloadFiles = async (
         await downloadFile(absoluteURL, fileurl, plugin.imageRequestInit);
         elem.attr('src', 'file://' + fileurl).removeAttr('srcset');
       } catch (e) {
+        checkRunning(signal);
+        await throwIfOffline();
         if (!elem.attr('alt')) elem.attr('alt', String(e));
       }
     }
@@ -106,7 +113,7 @@ const downloadChapter = async (chapterId: number, signal: AbortSignal) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         checkRunning(signal);
-        chapterText = await plugin.parseChapter(chapter.path);
+        chapterText = await fetchPluginChapter(plugin, chapter.path);
         if (chapterText) break;
       } catch (e) {
         // Rate limits are retried once by the batch, with its pause check and backoff.
@@ -176,9 +183,11 @@ export const downloadChapters = async (
   {
     novelName,
     chapters,
+    readAhead,
   }: {
     novelName: string;
     chapters: { chapterId: number; chapterName: string }[];
+    readAhead?: boolean;
   },
   setMeta: TaskProgressUpdater,
   context: BackgroundTaskExecutionContext,
@@ -193,6 +202,12 @@ export const downloadChapters = async (
     getMMKVObject<TranslateSettings>(TRANSLATE_SETTINGS) ??
     initialTranslateSettings;
   const settings = readSettings();
+  if (
+    readAhead &&
+    !(settings.translateEnabled && settings.downloadNextTranslation)
+  ) {
+    return;
+  }
   const total = chapters.length;
   const { failures } = checkpoint;
   let downloaded = checkpoint.nextIndex;
@@ -291,6 +306,9 @@ export const downloadChapters = async (
           break;
         } catch (error) {
           checkRunning(signal);
+          if (error instanceof OfflineError) throw error;
+          if (!isRateLimitError(error)) await throwIfOffline();
+          checkRunning(signal);
           if (attempt === 0 && isRateLimitError(error)) continue;
           if (settings.translateEnabled) skipped.add(downloaded);
           await recordFailure(downloaded, error);
@@ -326,7 +344,10 @@ export const downloadChapters = async (
           // Recheck before starting each chapter in a long batch so disabling
           // translation or changing the provider takes effect on the next one.
           const current = readSettings();
-          if (current.translateEnabled) {
+          if (
+            current.translateEnabled &&
+            (!readAhead || current.downloadNextTranslation)
+          ) {
             await translateDownloadedChapter(
               chapters[translated].chapterId,
               current,
@@ -339,6 +360,7 @@ export const downloadChapters = async (
           }
         } catch (error) {
           checkRunning(signal);
+          if (error instanceof OfflineError) throw error;
           await recordFailure(
             translated,
             `Translation failed: ${formatErrorMessage(error)}`,

@@ -1,7 +1,26 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { List } from '@components';
+import { List, SwitchItem } from '@components';
 import { useTheme, useTranslateSettings } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
+
+export function DownloadNextTranslation() {
+  const theme = useTheme();
+  const { downloadNextTranslation = false, setTranslateSettings } =
+    useTranslateSettings();
+  return (
+    <SwitchItem
+      theme={theme}
+      label={getString('translation.downloadNext')}
+      description={getString('translation.downloadNextHint')}
+      value={downloadNextTranslation}
+      onPress={() =>
+        setTranslateSettings({
+          downloadNextTranslation: !downloadNextTranslation,
+        })
+      }
+    />
+  );
+}
 
 export function TranslationLayout() {
   const theme = useTheme();

@@ -16,6 +16,7 @@ import {
   allowsDuplicateTask,
   createBackgroundTaskMetadata,
   type DownloadIndex,
+  findChapterTask,
   fromNativeTaskRecord,
   getDownloadIndex,
   getProcessedChapterCount,
@@ -23,6 +24,7 @@ import {
   willTaskWaitInQueue,
 } from './taskDefinitions';
 import { BACKGROUND_TASKS_STORE_KEY } from './constants';
+import { OfflineError } from './connectivity';
 
 const makeTemporaryId = () =>
   `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -127,6 +129,27 @@ export class BackgroundTaskQueue {
     for (const task of Array.isArray(tasks) ? tasks : [tasks]) {
       this.enqueueOne(task, true).catch(() => undefined);
     }
+  };
+
+  enqueueNextTranslation = (
+    novel: { id: number; pluginId: string; name: string },
+    chapter: { id: number; name: string; isDownloaded?: boolean | null },
+  ) => {
+    const downloaded = !!chapter.isDownloaded || novel.pluginId === 'local';
+    return this.enqueueOne(
+      {
+        name: 'DOWNLOAD_CHAPTER',
+        data: {
+          readAhead: true,
+          novelId: novel.id,
+          novelName: novel.name,
+          pluginId: novel.pluginId,
+          chapters: [{ chapterId: chapter.id, chapterName: chapter.name }],
+        },
+      },
+      false,
+      downloaded,
+    );
   };
 
   private enqueueSilently = (tasks: BackgroundTask | BackgroundTask[]) => {
@@ -262,6 +285,16 @@ export class BackgroundTaskQueue {
       );
     } catch (error) {
       if (!ownsTask() || this.interruptedTasks.get(taskId) === 'retry') return;
+      if (error instanceof OfflineError && !this.interruptedTasks.has(taskId)) {
+        this.interrupt(taskId, 'retry');
+        await NativeBackgroundTasks.fail(
+          taskId,
+          getString('translation.waitingForConnection'),
+          true,
+          attempt,
+        );
+        return;
+      }
       await NativeBackgroundTasks.fail(
         taskId,
         getString('notifications.taskFailed', {
@@ -282,11 +315,27 @@ export class BackgroundTaskQueue {
     }
   }
 
-  private async enqueueOne(task: BackgroundTask, showQueuedToast: boolean) {
+  private async enqueueOne(
+    task: BackgroundTask,
+    showQueuedToast: boolean,
+    alreadyDownloaded = false,
+  ) {
     this.notificationPermissionRequest ??= askForPostNotificationsPermission();
     await this.notificationPermissionRequest;
 
     const current = this.getSnapshot();
+    if (task.name === 'DOWNLOAD_CHAPTER' && task.data.readAhead) {
+      if (
+        current.some(item => item.state === 'paused') ||
+        findChapterTask(
+          current,
+          task.data.chapters[0].chapterId,
+          alreadyDownloaded,
+        )
+      ) {
+        return;
+      }
+    }
     if (
       !allowsDuplicateTask(task) &&
       current.some(item => item.task.name === task.name)
@@ -381,7 +430,7 @@ export class BackgroundTaskQueue {
                   isRunning: false,
                   progressText:
                     interruption === 'retry'
-                      ? getString('common.preparing')
+                      ? getString('translation.retryPending')
                       : item.meta.progressText,
                 },
               }

@@ -14,6 +14,7 @@ export interface TranslateSettings {
   searchScope?: TranslationScope;
   speechScope?: TranslationScope;
   translateEnabled: boolean;
+  downloadNextTranslation?: boolean;
   translateMode: 'translated' | 'dual';
   translateTargetLanguage: string;
   translateColor: string;
@@ -27,6 +28,7 @@ export interface TranslateSettings {
 
 export const initialTranslateSettings: TranslateSettings = {
   translateEnabled: false,
+  downloadNextTranslation: false,
   translateMode: 'dual',
   translateTargetLanguage: 'es',
   translateColor: '#6b7280',

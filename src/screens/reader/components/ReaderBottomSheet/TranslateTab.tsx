@@ -14,7 +14,11 @@ import { ToggleButton } from '@components/Common/ToggleButton';
 import { PROVIDER_LIST } from '@services/translate/types';
 import { TranslationActions } from './TranslationActions';
 import { getString } from '@i18n/translations';
-import { TranslationLayout, MatchReaderStyle } from '../TranslationLayout';
+import {
+  TranslationLayout,
+  MatchReaderStyle,
+  DownloadNextTranslation,
+} from '../TranslationLayout';
 
 export const LANGUAGES = [
   { label: 'English', code: 'en' },
@@ -188,6 +192,7 @@ const TranslateTab: React.FC<TranslateTabProps> = ({
                 </Text>
               </TouchableOpacity>
 
+              <DownloadNextTranslation />
               <TranslationLayout />
 
               <View style={styles.segmentedRowNoPadding}>

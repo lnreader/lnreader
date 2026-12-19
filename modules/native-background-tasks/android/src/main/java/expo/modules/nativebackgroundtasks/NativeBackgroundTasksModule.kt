@@ -1,5 +1,8 @@
 package expo.modules.nativebackgroundtasks
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.core.DeviceEventManagerModule
@@ -13,12 +16,44 @@ import java.lang.ref.WeakReference
 import java.util.UUID
 
 class NativeBackgroundTasksModule : Module() {
+    private var observedNetwork: ConnectivityManager? = null
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            sendEvent("InternetChanged", mapOf("available" to capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)))
+        }
+
+        override fun onLost(network: Network) {
+            sendEvent("InternetChanged", mapOf("available" to false))
+        }
+    }
+
+    private fun stopObservingNetwork() {
+        observedNetwork?.unregisterNetworkCallback(networkCallback)
+        observedNetwork = null
+    }
+
     private val dao by lazy {
         BackgroundTaskDatabase.get(appContext.reactContext!!).tasks()
     }
 
     override fun definition() = ModuleDefinition {
         Name("NativeBackgroundTasks")
+
+        Events("InternetChanged")
+
+        AsyncFunction("isInternetAvailable") {
+            val manager = requireNotNull(appContext.reactContext).getSystemService(ConnectivityManager::class.java)
+            manager.getNetworkCapabilities(manager.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }
+
+        OnStartObserving("InternetChanged") {
+            val manager = requireNotNull(appContext.reactContext).getSystemService(ConnectivityManager::class.java)
+            manager.registerDefaultNetworkCallback(networkCallback)
+            observedNetwork = manager
+        }
+
+        OnStopObserving("InternetChanged") { stopObservingNetwork() }
 
         // The worker already owns foreground execution. Its pacing must not
         // depend on animation frames when the activity is hidden.
@@ -31,6 +66,7 @@ class NativeBackgroundTasksModule : Module() {
         }
 
         OnDestroy {
+            stopObservingNetwork()
             reactContextRef?.clear()
             reactContextRef = null
         }
@@ -167,7 +203,8 @@ class NativeBackgroundTasksModule : Module() {
 
         AsyncFunction("fail") { taskId: String, error: String, shouldRetry: Boolean, attempt: Int ->
             runBlocking(Dispatchers.IO) {
-                dao.updateProgress(taskId, null, error, System.currentTimeMillis(), attempt)
+                val progress = if (shouldRetry) dao.get(taskId)?.progress else null
+                dao.updateProgress(taskId, progress, error, System.currentTimeMillis(), attempt)
                 TaskExecutionRegistry.complete(taskId, attempt, TaskExecutionResult.Failure(error, shouldRetry))
             }
         }

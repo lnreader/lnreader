@@ -118,6 +118,21 @@ async function publish(path: string, html: string, verify = false) {
   }
 }
 
+// A bulk task may continue for hours after saving the reader's next chapter.
+// Notify the visible reader when that file is published or cleared.
+const listeners = new Set<(chapterId?: number) => void>();
+
+export function observeChapterTranslation(
+  chapterId: number,
+  refresh: () => void,
+) {
+  const listener = (id?: number) => {
+    if (id === undefined || id === chapterId) refresh();
+  };
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export const saveTranslationToCache = (key: TranslationKey, html: string) =>
   mutate(async () => {
     const path = getTranslationCachePath(key);
@@ -125,6 +140,7 @@ export const saveTranslationToCache = (key: TranslationKey, html: string) =>
     // Keep the first complete file, avoiding an in-place replacement.
     if (await readTranslation(path)) return;
     await publish(path, html);
+    listeners.forEach(listener => listener(key.chapterId));
   });
 
 // Very old dual translations included style choices in the filename.
@@ -232,6 +248,7 @@ export const clearChapterTranslationCache = (chapter: TranslationChapter) =>
     const path = chapterPath(chapter);
     await removeLegacy(new Set([chapter.chapterId]));
     await NativeFile.unlink(path);
+    listeners.forEach(listener => listener(chapter.chapterId));
   });
 
 export const clearNovelTranslationCache = (novel: Novel, ids: number[]) =>
@@ -239,12 +256,14 @@ export const clearNovelTranslationCache = (novel: Novel, ids: number[]) =>
     const path = novelPath(novel);
     await removeLegacy(new Set(ids));
     await NativeFile.unlink(path);
+    listeners.forEach(listener => listener());
   });
 
 export const clearTranslationCache = () =>
   mutate(async () => {
     await NativeFile.unlink(root);
     styledFiles = undefined;
+    listeners.forEach(listener => listener());
   });
 
 // Restore only chapters the database reconciled by path. Never assume a

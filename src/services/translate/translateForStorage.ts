@@ -3,6 +3,8 @@ import {
   type TranslateSettings,
 } from '@hooks/persisted/useTranslateSettings';
 import { getString } from '@i18n/translations';
+import { throwIfOffline } from '@services/backgroundTasks/connectivity';
+import { GtxCooldownError } from './providers/gtxQueue';
 import { backgroundDelay as sleep } from '@utils/backgroundDelay';
 import { translateHtml, type TranslateProviderConfig } from '@utils/translate';
 import {
@@ -74,6 +76,9 @@ export async function translateForStorage(
       try {
         result = await translateHtml(html, target, config);
       } catch (error) {
+        if (!signal?.aborted && !(error instanceof GtxCooldownError)) {
+          await throwIfOffline();
+        }
         if (providerId === 'gtx' || attempt >= 3 || signal?.aborted) {
           throw error;
         }

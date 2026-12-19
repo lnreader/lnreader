@@ -26,11 +26,13 @@ import {
 } from '@services/backgroundTasks';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBackgroundTaskQueue } from '@hooks/persisted/useBackgroundTasks';
+import { useOffline } from '@hooks/useOffline';
 
 const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
   const theme = useTheme();
   const { bottom, right } = useSafeAreaInsets();
   const taskQueue = useBackgroundTaskQueue();
+  const offline = useOffline();
   const [isRunning, setIsRunning] = useState(backgroundTasks.isRunning);
   const [visible, setVisible] = useState(false);
   const [taskToCancel, setTaskToCancel] = useState<QueuedBackgroundTask>();
@@ -86,7 +88,14 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
             <View style={styles.taskRow}>
               <View style={styles.taskDetails}>
                 <Text style={{ color: theme.onSurface }}>{item.meta.name}</Text>
-                {item.meta.progressText ? (
+                {offline &&
+                item.state !== 'paused' &&
+                (item.task.name === 'DOWNLOAD_CHAPTER' ||
+                  item.task.name === 'TRANSLATE_NOVEL') ? (
+                  <Text style={{ color: theme.onSurfaceVariant }}>
+                    {getString('translation.waitingForConnection')}
+                  </Text>
+                ) : item.meta.progressText ? (
                   <Text style={{ color: theme.onSurfaceVariant }}>
                     {item.meta.progressText}
                   </Text>
