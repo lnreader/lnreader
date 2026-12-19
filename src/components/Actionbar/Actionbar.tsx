@@ -1,12 +1,6 @@
 import { useTheme } from '@hooks/persisted';
 import React from 'react';
-import {
-  Dimensions,
-  Pressable,
-  StyleProp,
-  StyleSheet,
-  ViewStyle,
-} from 'react-native';
+import { Pressable, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
 import { MaterialDesignIconName } from '@type/icon';
@@ -77,7 +71,8 @@ const styles = StyleSheet.create({
     elevation: 0,
     flexDirection: 'row',
     justifyContent: 'space-around',
+    left: 0,
     position: 'absolute',
-    width: Dimensions.get('window').width,
+    right: 0,
   },
 });
