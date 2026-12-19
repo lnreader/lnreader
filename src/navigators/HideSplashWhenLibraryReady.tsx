@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 
-import { useLibraryContext } from '@components/Context/LibraryContext';
 import { hideSplashScreen } from '@utils/splashScreen';
 
 /**
@@ -9,13 +8,9 @@ import { hideSplashScreen } from '@utils/splashScreen';
  * loading skeleton.
  */
 const HideSplashWhenLibraryReady = () => {
-  const { isLoading } = useLibraryContext();
-
   useEffect(() => {
-    if (!isLoading) {
-      hideSplashScreen();
-    }
-  }, [isLoading]);
+    hideSplashScreen();
+  }, []);
 
   return null;
 };

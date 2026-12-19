@@ -17,6 +17,7 @@ import CrashRecoveryGate from '@components/AppErrorBoundary/CrashRecoveryGate';
 import HiddenWebViewHost from '@components/HiddenWebViewHost';
 import ChallengeVerificationHost from '@components/ChallengeVerificationHost';
 import AppLockGate from '@components/AppLock/AppLockGate';
+import { CoverImageReduceMotionContext } from '@components/NovelCoverImage';
 
 import Main from './src/navigators/Main';
 import { useInitDatabase } from '@database/db';
@@ -72,7 +73,13 @@ const ThemedPaperProvider = ({ children }: PropsWithChildren) => {
     };
   }, [theme, reduceAppAnimations]);
 
-  return <PaperProvider theme={paperTheme}>{children}</PaperProvider>;
+  return (
+    <PaperProvider theme={paperTheme}>
+      <CoverImageReduceMotionContext.Provider value={reduceAppAnimations}>
+        {children}
+      </CoverImageReduceMotionContext.Provider>
+    </PaperProvider>
+  );
 };
 
 const Application = () => {

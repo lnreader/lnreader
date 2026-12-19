@@ -7,7 +7,9 @@ import {
   insertTestCategory,
 } from './testData';
 import {
-  getLibraryNovelKeysFromDb,
+  getLibraryNovelKeysQuery,
+  getLibraryCountsBySourceQuery,
+  getLibraryNovelsQuery,
   getLibraryNovelsFromDb,
   getLibraryNovelsForGlobalUpdate,
   getLibraryWithCategory,
@@ -433,7 +435,32 @@ describe('LibraryQueries', () => {
     });
   });
 
-  describe('getLibraryNovelKeysFromDb', () => {
+  it('counts saved novels by source and reads only the selected source for migration', async () => {
+    const first = await insertTestNovel(testDb, {
+      inLibrary: true,
+      pluginId: 'a',
+      name: 'A',
+    });
+    const second = await insertTestNovel(testDb, {
+      inLibrary: true,
+      pluginId: 'a',
+      name: 'B',
+    });
+    await insertTestNovel(testDb, { inLibrary: true, pluginId: 'b' });
+    await insertTestNovel(testDb, { inLibrary: false, pluginId: 'a' });
+
+    expect(await getLibraryCountsBySourceQuery().all()).toEqual([
+      { pluginId: 'a', novels: 2 },
+      { pluginId: 'b', novels: 1 },
+    ]);
+    const novels = await getLibraryNovelsQuery({
+      pluginId: 'a',
+      sortOrder: 'name DESC',
+    }).all();
+    expect(novels.map(novel => novel.id)).toEqual([second, first]);
+  });
+
+  describe('getLibraryNovelKeysQuery', () => {
     it('should identify every saved novel and no other', async () => {
       await insertTestNovel(testDb, {
         inLibrary: true,
@@ -449,7 +476,7 @@ describe('LibraryQueries', () => {
       });
       await insertTestNovel(testDb, { inLibrary: false, path: '/cached' });
 
-      const keys = await getLibraryNovelKeysFromDb();
+      const keys = await getLibraryNovelKeysQuery().all();
 
       expect(keys).toHaveLength(2);
       expect(keys).toEqual(

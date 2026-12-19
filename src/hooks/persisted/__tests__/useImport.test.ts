@@ -1,77 +1,32 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
-
+import { act, renderHook } from '@testing-library/react-native';
+import { backgroundTasks } from '@services/backgroundTasks';
 import useImport from '../useImport';
-import { useLibraryActions } from '@components/Context/LibraryContext';
-import { QueuedBackgroundTask } from '@services/backgroundTasks';
-
-let mockQueue: QueuedBackgroundTask[] = [];
-
-jest.mock('@hooks/persisted/useBackgroundTasks', () => ({
-  useBackgroundTasks: (selector: (tasks: unknown[]) => unknown) =>
-    selector(mockQueue),
-  useBackgroundTaskQueue: () => mockQueue,
-}));
-
-jest.mock('@components/Context/LibraryContext', () => ({
-  useLibraryActions: jest.fn(),
-}));
 
 jest.mock('@services/backgroundTasks', () => ({
-  backgroundTasks: {
-    enqueue: jest.fn(),
-    resumeAll: jest.fn(),
-    pauseAll: jest.fn(),
-    cancelByType: jest.fn(),
-  },
+  backgroundTasks: { enqueue: jest.fn() },
 }));
 
-const mockUseLibraryActions = useLibraryActions as jest.MockedFunction<
-  typeof useLibraryActions
->;
+it('queues all selected EPUBs and ignores a canceled picker', () => {
+  const { result } = renderHook(useImport);
+  act(() => result.current.importNovel({ canceled: true, assets: null }));
+  expect(backgroundTasks.enqueue).not.toHaveBeenCalled();
 
-const importTask = (id: string, progress = 0): QueuedBackgroundTask => ({
-  id,
-  task: { name: 'IMPORT_EPUB', data: { files: [] } },
-  state: 'running',
-  meta: {
-    name: 'Import',
-    isRunning: true,
-    progress,
-    progressText: undefined,
-  },
-});
-
-describe('useImport', () => {
-  const refetchLibrary = jest.fn().mockResolvedValue(undefined);
-
-  beforeEach(() => {
-    mockQueue = [];
-    refetchLibrary.mockClear();
-    mockUseLibraryActions.mockReturnValue({
-      refetchLibrary,
-    } as unknown as ReturnType<typeof useLibraryActions>);
-  });
-
-  it('ignores import progress updates and refetches when an import finishes', async () => {
-    mockQueue = [importTask('import-1')];
-    const { rerender } = renderHook(useImport);
-
-    mockQueue = [importTask('import-1', 0.5)];
-    rerender({});
-    expect(refetchLibrary).not.toHaveBeenCalled();
-
-    mockQueue = [];
-    rerender({});
-
-    await waitFor(() => expect(refetchLibrary).toHaveBeenCalledTimes(1));
-  });
-
-  it('does not refetch when an import is enqueued', () => {
-    const { rerender } = renderHook(useImport);
-
-    mockQueue = [importTask('import-1')];
-    rerender({});
-
-    expect(refetchLibrary).not.toHaveBeenCalled();
+  act(() =>
+    result.current.importNovel({
+      canceled: false,
+      assets: [
+        { uri: 'file:///one.epub', name: 'one.epub', lastModified: 0 },
+        { uri: 'file:///two.epub', name: 'two.epub', lastModified: 0 },
+      ],
+    }),
+  );
+  expect(backgroundTasks.enqueue).toHaveBeenCalledWith({
+    name: 'IMPORT_EPUB',
+    data: {
+      files: [
+        { filename: 'one.epub', uri: 'file:///one.epub' },
+        { filename: 'two.epub', uri: 'file:///two.epub' },
+      ],
+    },
   });
 });

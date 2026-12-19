@@ -1,5 +1,4 @@
 import { DriveFile } from '@api/drive/types';
-import { sleep } from '@utils/sleep';
 import { exists, findFiles } from '@api/drive';
 import { getString } from '@i18n/translations';
 import {
@@ -94,8 +93,6 @@ export const createDriveBackup = async (
     progressText: getString('backupScreen.uploadingData'),
   }));
 
-  await sleep(500);
-
   await uploadBackupSection(CACHE_DIR_PATH, ZipBackupName.DATA, backupFolder);
 
   setMeta(meta => ({
@@ -140,8 +137,6 @@ const restoreFromDrive = async (
 
   await clearRestoreWorkingFiles();
   await download(zipDataFile, CACHE_DIR_PATH);
-  await sleep(500);
-
   setMeta(meta => ({
     ...meta,
     progress: 1 / 3,
@@ -149,8 +144,6 @@ const restoreFromDrive = async (
   }));
 
   const restoreResult = await restoreData(CACHE_DIR_PATH, setMeta);
-  await sleep(500);
-
   setMeta(meta => ({
     ...meta,
     progress: 2 / 3,

@@ -47,7 +47,6 @@ import {
 import { removeNovelsFromLibrary } from '@database/queries/NovelQueries';
 import SetCategoryModal from '@screens/novel/components/SetCategoriesModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import SourceScreenSkeletonLoading from '@screens/browse/loadingAnimation/SourceScreenSkeletonLoading';
 import { Row } from '@components/Common';
 import { LibraryScreenProps } from '@navigators/types';
 import { History, NovelInfo } from '@database/types';
@@ -90,7 +89,6 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     library,
     categories,
     refetchLibrary,
-    isLoading,
     error: libraryError,
     settings: {
       showNumberOfNovels,
@@ -106,12 +104,21 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   const { reduceAppAnimations = false, useLibraryFAB = false } =
     useAppSettings();
 
-  const { isLoading: isHistoryLoading, history, error } = useHistory();
+  const {
+    isLoading: isHistoryLoading,
+    history,
+    error: historyError,
+  } = useHistory({
+    enabled: showContinueReadingButton || useLibraryFAB,
+    limit: showContinueReadingButton ? undefined : 1,
+  });
   const historyByNovelId = useMemo(() => {
     const chapters = new Map<number, History>();
-    history.forEach(chapter => chapters.set(chapter.novelId, chapter));
+    if (showContinueReadingButton) {
+      history.forEach(chapter => chapters.set(chapter.novelId, chapter));
+    }
     return chapters;
-  }, [history]);
+  }, [history, showContinueReadingButton]);
 
   const layout = useWindowDimensions();
 
@@ -428,10 +435,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
 
   const handleEditCategories = useCallback(() => setSelectedNovelIds([]), []);
 
-  const handleCategorySuccess = useCallback(() => {
-    setSelectedNovelIds([]);
-    refetchLibrary();
-  }, [refetchLibrary]);
+  const handleCategorySuccess = useCallback(() => setSelectedNovelIds([]), []);
 
   const bottomSheetStyle = useMemo(
     () => ({ marginStart: leftInset, marginEnd: rightInset }),
@@ -446,14 +450,12 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
   const markAllRead = useCallback(async () => {
     await markAllChaptersRead(selectedNovelIds);
     setSelectedNovelIds([]);
-    refetchLibrary();
-  }, [selectedNovelIds, refetchLibrary]);
+  }, [selectedNovelIds]);
 
   const markAllUnread = useCallback(async () => {
     await markAllChaptersUnread(selectedNovelIds);
     setSelectedNovelIds([]);
-    refetchLibrary();
-  }, [selectedNovelIds, refetchLibrary]);
+  }, [selectedNovelIds]);
 
   const {
     value: confirmRemoval,
@@ -465,11 +467,10 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
     try {
       await removeNovelsFromLibrary(selectedNovelIds);
       setSelectedNovelIds([]);
-      refetchLibrary();
     } catch (error) {
       showToast(getErrorMessage(error));
     }
-  }, [selectedNovelIds, refetchLibrary]);
+  }, [selectedNovelIds]);
 
   const actionbarActions = useMemo(
     () => [
@@ -529,9 +530,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       ) : null}
 
       <SelectionContext.Provider value={selectionContextValue}>
-        {isLoading ? (
-          <SourceScreenSkeletonLoading theme={theme} />
-        ) : libraryError ? (
+        {libraryError ? (
           <ErrorScreenV2
             error={libraryError}
             actions={[
@@ -575,7 +574,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
       !isHistoryLoading &&
       history &&
       history.length !== 0 &&
-      !error ? (
+      !historyError ? (
         <FAB
           style={[
             styles.fab,

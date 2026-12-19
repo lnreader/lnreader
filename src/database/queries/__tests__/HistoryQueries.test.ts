@@ -61,6 +61,22 @@ describe('HistoryQueries', () => {
       expect(result.every(item => item.inLibrary)).toBe(true);
     });
 
+    it('limits the FAB lookup to the latest chapter across novels', async () => {
+      const testDb = getTestDb();
+      const olderNovel = await insertTestNovel(testDb);
+      const recentNovel = await insertTestNovel(testDb);
+      await insertTestChapter(testDb, olderNovel, {
+        readTime: '2026-12-10 12:00:00',
+      });
+      const latest = await insertTestChapter(testDb, recentNovel, {
+        readTime: '2026-12-11 12:00:00',
+      });
+
+      expect((await getHistoryFromDb(1)).map(chapter => chapter.id)).toEqual([
+        latest,
+      ]);
+    });
+
     it('should return empty array when no history exists', async () => {
       const result = await getHistoryFromDb();
 

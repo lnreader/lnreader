@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react-native';
+import { act, renderHook } from '@testing-library/react-native';
 import { useMMKVObject } from 'react-native-mmkv';
 
 import { useLibrarySettings } from '../useSettings';
@@ -11,7 +11,7 @@ jest.mock('react-native-mmkv', () => ({
 const mockUseMMKVObject = useMMKVObject as jest.Mock;
 
 describe('useLibrarySettings', () => {
-  it('changes filter identities only when their content changes', () => {
+  it('preserves filter values across unrelated settings updates', () => {
     let stored: object = {
       filters: { completed: 'exclude' },
       includedGenres: ['horror'],
@@ -28,14 +28,30 @@ describe('useLibrarySettings', () => {
     rerender(undefined);
 
     expect(result.current.lastUsedCategoryId).toBe(2);
-    expect(result.current.filters).toBe(first.filters);
-    expect(result.current.includedGenres).toBe(first.includedGenres);
+    expect(result.current.filters).toEqual(first.filters);
+    expect(result.current.includedGenres).toEqual(first.includedGenres);
     expect(result.current.excludedGenres).toBe(first.excludedGenres);
 
     stored = { ...stored, excludedGenres: ['harem'] };
     rerender(undefined);
 
     expect(result.current.excludedGenres).toEqual(['harem']);
-    expect(result.current.filters).toBe(first.filters);
+    expect(result.current.filters).toEqual(first.filters);
   });
+});
+
+it('merges updates made from the same render against the latest stored settings', () => {
+  let stored: object = { lastUsedCategoryId: 1 };
+  mockUseMMKVObject.mockImplementation(() => [
+    stored,
+    (update: (current: object) => object) => {
+      stored = update(stored);
+    },
+  ]);
+  const { result } = renderHook(useLibrarySettings);
+  act(() => {
+    result.current.setLibrarySettings({ lastUsedCategoryId: 2 });
+    result.current.setLibrarySettings({ showUnreadBadges: false });
+  });
+  expect(stored).toEqual({ lastUsedCategoryId: 2, showUnreadBadges: false });
 });

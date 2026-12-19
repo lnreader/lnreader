@@ -3,6 +3,7 @@ import {
   gt,
   sql,
   and,
+  count,
   like,
   or,
   inArray,
@@ -75,19 +76,28 @@ const libraryFiltersConditions = (
 /**
  * Get library novels with optional filtering and sorting using Drizzle ORM
  */
-export const getLibraryNovelsQuery = (
-  sortOrder?: string,
-  filters: LibraryFilters = {},
-  searchText?: string,
-  downloadedOnlyMode?: boolean,
-  excludeLocalNovels?: boolean,
-) => {
+export const getLibraryNovelsQuery = ({
+  sortOrder,
+  filters = {},
+  searchText,
+  downloadedOnlyMode,
+  excludeLocalNovels,
+  pluginId,
+}: {
+  sortOrder?: string;
+  filters?: LibraryFilters;
+  searchText?: string;
+  downloadedOnlyMode?: boolean;
+  excludeLocalNovels?: boolean;
+  pluginId?: string;
+} = {}) => {
   const query = dbManager
     .select()
     .from(novelSchema)
     .where(
       and(
         eq(novelSchema.inLibrary, true),
+        pluginId === undefined ? undefined : eq(novelSchema.pluginId, pluginId),
         excludeLocalNovels ? eq(novelSchema.isLocal, false) : undefined,
         ...libraryFiltersConditions(filters, downloadedOnlyMode),
         downloadedOnlyMode ? isDownloaded() : undefined,
@@ -114,21 +124,27 @@ export const getLibraryNovelsFromDb = (
   downloadedOnlyMode?: boolean,
   excludeLocalNovels?: boolean,
 ) =>
-  getLibraryNovelsQuery(
+  getLibraryNovelsQuery({
     sortOrder,
     filters,
     searchText,
     downloadedOnlyMode,
     excludeLocalNovels,
-  ).all();
+  }).all();
 
 export const getLibraryNovelKeysQuery = () =>
   dbManager
     .select({ pluginId: novelSchema.pluginId, path: novelSchema.path })
     .from(novelSchema)
-    .where(eq(novelSchema.inLibrary, true));
+    .where(eq(novelSchema.inLibrary, true))
+    .orderBy(asc(novelSchema.pluginId), asc(novelSchema.path));
 
-export const getLibraryNovelKeysFromDb = () => getLibraryNovelKeysQuery().all();
+export const getLibraryCountsBySourceQuery = () =>
+  dbManager
+    .select({ pluginId: novelSchema.pluginId, novels: count().as('novels') })
+    .from(novelSchema)
+    .where(eq(novelSchema.inLibrary, true))
+    .groupBy(novelSchema.pluginId);
 
 const inCategories = (categoryIds: number[]) =>
   dbManager

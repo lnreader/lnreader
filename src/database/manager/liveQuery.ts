@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Query } from 'drizzle-orm';
 
 import { db } from '@database/db';
@@ -9,55 +9,52 @@ interface ExecutableSelect<TResult = any> {
   all(): Promise<TResult[]>;
 }
 
-export function useLiveQuery<T extends ExecutableSelect>(
+export function useRefreshableLiveQuery<T extends ExecutableSelect>(
   query: T,
   fireOn: FireOn,
-  callback?: (data: Awaited<ReturnType<T['all']>>) => void,
+  rowsEqual?: (
+    previous: Awaited<ReturnType<T['all']>>,
+    next: Awaited<ReturnType<T['all']>>,
+  ) => boolean,
 ) {
-  type ReturnValue = Awaited<ReturnType<T['all']>>;
-
-  const { sql: sqlString, params } = query.toSQL();
-  const fireOnKey = JSON.stringify(fireOn);
-  const callbackRef = useRef(callback);
-
+  type Rows = Awaited<ReturnType<T['all']>>;
+  const { sql: sqlString, params } = useMemo(() => query.toSQL(), [query]);
   const queryKey = JSON.stringify([sqlString, params]);
-  const readSnapshot = () => ({
+  const fireOnKey = JSON.stringify(fireOn);
+  const readRows = () =>
+    db.executeSync(sqlString, params as Parameters<typeof db.executeSync>[1])
+      .rows as Rows;
+
+  const [snapshot, setSnapshot] = useState(() => ({
     queryKey,
-    rows: db.executeSync(
-      sqlString,
-      params as Parameters<typeof db.executeSync>[1],
-    ).rows as ReturnValue,
-  });
-  const [snapshot, setSnapshot] = useState(readSnapshot);
-  const currentSnapshot =
-    snapshot.queryKey === queryKey ? snapshot : readSnapshot();
-  if (currentSnapshot !== snapshot) {
-    setSnapshot(currentSnapshot);
+    rows: readRows(),
+  }));
+  const current =
+    snapshot.queryKey === queryKey ? snapshot : { queryKey, rows: readRows() };
+  if (current !== snapshot) {
+    setSnapshot(current);
   }
-  const data = currentSnapshot.rows;
 
-  useEffect(() => {
-    callbackRef.current = callback;
-  }, [callback]);
+  const publish = useCallback(
+    (rows: Rows) => {
+      setSnapshot(previous =>
+        previous.queryKey !== queryKey || rowsEqual?.(previous.rows, rows)
+          ? previous
+          : { queryKey, rows },
+      );
+    },
+    [queryKey, rowsEqual],
+  );
 
-  useEffect(() => {
-    callbackRef.current?.(data);
-  }, [data]);
-
+  // SQL, parameters, and subscriptions are compared by value.
   useEffect(() => {
     let active = true;
     const unsubscribe = db.reactiveExecute({
       query: sqlString,
       arguments: params,
       fireOn,
-      callback: (result: { rows: ReturnValue }) => {
-        if (active) {
-          setSnapshot(previous =>
-            previous.queryKey === queryKey
-              ? { queryKey, rows: result.rows }
-              : previous,
-          );
-        }
+      callback: (result: { rows: Rows }) => {
+        if (active) publish(result.rows);
       },
     });
     return () => {
@@ -65,7 +62,19 @@ export function useLiveQuery<T extends ExecutableSelect>(
       unsubscribe();
     };
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [queryKey, fireOnKey]);
+  }, [fireOnKey, publish]);
 
-  return data;
+  // Reconcile writes from a different database connection through the same
+  // snapshot used by the native subscription.
+  // oxlint-disable-next-line react/exhaustive-deps
+  const refresh = useCallback(() => publish(readRows()), [publish]);
+
+  return { data: current.rows, refresh };
+}
+
+export function useLiveQuery<T extends ExecutableSelect>(
+  query: T,
+  fireOn: FireOn,
+) {
+  return useRefreshableLiveQuery(query, fireOn).data;
 }

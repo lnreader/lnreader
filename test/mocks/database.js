@@ -57,7 +57,6 @@ jest.mock('@database/queries/HistoryQueries', () => ({
 jest.mock('@database/queries/LibraryQueries', () => ({
   getLibraryNovelsFromDb: jest.fn(),
   getLibraryNovelsQuery: jest.fn(),
-  getLibraryNovelKeysFromDb: jest.fn(),
   getLibraryNovelKeysQuery: jest.fn(),
   getLibraryWithCategory: jest.fn(),
 }));

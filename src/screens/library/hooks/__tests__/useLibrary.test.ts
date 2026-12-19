@@ -1,349 +1,180 @@
-import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { useFocusEffect } from '@react-navigation/native';
-
-import {
-  getLibraryNovelKeysFromDb,
-  getLibraryNovelsFromDb,
-  getLibraryNovelsQuery,
-} from '@database/queries/LibraryQueries';
-import {
-  getCategoriesFromDb,
-  hasUserCategories,
-} from '@database/queries/CategoryQueries';
-import { NovelInfo } from '@database/types';
-import { useLiveQuery } from '@database/manager/liveQuery';
-import { useLibrarySettings } from '@hooks/persisted';
+import { act, renderHook } from '@testing-library/react-native';
+import { db } from '@database/db';
+import { getLibraryNovelsQuery } from '@database/queries/LibraryQueries';
+import { hasUserCategories } from '@database/queries/CategoryQueries';
+import { type NovelInfo } from '@database/types';
+import type { useLibrarySettings } from '@hooks/persisted/useSettings';
+import type { QueuedBackgroundTask } from '@services/backgroundTasks';
 import {
   getNovelByPath,
   switchNovelToLibraryQuery,
 } from '@database/queries/NovelQueries';
 import { useLibrary } from '../useLibrary';
 
-jest.mock('@hooks/persisted', () => ({
-  useLibrarySettings: jest.fn(() => ({
-    filters: {},
-    sortOrder: 'name ASC',
-    downloadedOnlyMode: false,
-  })),
+jest.mock('@database/db', () => ({
+  db: { executeSync: jest.fn(), reactiveExecute: jest.fn() },
 }));
-
 jest.mock('@database/queries/LibraryQueries', () => ({
-  getLibraryNovelsFromDb: jest.fn().mockResolvedValue([]),
-  getLibraryNovelsQuery: jest.fn(() => ({ query: 'library' })),
-  getLibraryNovelKeysFromDb: jest.fn().mockResolvedValue([]),
-  getLibraryNovelKeysQuery: jest.fn(() => ({ query: 'keys' })),
+  getLibraryNovelsQuery: jest.fn(() => ({
+    toSQL: () => ({ sql: 'library', params: [] }),
+  })),
+  getLibraryNovelKeysQuery: () => ({
+    toSQL: () => ({ sql: 'keys', params: [] }),
+  }),
 }));
-
 jest.mock('@database/queries/CategoryQueries', () => ({
-  getCategoriesFromDb: jest.fn().mockResolvedValue([]),
-  getCategoriesQuery: jest.fn(() => ({ query: 'categories' })),
-  hasUserCategories: jest.fn().mockResolvedValue(true),
+  getCategoriesQuery: () => ({
+    toSQL: () => ({ sql: 'categories', params: [] }),
+  }),
+  hasUserCategories: jest.fn(),
 }));
-
 jest.mock('@database/queries/NovelQueries', () => ({
   getNovelByPath: jest.fn(),
   switchNovelToLibraryQuery: jest.fn(),
 }));
-
-jest.mock('@database/manager/liveQuery', () => ({
-  useLiveQuery: jest.fn(),
-}));
-
-jest.mock('@services/backgroundTasks', () => ({
-  getDownloadProgressKey: jest.fn(() => ''),
-}));
-
+jest.mock('@hooks/persisted', () => ({}));
 jest.mock('@hooks/persisted/useBackgroundTasks', () => ({
-  useBackgroundTasks: (selector: (tasks: unknown[]) => unknown) => selector([]),
-  useBackgroundTaskQueue: () => [],
+  useBackgroundTasks: (selector: (tasks: QueuedBackgroundTask[]) => unknown) =>
+    selector(mockTasks),
 }));
 
-jest.mock('react-native-mmkv', () => ({
-  createMMKV: () => ({
-    getString: jest.fn(),
-    set: jest.fn(),
-  }),
-}));
-
-const mockGetLibraryNovelsQuery = getLibraryNovelsQuery as jest.MockedFunction<
-  typeof getLibraryNovelsQuery
->;
-const mockUseLiveQuery = useLiveQuery as jest.MockedFunction<
-  typeof useLiveQuery
->;
-const mockGetLibraryNovelsFromDb =
-  getLibraryNovelsFromDb as jest.MockedFunction<typeof getLibraryNovelsFromDb>;
-const mockGetLibraryNovelKeysFromDb =
-  getLibraryNovelKeysFromDb as jest.MockedFunction<
-    typeof getLibraryNovelKeysFromDb
-  >;
-const mockHasUserCategories = hasUserCategories as jest.MockedFunction<
-  typeof hasUserCategories
->;
-const mockGetCategoriesFromDb = getCategoriesFromDb as jest.MockedFunction<
-  typeof getCategoriesFromDb
->;
-const mockUseFocusEffect = useFocusEffect as jest.MockedFunction<
-  typeof useFocusEffect
->;
-const mockUseLibrarySettings = useLibrarySettings as jest.MockedFunction<
-  typeof useLibrarySettings
->;
-const mockGetNovelByPath = getNovelByPath as jest.MockedFunction<
-  typeof getNovelByPath
->;
-const mockSwitchNovelToLibraryQuery =
-  switchNovelToLibraryQuery as jest.MockedFunction<
-    typeof switchNovelToLibraryQuery
-  >;
-
-const liveQueryTables: Record<string, string[]> = {
-  library: ['Novel'],
-  keys: ['Novel'],
-  categories: ['Category', 'NovelCategory'],
-};
-
-const captureLiveQueries = () => {
-  const callbacks: Record<string, (rows: unknown[]) => void> = {};
-  mockUseLiveQuery.mockImplementation((query, fireOn, callback) => {
-    const name = (query as unknown as { query: string }).query;
-    expect(fireOn).toEqual(liveQueryTables[name].map(table => ({ table })));
-    callbacks[name] = callback as (rows: unknown[]) => void;
-    return [];
-  });
-  return callbacks;
-};
+type Settings = ReturnType<typeof useLibrarySettings>;
+let settings: Settings;
+let mockTasks: QueuedBackgroundTask[];
+const useTestLibrary = () => useLibrary(settings);
+const mockHasUserCategories = jest.mocked(hasUserCategories);
+const mockSwitchNovelToLibraryQuery = jest.mocked(switchNovelToLibraryQuery);
+const executeSync = db.executeSync as jest.Mock;
+const reactiveExecute = db.reactiveExecute as jest.Mock;
 
 describe('useLibrary', () => {
+  let publish: Record<string, (result: { rows: unknown[] }) => void>;
+
   beforeEach(() => {
-    mockGetNovelByPath.mockClear();
-    mockSwitchNovelToLibraryQuery.mockClear();
-    mockUseLibrarySettings.mockReturnValue({
-      filters: {},
-      sortOrder: 'name ASC',
-      downloadedOnlyMode: false,
-    } as ReturnType<typeof useLibrarySettings>);
-    mockGetLibraryNovelsFromDb.mockResolvedValue([]);
-    mockGetLibraryNovelKeysFromDb.mockResolvedValue([]);
-    mockGetCategoriesFromDb.mockResolvedValue([]);
+    jest.clearAllMocks();
+    publish = {};
+    mockTasks = [];
+    settings = { filters: {}, sortOrder: 'name ASC' } as Settings;
+    executeSync.mockReturnValue({ rows: [] });
+    reactiveExecute.mockImplementation(({ query, callback }) => {
+      publish[query] = callback;
+      return jest.fn();
+    });
     mockHasUserCategories.mockResolvedValue(true);
-    mockGetNovelByPath.mockReturnValue(undefined);
+    jest.mocked(getNovelByPath).mockReturnValue(undefined);
     mockSwitchNovelToLibraryQuery.mockResolvedValue({
       id: 1,
       inLibrary: true,
     } as NovelInfo);
   });
 
-  it('updates the categories when the reactive category tables change', () => {
-    const liveQueries = captureLiveQueries();
-    const { result } = renderHook(useLibrary);
-
-    act(() =>
-      liveQueries.categories([
-        { id: 1, name: 'Default', sort: 1, novelIds: null },
-        { id: 2, name: 'Local', sort: 2, novelIds: null },
-        { id: 3, name: 'Reading', sort: 3, novelIds: '7,9' },
-      ]),
-    );
-
-    expect(result.current.categories.map(category => category.id)).toEqual([
-      2, 3,
+  it('reads each dataset once at mount and follows live category and novel updates', () => {
+    const { result } = renderHook(useTestLibrary);
+    expect(executeSync.mock.calls.map(([query]) => query)).toEqual([
+      'library',
+      'categories',
+      'keys',
     ]);
-    expect(result.current.categories[1].novelIds).toEqual([7, 9]);
-  });
-
-  it('keeps the default category when it holds novels', () => {
-    const liveQueries = captureLiveQueries();
-    const { result } = renderHook(useLibrary);
-
-    act(() =>
-      liveQueries.categories([
-        { id: 1, name: 'Default', sort: 1, novelIds: '4' },
-        { id: 3, name: 'Reading', sort: 2, novelIds: '7' },
-      ]),
-    );
-
-    expect(result.current.categories.map(category => category.id)).toEqual([
-      1, 3,
+    expect(reactiveExecute.mock.calls[1][0].fireOn).toEqual([
+      { table: 'Category' },
+      { table: 'NovelCategory' },
     ]);
-  });
-
-  it('ignores a manual category refresh that a live update overtook', async () => {
-    let resolveRefresh: (rows: never[]) => void = () => undefined;
-    mockGetCategoriesFromDb.mockReturnValueOnce(
-      new Promise(resolve => {
-        resolveRefresh = resolve;
-      }),
-    );
-    const liveQueries = captureLiveQueries();
-    const { result } = renderHook(useLibrary);
-
-    let refresh: Promise<void> = Promise.resolve();
-    act(() => {
-      refresh = result.current.refreshCategories();
-    });
-    act(() =>
-      liveQueries.categories([
-        { id: 3, name: 'Reading', sort: 1, novelIds: '7' },
-        { id: 4, name: 'Later', sort: 2, novelIds: null },
-      ]),
-    );
-    await act(async () => {
-      resolveRefresh([]);
-      await refresh;
-    });
-
-    expect(result.current.categories.map(category => category.id)).toEqual([
-      3, 4,
-    ]);
-  });
-
-  it('applies a manual category refresh when no live update overtook it', async () => {
-    mockGetCategoriesFromDb.mockResolvedValueOnce([
-      { id: 3, name: 'Reading', sort: 1, novelIds: '7' },
-    ] as Awaited<ReturnType<typeof getCategoriesFromDb>>);
-    const { result } = renderHook(useLibrary);
-
-    await act(async () => {
-      await result.current.refreshCategories();
-    });
-
-    expect(result.current.categories.map(category => category.id)).toEqual([3]);
-  });
-
-  it('updates the library when the reactive Novel query changes', () => {
-    const liveQueries = captureLiveQueries();
-
-    const { result } = renderHook(useLibrary);
-    const updatedNovel = {
-      id: 1,
-      name: 'Updated novel',
-      path: '/updated-novel',
-      pluginId: 'test-plugin',
-      chaptersDownloaded: 0,
-    } as NovelInfo;
-
-    act(() => liveQueries.library([updatedNovel]));
-
-    expect(mockGetLibraryNovelsQuery).toHaveBeenCalledWith(
-      'name ASC',
-      {},
-      '',
-      false,
-    );
-    expect(result.current.library).toEqual([updatedNovel]);
-  });
-
-  it('passes the saved filters to the query and narrows the library by genre', () => {
-    const filters = { downloaded: 'include', completed: 'exclude' } as const;
-    mockUseLibrarySettings.mockReturnValue({
-      filters,
-      includedGenres: ['horror'],
-      excludedGenres: ['harem'],
-      sortOrder: 'name ASC',
-      downloadedOnlyMode: false,
-    } as unknown as ReturnType<typeof useLibrarySettings>);
-    const liveQueries = captureLiveQueries();
-
-    const { result } = renderHook(useLibrary);
-    const novel = (id: number, genres: string | null) =>
-      ({ id, name: `Novel ${id}`, genres }) as NovelInfo;
-
-    act(() =>
-      liveQueries.library([
-        novel(1, 'Horror, Mystery'),
-        novel(2, ' horror ,Harem'),
-        novel(3, 'Psychological Horror'),
-        novel(4, null),
-      ]),
-    );
-
-    expect(mockGetLibraryNovelsQuery).toHaveBeenCalledWith(
-      'name ASC',
-      filters,
-      '',
-      false,
-    );
-    expect(result.current.library.map(n => n.id)).toEqual([1]);
-  });
-
-  it('keeps saved novels hidden by filters reading as in the library', async () => {
-    mockUseLibrarySettings.mockReturnValue({
-      filters: { completed: 'exclude' },
-      excludedGenres: ['harem'],
-      sortOrder: 'name ASC',
-      downloadedOnlyMode: false,
-    } as unknown as ReturnType<typeof useLibrarySettings>);
-    const genreHidden = {
-      id: 1,
-      pluginId: 'test-plugin',
-      path: '/genre-hidden',
-      genres: 'Harem',
-    } as NovelInfo;
-    const statusHidden = { pluginId: 'test-plugin', path: '/status-hidden' };
-    const saved = [genreHidden, statusHidden];
-    const liveQueries = captureLiveQueries();
-    mockGetLibraryNovelsFromDb.mockResolvedValue([genreHidden] as Awaited<
-      ReturnType<typeof getLibraryNovelsFromDb>
-    >);
-    mockGetLibraryNovelKeysFromDb.mockResolvedValue(
-      saved as Awaited<ReturnType<typeof getLibraryNovelKeysFromDb>>,
-    );
-    const { result } = renderHook(useLibrary);
-    const inLibrary = () =>
-      saved.map(n => result.current.novelInLibrary(n.pluginId, n.path));
 
     act(() => {
-      liveQueries.library([genreHidden]);
-      liveQueries.keys(saved);
+      publish.categories({
+        rows: [
+          { id: 1, name: 'Default', sort: 1, novelIds: '7' },
+          { id: 2, name: 'Local', sort: 2, novelIds: null },
+          { id: 3, name: 'Reading', sort: 3, novelIds: '9' },
+        ],
+      });
+      publish.library({ rows: [{ id: 7, isLocal: 0, inLibrary: 1 }] });
     });
+    expect(result.current.categories.map(category => category.id)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(result.current.categories[2].novelIds).toEqual([9]);
+    expect(result.current.library).toEqual([
+      { id: 7, isLocal: false, inLibrary: true },
+    ]);
+    expect(executeSync).toHaveBeenCalledTimes(3);
+  });
 
-    expect(result.current.library).toEqual([]);
-    expect(inLibrary()).toEqual([true, true]);
-
-    act(() => liveQueries.keys([]));
-    expect(inLibrary()).toEqual([false, false]);
-
-    await act(() => result.current.refetchLibrary());
-
-    expect(result.current.library).toEqual([]);
-    expect(inLibrary()).toEqual([true, true]);
-    expect(result.current.novelInLibrary('other-plugin', '/genre-hidden')).toBe(
-      false,
+  it('passes the saved filters and keeps membership independent of displayed genres', () => {
+    settings = {
+      ...settings,
+      filters: { downloaded: 'include' },
+      includedGenres: ['fantasy'],
+    };
+    const { result } = renderHook(useTestLibrary);
+    const hidden = { pluginId: 'source', path: '/hidden', genres: 'Romance' };
+    const visible = { pluginId: 'source', path: '/visible', genres: 'Fantasy' };
+    expect(getLibraryNovelsQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ filters: { downloaded: 'include' } }),
     );
-  });
-
-  it('stops loading and exposes database errors', async () => {
-    const databaseError = new Error('Failed to load categories');
-    mockGetCategoriesFromDb.mockRejectedValueOnce(databaseError);
-    mockUseFocusEffect.mockImplementationOnce(callback => {
-      callback();
+    act(() => {
+      publish.library({ rows: [hidden, visible] });
+      publish.keys({ rows: [hidden, visible] });
     });
+    expect(result.current.library.map(novel => novel.path)).toEqual([
+      '/visible',
+    ]);
+    expect(result.current.novelInLibrary('source', '/hidden')).toBe(true);
 
-    const { result } = renderHook(useLibrary);
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.error).toBe(databaseError);
+    const membership = result.current.novelInLibrary;
+    act(() => publish.keys({ rows: [{ ...hidden }, { ...visible }] }));
+    expect(result.current.novelInLibrary).toBe(membership);
   });
 
-  it('keeps the focus callback stable across renders', () => {
-    const { rerender } = renderHook(useLibrary);
-    const firstFocusCallback = mockUseFocusEffect.mock.calls.at(-1)?.[0];
+  it.each(['DOWNLOAD_CHAPTER', 'IMPORT_EPUB', 'LOCAL_RESTORE'] as const)(
+    'reconciles after %s leaves the queue without reading during progress',
+    name => {
+      const task = {
+        id: 'job-1',
+        task: { name },
+        state: 'running',
+        meta: { progress: 0 },
+      } as QueuedBackgroundTask;
+      mockTasks = [task];
+      const { rerender } = renderHook(useTestLibrary);
+      executeSync.mockClear();
 
-    rerender(undefined);
+      mockTasks = [{ ...task, meta: { ...task.meta, progress: 0.5 } }];
+      rerender(undefined);
+      expect(executeSync).not.toHaveBeenCalled();
 
-    expect(mockUseFocusEffect.mock.calls.at(-1)?.[0]).toBe(firstFocusCallback);
+      mockTasks = [];
+      rerender(undefined);
+      expect(executeSync.mock.calls.map(([query]) => query)).toEqual(
+        name === 'DOWNLOAD_CHAPTER'
+          ? ['library']
+          : ['library', 'categories', 'keys'],
+      );
+    },
+  );
+
+  it('refetches after a manual retry without re-creating live subscriptions', async () => {
+    const { result } = renderHook(useTestLibrary);
+    executeSync.mockImplementationOnce(() => {
+      throw new Error('Read failed');
+    });
+    await act(async () => result.current.refetchLibrary());
+    expect(result.current.error).toEqual(new Error('Read failed'));
+
+    await act(async () => result.current.refetchLibrary());
+    expect(result.current.error).toBeUndefined();
+    expect(reactiveExecute).toHaveBeenCalledTimes(3);
   });
 
   it('waits for category selection before adding a novel', async () => {
-    mockUseLibrarySettings.mockReturnValue({
+    settings = {
       filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       defaultCategoryId: 3,
       promptForCategoryOnAdd: true,
-    } as ReturnType<typeof useLibrarySettings>);
-    const { result } = renderHook(useLibrary);
+    } as Settings;
+    const { result } = renderHook(useTestLibrary);
 
     let completion: Promise<boolean> | undefined;
     await act(async () => {
@@ -372,13 +203,13 @@ describe('useLibrary', () => {
   });
 
   it('only confirms a pending library addition once', async () => {
-    mockUseLibrarySettings.mockReturnValue({
+    settings = {
       filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       promptForCategoryOnAdd: true,
-    } as ReturnType<typeof useLibrarySettings>);
-    const { result } = renderHook(useLibrary);
+    } as Settings;
+    const { result } = renderHook(useTestLibrary);
 
     let completion: Promise<boolean> | undefined;
     await act(async () => {
@@ -403,13 +234,13 @@ describe('useLibrary', () => {
   });
 
   it('does not add a novel when category selection is cancelled', async () => {
-    mockUseLibrarySettings.mockReturnValue({
+    settings = {
       filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       promptForCategoryOnAdd: true,
-    } as ReturnType<typeof useLibrarySettings>);
-    const { result } = renderHook(useLibrary);
+    } as Settings;
+    const { result } = renderHook(useTestLibrary);
 
     let completion: Promise<boolean> | undefined;
     await act(async () => {
@@ -425,14 +256,14 @@ describe('useLibrary', () => {
   });
 
   it('adds to Default without asking when only built-in categories exist', async () => {
-    mockUseLibrarySettings.mockReturnValue({
+    settings = {
       filters: {},
       sortOrder: 'name ASC',
       downloadedOnlyMode: false,
       promptForCategoryOnAdd: true,
-    } as ReturnType<typeof useLibrarySettings>);
+    } as Settings;
     mockHasUserCategories.mockResolvedValue(false);
-    const { result } = renderHook(useLibrary);
+    const { result } = renderHook(useTestLibrary);
 
     let completion: Promise<boolean> | undefined;
     await act(async () => {
