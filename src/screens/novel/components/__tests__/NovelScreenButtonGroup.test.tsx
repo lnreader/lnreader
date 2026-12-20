@@ -15,10 +15,18 @@ const mockUpdateNovelCategories = jest.fn();
 const mockGetCategoriesWithCount = jest.fn();
 const mockRefetchLibrary = jest.fn();
 const mockSetNovelFetchInterval = jest.fn();
+const mockUpdateNovelSchedule = jest.fn();
+const mockGetNovelById = jest.fn();
+const mockShowToast = jest.fn();
+
+jest.mock('@utils/showToast', () => ({
+  showToast: (...args: unknown[]) => mockShowToast(...args),
+}));
 
 jest.mock('@services/updates/novelSchedule', () => ({
   setNovelFetchInterval: (...args: unknown[]) =>
     mockSetNovelFetchInterval(...args),
+  updateNovelSchedule: (...args: unknown[]) => mockUpdateNovelSchedule(...args),
 }));
 
 jest.mock('@components/Context/LibraryContext', () => ({
@@ -30,6 +38,7 @@ jest.mock('@components/Context/LibraryContext', () => ({
 jest.mock('@database/queries/NovelQueries', () => ({
   updateNovelCategories: (...args: unknown[]) =>
     mockUpdateNovelCategories(...args),
+  getNovelById: (...args: unknown[]) => mockGetNovelById(...args),
 }));
 
 jest.mock('@database/queries/CategoryQueries', () => ({
@@ -134,9 +143,15 @@ describe('NovelScreenButtonGroup', () => {
     );
     await waitFor(() => expect(mockRefetchLibrary).toHaveBeenCalled());
     expect(mockSetNovel).not.toHaveBeenCalled();
+    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockUpdateNovelSchedule).not.toHaveBeenCalled();
   });
 
   it('adds a novel to the library and refreshes it when categories are set', async () => {
+    mockGetNovelById.mockReturnValue({
+      fetchInterval: 7,
+      nextUpdate: '2026-12-27T00:00:00.000Z',
+    });
     render(
       <NovelScreenButtonGroup
         novel={{ ...baseNovel, inLibrary: false }}
@@ -155,9 +170,16 @@ describe('NovelScreenButtonGroup', () => {
       expect(mockUpdateNovelCategories).toHaveBeenCalledWith([1], [10]),
     );
     await waitFor(() => expect(mockRefetchLibrary).toHaveBeenCalled());
+    expect(mockUpdateNovelSchedule).toHaveBeenCalledWith(1);
     expect(mockSetNovel).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 1, inLibrary: true }),
+      expect.objectContaining({
+        id: 1,
+        inLibrary: true,
+        fetchInterval: 7,
+        nextUpdate: '2026-12-27T00:00:00.000Z',
+      }),
     );
+    expect(mockShowToast).toHaveBeenCalledWith('browseScreen.addedToLibrary');
   });
 
   describe('next update button', () => {

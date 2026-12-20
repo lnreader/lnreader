@@ -18,7 +18,12 @@ import {
   daysUntilNextUpdate,
   toLocalDay,
 } from '@services/updates/releaseSchedule';
-import { setNovelFetchInterval } from '@services/updates/novelSchedule';
+import {
+  setNovelFetchInterval,
+  updateNovelSchedule,
+} from '@services/updates/novelSchedule';
+import { getNovelById } from '@database/queries/NovelQueries';
+import { showToast } from '@utils/showToast';
 import NextUpdateDialog from './NextUpdateDialog';
 
 const NButton = ({
@@ -101,7 +106,15 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
     });
   const handleCategoriesUpdated = async () => {
     if (!novel.inLibrary && novel.id !== 'NO_ID') {
-      setNovel({ ...novel, inLibrary: true });
+      await updateNovelSchedule(novel.id);
+      const saved = getNovelById(novel.id);
+      setNovel({
+        ...novel,
+        fetchInterval: saved?.fetchInterval ?? novel.fetchInterval,
+        nextUpdate: saved?.nextUpdate ?? novel.nextUpdate,
+        inLibrary: true,
+      });
+      showToast(getString('browseScreen.addedToLibrary'));
     }
     await refetchLibrary();
   };

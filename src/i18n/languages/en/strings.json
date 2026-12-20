@@ -358,6 +358,7 @@
     "header": "Edit categories",
     "local": "Local",
     "setCategories": "Set categories",
+    "setModalDesc": "Leave all unchecked to use your default category.",
     "setModalEmptyMsg": "You have no categories. Tap the Edit button to create one for organizing your library"
   },
   "repositories": {

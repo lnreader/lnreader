@@ -59,7 +59,14 @@ const SetCategoryModal: React.FC<SetCategoryModalProps> = ({
 
   return (
     <Dialog.Root visible={visible} onDismiss={closeModal}>
-      <Dialog.Title>{getString('categories.setCategories')}</Dialog.Title>
+      <Dialog.Header>
+        <Dialog.Title>{getString('categories.setCategories')}</Dialog.Title>
+        {categories.length ? (
+          <Dialog.Description>
+            {getString('categories.setModalDesc')}
+          </Dialog.Description>
+        ) : null}
+      </Dialog.Header>
       <Dialog.ScrollArea>
         <FlatList
           data={categories}

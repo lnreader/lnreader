@@ -313,6 +313,7 @@ export interface StringMap {
   'categories.header': 'string';
   'categories.local': 'string';
   'categories.setCategories': 'string';
+  'categories.setModalDesc': 'string';
   'categories.setModalEmptyMsg': 'string';
   'repositories.disable': 'string';
   'repositories.disableTitle': 'string';
