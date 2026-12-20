@@ -124,15 +124,20 @@ export const exportEpub = async (
     }));
     throw error;
   } finally {
-    try {
-      if (await NativeFile.exists(tempEpubPath)) {
-        await NativeFile.unlink(tempEpubPath);
+    // Export cleanup must not replace the original result or error, and one
+    // failed removal must not leave the other file behind.
+    const removeIfPresent = async (path: string) => {
+      try {
+        if (await NativeFile.exists(path)) {
+          await NativeFile.unlink(path);
+        }
+      } catch {
+        // Ignored, see above.
       }
-      if (hasGlossary && (await NativeFile.exists(glossaryDir))) {
-        await NativeFile.unlink(glossaryDir);
-      }
-    } catch {
-      // Export cleanup must not replace the original result or error.
+    };
+    await removeIfPresent(tempEpubPath);
+    if (hasGlossary) {
+      await removeIfPresent(glossaryDir);
     }
   }
 };

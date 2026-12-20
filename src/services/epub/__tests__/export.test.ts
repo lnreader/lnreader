@@ -116,6 +116,25 @@ describe('exportEpub', () => {
     );
   });
 
+  it('removes the glossary copies even when removing the EPUB fails', async () => {
+    jest.mocked(NativeFile.readFile).mockResolvedValue('<p>Lin</p>');
+    jest.mocked(NativeFile.writeFile).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
+    jest
+      .mocked(NativeFile.unlink)
+      .mockRejectedValueOnce(new Error('Busy'))
+      .mockResolvedValue(undefined);
+
+    await exportEpub(
+      { ...data, glossary: { Lin: 'Rin' } },
+      createProgressUpdater().updateProgress,
+    );
+
+    expect(NativeFile.unlink).toHaveBeenLastCalledWith(
+      `${NativeFile.ExternalCachesDirectoryPath}/epub-glossary-1234`,
+    );
+  });
+
   it('reads the original files when there is no glossary', async () => {
     const progress = createProgressUpdater();
 

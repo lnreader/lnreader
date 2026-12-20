@@ -258,7 +258,9 @@ window.textRemover = new (function () {
  * Directly replace text in every chapter in the DOM without reloading the
  * WebView. Edits each chapter's raw HTML and re-renders it, so the text
  * options (bionic reading, paragraph spacing, glossary) are applied on top of
- * the change instead of being baked into the source.
+ * the change instead of being baked into the source. Text that is not in the
+ * source was produced by custom JS, so it is edited in the rendered chapter
+ * instead, and again after every later re-render.
  */
 window.textRemover.replaceInChapters = function (from, to) {
   const m = from.match(/^\/(.*)\/([gmiyuvsd]*)$/);
@@ -270,13 +272,26 @@ window.textRemover.replaceInChapters = function (from, to) {
       return;
     }
   }
+  const edit = html =>
+    pattern ? html.replace(pattern, to) : html.split(from).join(to);
+  const renderedOnly = [];
   for (const segment of reader.segments) {
     const html = segment.rawHTML;
-    segment.rawHTML = pattern
-      ? html.replace(pattern, to)
-      : html.split(from).join(to);
+    const result = edit(html);
+    if (result !== html) {
+      segment.rawHTML = result;
+    } else if (edit(segment.element.innerHTML) !== segment.element.innerHTML) {
+      segment.renderedEdits = [...(segment.renderedEdits ?? []), edit];
+      renderedOnly.push(segment);
+    }
   }
   reader.rerenderChapters();
+  if (renderedOnly.length && window.tts?.started) {
+    window.tts.stop();
+  }
+  for (const segment of renderedOnly) {
+    segment.element.innerHTML = edit(segment.element.innerHTML);
+  }
 };
 
 window.textRemover.performRemove = function (text) {

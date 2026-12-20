@@ -1654,7 +1654,8 @@ var textOptions = (function () {
   /**
    * Re-renders chapters that are already on the page after their text or the
    * text options changed. Speech holds references into the old markup, so it
-   * is stopped, and the user's custom JS is applied again to the new markup.
+   * is stopped, and the user's custom JS is applied again to the new markup,
+   * followed by any Remove/Replace edits made to text custom JS produced.
    */
   reader.rerenderChapters = (
     segments = reader.segments,
@@ -1671,9 +1672,12 @@ var textOptions = (function () {
     }
     for (const segment of changed) {
       try {
-        window.lnApplyCustomJS?.(segment.element);
+        window.lnApplyCustomJS?.(segment.element, segment.chapter);
       } catch (e) {
         console.error(e);
+      }
+      for (const edit of segment.renderedEdits ?? []) {
+        segment.element.innerHTML = edit(segment.element.innerHTML);
       }
     }
     return true;
@@ -1712,6 +1716,7 @@ var textOptions = (function () {
     render: () => {
       const host = reader.hostSegment;
       host.appliedHTML = undefined;
+      host.renderedEdits = [];
       reader.renderChapterHTML(host);
     },
   };

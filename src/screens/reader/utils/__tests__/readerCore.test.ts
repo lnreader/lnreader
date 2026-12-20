@@ -379,6 +379,41 @@ describe('reader glossary', () => {
     page.close();
   });
 
+  it('gives custom JS each loaded chapter and edits the text it produced', async () => {
+    const page = await loadReader({
+      customJS: `window.lnApplyCustomJS = (el, chapter) => {
+        el.innerHTML = el.innerHTML.replace('Fan', 'FAN ' + chapter.name);
+      };`,
+    });
+    const { reader, continuousScroll } = page.window as ReaderWindow & {
+      continuousScroll: any;
+    };
+    await page.setChapter(2, 0, '<p>Lin met Fan</p>');
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html: '<p>Lin saw Fan</p>',
+    });
+    const [first, second] = reader.segments.map(
+      (segment: { element: HTMLElement }) => segment.element,
+    );
+
+    reader.setGlossary({ pattern: 'Lin', entries: [['Lin', 'Rin']] });
+    await settle(page.window);
+    expect(first.textContent).toBe('Rin met FAN Chapter 2');
+    expect(second.textContent).toBe('Rin saw FAN Chapter 3');
+
+    (page.window as any).textRemover.performReplace('FAN', 'Fang');
+    expect(first.textContent).toBe('Rin met Fang Chapter 2');
+    expect(reader.segments[0].rawHTML).toBe('<p>Lin met Fan</p>');
+
+    reader.setGlossary({ pattern: '', entries: [] });
+    await settle(page.window);
+    expect(second.textContent).toBe('Lin saw Fang Chapter 3');
+    page.close();
+  });
+
   it('sends the original term when a replacement is selected', async () => {
     const page = await loadReader();
     const { reader, document } = page.window;
