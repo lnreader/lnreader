@@ -749,6 +749,9 @@ const FilterBottomSheet: React.FC<BottomSheetProps> = ({
             `filter${item[0]}-${resetVersion}`
           }
           keyboardShouldPersistTaps="handled"
+          // The suggestion overlay host is a 0x0 view until TrueSheet sizes it,
+          // and clipping detaches 0x0 children, so the overlay would never attach.
+          removeClippedSubviews={false}
           onScrollBeginDrag={dismissSuggestions}
           renderItem={({ item }: { item: [string, Filters[string]] }) => (
             <FilterItem
