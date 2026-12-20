@@ -2,7 +2,9 @@ package com.margelo.nitro.nitrochapterlist.core
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Rect
+import android.os.Bundle
+import android.util.Log
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -28,26 +30,15 @@ class ListRecyclerView(
 ) : RecyclerView(context) {
   val linearLayoutManager: LinearLayoutManager =
     object : LinearLayoutManager(context) {
-      // While the React header loads, a view inside it can take focus or ask to
-      // be shown, and RecyclerView then scrolls the list so that view is
-      // visible: a tall header (expanded summary) opened scrolled past it.
-      // In touch mode nobody navigates by focus, so keep the list still.
-      override fun onRequestChildFocus(
-        parent: RecyclerView,
-        state: RecyclerView.State,
-        child: View,
-        focused: View?,
-      ): Boolean = isHeaderInTouchMode(child) || super.onRequestChildFocus(parent, state, child, focused)
-
-      override fun requestChildRectangleOnScreen(
-        parent: RecyclerView,
-        child: View,
-        rect: Rect,
-        immediate: Boolean,
-        focusedChildVisible: Boolean,
-      ): Boolean =
-        !isHeaderInTouchMode(child) &&
-          super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
+      override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+        super.onLayoutChildren(recycler, state)
+        if (!holdingTop || state.isPreLayout || this@ListRecyclerView.computeVerticalScrollOffset() <= 0) return
+        logHeldScroll("layout")
+        // Lay out again from the top within this same pass, so the wrong
+        // position is never drawn.
+        scrollToPositionWithOffset(0, 0)
+        super.onLayoutChildren(recycler, state)
+      }
     }
   val metrics = ListMetrics(rowHeight) { header.contentHeight }
 
@@ -71,6 +62,20 @@ class ListRecyclerView(
   private var nativeGestureStarted = false
   private var pendingSmoothScroll: Runnable? = null
 
+  /**
+   * Until the list is scrolled on purpose (a drag, the fast scroller, a key,
+   * the mouse wheel, an accessibility action or a scroll command), the top is
+   * the only right place for it. Hold it there: while the novel loads, the
+   * header and rows change in the same frames and the list was seen opening
+   * rows down without anyone touching it (#2385).
+   */
+  private var holdingTop = true
+
+  /** The list is being scrolled on purpose; stop holding it at the top. */
+  fun releaseTop() {
+    holdingTop = false
+  }
+
   init {
     layoutManager = linearLayoutManager
     setHasFixedSize(true)
@@ -78,6 +83,13 @@ class ListRecyclerView(
     clipToPadding = false
     isVerticalScrollBarEnabled = false
     overScrollMode = OVER_SCROLL_ALWAYS
+    addOnScrollListener(
+      object : OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+          if (newState == SCROLL_STATE_DRAGGING) releaseTop()
+        }
+      },
+    )
   }
 
   private val itemCount: Int
@@ -107,12 +119,14 @@ class ListRecyclerView(
 
   /** Puts the list at [offset] px immediately, without laying out what's in between. */
   fun jumpToOffset(offset: Int) {
+    releaseTop()
     val (position, within) = metrics.jumpTarget(offset.coerceIn(0, maxScrollOffset), itemCount)
     linearLayoutManager.scrollToPositionWithOffset(position, -within)
   }
 
   /** Before the first layout: opens the list with row [index] at the top. */
   fun scrollToRowBeforeLayout(index: Int) {
+    releaseTop()
     linearLayoutManager.scrollToPositionWithOffset(index + headerCount, 0)
   }
 
@@ -122,6 +136,7 @@ class ListRecyclerView(
    * every one of them.
    */
   fun scrollToOffset(offset: Int, animated: Boolean) {
+    releaseTop()
     pendingSmoothScroll?.let { removeCallbacks(it) }
     pendingSmoothScroll = null
     stopScroll()
@@ -180,8 +195,48 @@ class ListRecyclerView(
     return handled
   }
 
-  private fun isHeaderInTouchMode(child: View): Boolean =
-    isInTouchMode && findContainingViewHolder(child) is HeaderViewHolder
+  // Focus and "show this view" requests scroll through these.
+  override fun scrollBy(x: Int, y: Int) {
+    if (holdingTop && y != 0) {
+      logHeldScroll("scrollBy")
+      return
+    }
+    super.scrollBy(x, y)
+  }
+
+  override fun smoothScrollBy(dx: Int, dy: Int) {
+    if (holdingTop && dy != 0) {
+      logHeldScroll("smoothScrollBy")
+      return
+    }
+    super.smoothScrollBy(dx, dy)
+  }
+
+  // Keyboard and D-pad focus moving into the list: let it scroll to the row.
+  override fun requestChildFocus(child: View?, focused: View?) {
+    if (!isInTouchMode) releaseTop()
+    super.requestChildFocus(child, focused)
+  }
+
+  override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+    if (event?.action == KeyEvent.ACTION_DOWN) releaseTop()
+    return super.dispatchKeyEvent(event)
+  }
+
+  override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_SCROLL) releaseTop()
+    return super.onGenericMotionEvent(event)
+  }
+
+  override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+    releaseTop()
+    return super.performAccessibilityAction(action, arguments)
+  }
+
+  /** Logs who tried to move the held list, to find the cause on a device: `adb logcat -s LNChapterList`. */
+  private fun logHeldScroll(via: String) {
+    Log.w(LOG_TAG, "Kept the list at the top (moved by $via before any user scroll)", Throwable())
+  }
 
   /** Cancels any JS touch in progress (e.g. a press on the header) once the list takes over. */
   private fun notifyGestureStarted(e: MotionEvent) {
@@ -190,4 +245,7 @@ class ListRecyclerView(
     nativeGestureStarted = true
   }
 
+  private companion object {
+    const val LOG_TAG = "LNChapterList"
+  }
 }

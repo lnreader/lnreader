@@ -272,6 +272,7 @@ class ListFastScroller(private val recyclerView: ListRecyclerView) :
   override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {}
 
   private fun startDrag(y: Float) {
+    recyclerView.releaseTop()
     recyclerView.stopScroll()
     grabOffset = y - thumbTop
     setState(STATE_DRAGGING)
