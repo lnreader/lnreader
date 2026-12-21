@@ -67,7 +67,7 @@ const event = <T,>(nativeEvent: T) =>
   ({ nativeEvent }) as NativeSyntheticEvent<T>;
 
 /** The header comes absolutely positioned, FlatList needs it in layout */
-const inFlow = (children: React.ReactNode) =>
+export const inFlow = (children: React.ReactNode) =>
   Children.map(children, child =>
     isValidElement<{ style?: unknown }>(child)
       ? cloneElement(child, {
