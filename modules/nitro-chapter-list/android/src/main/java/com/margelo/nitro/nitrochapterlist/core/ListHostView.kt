@@ -57,6 +57,12 @@ abstract class ListHostView(
     layout(left, top, right, bottom)
   }
 
+  private var layoutScrollPosted = false
+  private val dispatchLayoutScroll = Runnable {
+    layoutScrollPosted = false
+    dispatchScroll()
+  }
+
   init {
     swipeRefresh.addView(recyclerView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     addView(swipeRefresh, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -65,7 +71,14 @@ abstract class ListHostView(
       object : RecyclerView.OnScrollListener() {
         // Also called with 0, 0 after a layout changes the visible range.
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-          dispatchScroll()
+          // 0, 0 comes from inside a layout pass, where a scroll event would let
+          // Reanimated mount a header resize mid-layout: send it after the pass.
+          if (dx != 0 || dy != 0) {
+            dispatchScroll()
+          } else if (!layoutScrollPosted) {
+            layoutScrollPosted = true
+            post(dispatchLayoutScroll)
+          }
           onVisibleRangeChanged()
         }
       },
@@ -265,6 +278,8 @@ abstract class ListHostView(
     if (!emitsScrollEvents || id == NO_ID) return
     val offset = recyclerView.computeVerticalScrollOffset()
     if (!scrollGate.shouldSend(offset)) return
+    removeCallbacks(dispatchLayoutScroll)
+    layoutScrollPosted = false
     dispatchEvent(
       ScrollEvent.obtain(
         surfaceId,
