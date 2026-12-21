@@ -206,16 +206,32 @@ abstract class ListHostView(
 
   // --- For subclasses ---
 
-  /** Call when a placeholder row binds; asks JS for its batch once. */
-  protected fun requestRangeFor(position: Int, count: Int, generation: Int) {
+  /**
+   * Call when a placeholder row binds; asks JS for its batch once.
+   *
+   * Rows bind while RecyclerView lays out, and Reanimated answers an event sent
+   * on the UI thread by running Fabric's pending mounts right there. A header
+   * resized in the middle of that pass leaves the list scrolled past it, so
+   * send the request once the pass is over. If the list was replaced by then,
+   * drop it: the new list's placeholders ask for themselves.
+   */
+  protected fun requestRangeFor(
+    position: Int,
+    count: Int,
+    generation: Int,
+    currentGeneration: () -> Int?,
+  ) {
     val range = rangeRequester.onPlaceholderBound(position, count, generation) ?: return
-    dispatch(
-      ListEvent.REQUEST_RANGE,
-      Arguments.createMap().apply {
-        putInt("start", range.first)
-        putInt("end", range.last)
-      },
-    )
+    post {
+      if (currentGeneration() != generation) return@post
+      dispatch(
+        ListEvent.REQUEST_RANGE,
+        Arguments.createMap().apply {
+          putInt("start", range.first)
+          putInt("end", range.last)
+        },
+      )
+    }
   }
 
   /** Called after every scroll, and after layouts that change the visible rows. */
