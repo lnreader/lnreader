@@ -630,6 +630,10 @@ export interface StringMap {
   'novelScreen.loadFailed': 'string';
   'novelScreen.migrate': 'string';
   'novelScreen.noSummary': 'string';
+  'novelScreen.translateSummary': 'string';
+  'novelScreen.showOriginal': 'string';
+  'novelScreen.summaryPaused': 'string';
+  'novelScreen.summaryKeyRequired': 'string';
   'novelScreen.noCoverFound': 'string';
   'novelScreen.notFound': 'string';
   'novelScreen.progress': 'string';

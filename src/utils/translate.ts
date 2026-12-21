@@ -113,7 +113,6 @@ export const translateHtml = async (
   targetLang: string,
   providerConfig?: TranslateProviderConfig,
 ): Promise<string> => {
-  const providerId = providerConfig?.providerId ?? 'gtx';
   if (!html.trim() || !targetLang.trim()) {
     throw new Error('Missing chapter text or target language');
   }
@@ -141,6 +140,43 @@ export const translateHtml = async (
   const items = collectParagraphs($);
   if (!items.length) throw new Error('No translatable chapter text');
   const texts = items.map(item => item.text);
+  const translated = await translateTexts(texts, targetLang, providerConfig);
+  if (translated.every((part, i) => part.trim() === texts[i])) {
+    throw new Error('No complete translation returned');
+  }
+  const attributes = translationAttributes(targetLang);
+  items.forEach(({ source, tag }, i) => {
+    const target = $('<' + tag + '></' + tag + '>')
+      .addClass('translated-text')
+      .attr(attributes)
+      .text(translated[i].trim());
+    source.addClass('original-text').after(target);
+  });
+  return $('body').html() ?? '';
+};
+
+// Summaries are plain text. Keep blank lines and literal markup out of the HTML pipeline.
+export async function translateSummary(
+  summary: string,
+  targetLang: string,
+  config: TranslateProviderConfig,
+) {
+  const lines = summary.split(/\r\n?|\n/).map(line => line.trim());
+  const texts = lines.filter(Boolean);
+  if (!texts.length || !targetLang.trim()) {
+    throw new Error('Missing summary or target language');
+  }
+  const translated = await translateTexts(texts, targetLang, config);
+  let index = 0;
+  return lines.map(line => (line ? translated[index++].trim() : '')).join('\n');
+}
+
+async function translateTexts(
+  texts: string[],
+  targetLang: string,
+  providerConfig?: TranslateProviderConfig,
+) {
+  const providerId = providerConfig?.providerId ?? 'gtx';
   const request = () =>
     PROVIDERS[providerId].translateBatch(
       texts,
@@ -169,18 +205,9 @@ export const translateHtml = async (
   }
   if (
     translated.length !== texts.length ||
-    texts.some((_, i) => !translated[i]?.trim()) ||
-    translated.every((part, i) => part.trim() === texts[i])
+    texts.some((_, i) => !translated[i]?.trim())
   ) {
     throw new Error('No complete translation returned');
   }
-  const attributes = translationAttributes(targetLang);
-  items.forEach(({ source, tag }, i) => {
-    const target = $('<' + tag + '></' + tag + '>')
-      .addClass('translated-text')
-      .attr(attributes)
-      .text(translated[i].trim());
-    source.addClass('original-text').after(target);
-  });
-  return $('body').html() ?? '';
-};
+  return translated;
+}
