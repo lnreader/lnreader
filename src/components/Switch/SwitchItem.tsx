@@ -71,7 +71,10 @@ const SwitchItem: React.FC<SwitchItemProps> = ({
           }}
         >
           <ListItem.HeadlineContent>
-            <Text color={theme.onSurface} style={{ typography: 'bodyLarge' }}>
+            <Text
+              color={theme.onSurface}
+              style={{ typography: 'bodyLarge', letterSpacing: 0 }}
+            >
               {label}
             </Text>
           </ListItem.HeadlineContent>
@@ -81,7 +84,7 @@ const SwitchItem: React.FC<SwitchItemProps> = ({
                 color={theme.onSurfaceVariant}
                 maxLines={descriptionNumberOfLines}
                 overflow={descriptionNumberOfLines ? 'ellipsis' : undefined}
-                style={{ typography: 'bodyMedium' }}
+                style={{ typography: 'bodyMedium', letterSpacing: 0 }}
               >
                 {description}
               </Text>

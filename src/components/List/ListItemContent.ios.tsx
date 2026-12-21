@@ -63,7 +63,6 @@ export default ListItemContent;
 const styles = StyleSheet.create({
   headline: {
     fontSize: 16,
-    letterSpacing: 0.5,
     lineHeight: 24,
   },
   row: {
@@ -83,7 +82,6 @@ const styles = StyleSheet.create({
   },
   supporting: {
     fontSize: 14,
-    letterSpacing: 0.25,
     lineHeight: 20,
   },
   text: {
