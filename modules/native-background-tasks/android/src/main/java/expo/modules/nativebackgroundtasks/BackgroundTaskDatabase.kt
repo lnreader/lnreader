@@ -7,7 +7,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [BackgroundTaskEntity::class], version = 2, exportSchema = false)
+@Database(entities = [BackgroundTaskEntity::class], version = 3, exportSchema = false)
 abstract class BackgroundTaskDatabase : RoomDatabase() {
     abstract fun tasks(): BackgroundTaskDao
 
@@ -20,7 +20,8 @@ abstract class BackgroundTaskDatabase : RoomDatabase() {
                     context.applicationContext,
                     BackgroundTaskDatabase::class.java,
                     "lnreader-background-tasks.db",
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, InterruptedTaskRecovery.MIGRATION_2_3)
+                    .addCallback(InterruptedTaskRecovery)
                     .build()
                     .also { instance = it }
             }

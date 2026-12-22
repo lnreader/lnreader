@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import androidx.work.impl.foreground.SystemForegroundService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -16,6 +17,7 @@ class LNReaderTaskWorker(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
+        stopRestartedForegroundService(applicationContext)
         val taskId = inputData.getString(BackgroundTaskScheduler.TASK_ID) ?: return Result.failure()
         val dao = BackgroundTaskDatabase.get(applicationContext).tasks()
         val task = dao.get(taskId) ?: return Result.success()
@@ -24,6 +26,11 @@ class LNReaderTaskWorker(
             return Result.success()
         }
         if (task.state == BackgroundTaskState.PAUSED) {
+            return Result.success()
+        }
+        if (task.state == BackgroundTaskState.FAILED) {
+            // Failed by InterruptedTaskRecovery, which cannot report it.
+            postOwnedTerminal(taskId, dao, BackgroundTaskState.FAILED)
             return Result.success()
         }
 
@@ -175,5 +182,19 @@ class LNReaderTaskWorker(
 
     companion object {
         private const val MAX_CONCURRENT_DOWNLOADS = 3
+        private var checkedForegroundService = false
+
+        /**
+         * After the process is killed, Android restarts WorkManager's foreground
+         * service with the notification of work that is no longer running. That
+         * notification would stay, and a worker that then enters the foreground
+         * can crash the app. Runs before any worker of this process does so.
+         */
+        @Synchronized
+        private fun stopRestartedForegroundService(context: Context) {
+            if (checkedForegroundService) return
+            checkedForegroundService = true
+            context.stopService(Intent(context, SystemForegroundService::class.java))
+        }
     }
 }
