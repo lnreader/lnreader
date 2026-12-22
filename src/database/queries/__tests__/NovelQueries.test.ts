@@ -574,9 +574,10 @@ describe('NovelQueries', () => {
 
       await notifyNovelsRestored();
 
-      expect(
-        sqlite.executeSync('SELECT tableName FROM Written').rows,
-      ).toEqual([{ tableName: 'Novel' }, { tableName: 'Chapter' }]);
+      expect(sqlite.executeSync('SELECT tableName FROM Written').rows).toEqual([
+        { tableName: 'Novel' },
+        { tableName: 'Chapter' },
+      ]);
       expect(rows()).toEqual(before);
     });
 
