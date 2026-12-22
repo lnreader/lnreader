@@ -1,6 +1,9 @@
-import { createMMKV, deleteMMKV } from 'react-native-mmkv';
+import { createMMKV } from 'react-native-mmkv';
 
 export const MMKVStorage = createMMKV();
+// Never delete this instance: createMMKV leaves AppState listeners on it, and
+// they crash the app on its next foreground if the native storage is gone.
+const quietValues = createMMKV({ id: 'quiet-values' });
 export function getMMKVObject<T>(key: string) {
   const data = MMKVStorage.getString(key);
   if (data) {
@@ -21,14 +24,12 @@ export function setMMKVObject<T>(key: string, obj: T) {
 export function setMMKVValuesQuietly(
   values: Record<string, string | boolean | number>,
 ) {
-  const id = 'quiet-values';
-  const staged = createMMKV({ id });
   try {
     for (const [key, value] of Object.entries(values)) {
-      staged.set(key, value);
+      quietValues.set(key, value);
     }
-    MMKVStorage.importAllFrom(staged);
+    MMKVStorage.importAllFrom(quietValues);
   } finally {
-    deleteMMKV(id);
+    quietValues.clearAll();
   }
 }
