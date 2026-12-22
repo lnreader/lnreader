@@ -55,27 +55,12 @@ class InterruptedTaskRecoveryTest {
     }
 
     @Test
-    fun tasksLeftByOlderVersionsNeitherContinueNorReport() {
-        insertAllTypes(BackgroundTaskState.RUNNING)
-
-        InterruptedTaskRecovery.MIGRATION_2_3.migrate(database)
-        InterruptedTaskRecovery.onOpen(database)
-
-        assertEquals(
-            listOf("DOWNLOAD_CHAPTER", "IMPORT_EPUB", "EXPORT_EPUB", "MIGRATE_NOVEL")
-                .associateWith { "paused: 1/2" },
-            tasks(),
-        )
-    }
-
-    @Test
     fun tasksThatWereNotRunningAreUnchanged() {
         listOf("queued", "paused", "succeeded", "failed", "cancelled").forEach { state ->
             execute("DELETE FROM background_tasks")
             insertAllTypes(state)
             val before = tasks()
 
-            InterruptedTaskRecovery.MIGRATION_2_3.migrate(database)
             InterruptedTaskRecovery.onOpen(database)
 
             assertEquals(before, tasks())

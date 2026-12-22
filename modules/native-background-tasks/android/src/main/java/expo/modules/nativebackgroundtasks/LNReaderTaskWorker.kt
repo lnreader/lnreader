@@ -50,18 +50,17 @@ class LNReaderTaskWorker(
                 else -> Result.success()
             }
         }
-        val runningTask = dao.get(taskId) ?: return Result.success()
-        if (runningTask.state != BackgroundTaskState.RUNNING) {
-            if (runningTask.state == BackgroundTaskState.CANCELLED) {
-                consumeCancellation(dao, taskId)
-            }
-            return Result.success()
-        }
-
-        setForeground(createForegroundInfo(runningTask))
-        val execution = TaskExecutionRegistry.register(taskId)
-
         return try {
+            val runningTask = dao.get(taskId) ?: return Result.success()
+            if (runningTask.state != BackgroundTaskState.RUNNING) {
+                if (runningTask.state == BackgroundTaskState.CANCELLED) {
+                    consumeCancellation(dao, taskId)
+                }
+                return Result.success()
+            }
+
+            setForeground(createForegroundInfo(runningTask))
+            val execution = TaskExecutionRegistry.register(taskId)
             applicationContext.startService(
                 Intent(applicationContext, LNReaderHeadlessTaskService::class.java).apply {
                     putExtra(BackgroundTaskScheduler.TASK_ID, runningTask.id)
@@ -120,16 +119,9 @@ class LNReaderTaskWorker(
                 ) > 0
             ) {
                 postOwnedTerminal(taskId, dao, BackgroundTaskState.FAILED)
-                Result.failure()
+                Result.success()
             } else {
-                when (dao.get(taskId)?.state) {
-                    BackgroundTaskState.CANCELLED -> {
-                        consumeCancellation(dao, taskId)
-                        Result.success()
-                    }
-                    BackgroundTaskState.PAUSED -> Result.success()
-                    else -> Result.failure()
-                }
+                resultAfterLostOwnership(taskId, dao)
             }
         } finally {
             TaskExecutionRegistry.cancel(taskId)
