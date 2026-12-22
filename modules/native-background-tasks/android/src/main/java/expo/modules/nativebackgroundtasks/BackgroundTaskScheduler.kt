@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 
 object BackgroundTaskScheduler {
     const val TASK_ID = "taskId"
+    const val TASK_TYPE = "taskType"
 
     suspend fun enqueue(context: Context, taskId: String): UUID {
         val task = BackgroundTaskDatabase.get(context).tasks().get(taskId)

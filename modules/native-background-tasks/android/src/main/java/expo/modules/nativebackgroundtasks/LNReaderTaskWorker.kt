@@ -1,6 +1,5 @@
 package expo.modules.nativebackgroundtasks
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -18,10 +17,12 @@ class LNReaderTaskWorker(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
-        stopRestartedForegroundService(applicationContext)
         val taskId = inputData.getString(BackgroundTaskScheduler.TASK_ID) ?: return Result.failure()
         val dao = BackgroundTaskDatabase.get(applicationContext).tasks()
-        val task = dao.get(taskId) ?: return Result.success()
+        val task = dao.get(taskId)
+        // Reading the row has opened the database, so recovery has run.
+        stopRestartedForegroundService(applicationContext)
+        if (task == null) return Result.success()
         if (task.state == BackgroundTaskState.CANCELLED) {
             consumeCancellation(dao, taskId)
             return Result.success()
@@ -29,6 +30,7 @@ class LNReaderTaskWorker(
         if (task.state == BackgroundTaskState.PAUSED) {
             return Result.success()
         }
+
         if (task.state == BackgroundTaskState.FAILED) {
             // Failed by InterruptedTaskRecovery, which cannot report it.
             postOwnedTerminal(taskId, dao, BackgroundTaskState.FAILED)
@@ -51,34 +53,22 @@ class LNReaderTaskWorker(
                 else -> Result.success()
             }
         }
-        return try {
-            val runningTask = dao.get(taskId) ?: return Result.success()
-            if (runningTask.state != BackgroundTaskState.RUNNING) {
-                if (runningTask.state == BackgroundTaskState.CANCELLED) {
-                    consumeCancellation(dao, taskId)
-                }
-                return Result.success()
+        val runningTask = dao.get(taskId) ?: return Result.success()
+        if (runningTask.state != BackgroundTaskState.RUNNING) {
+            if (runningTask.state == BackgroundTaskState.CANCELLED) {
+                consumeCancellation(dao, taskId)
             }
+            return Result.success()
+        }
 
-            try {
-                setForeground(createForegroundInfo(runningTask))
-            } catch (error: IllegalStateException) {
-                if (
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    error !is ForegroundServiceStartNotAllowedException
-                ) {
-                    throw error
-                }
-                return if (dao.finishRunning(taskId, BackgroundTaskState.QUEUED, System.currentTimeMillis()) > 0) {
-                    Result.retry()
-                } else {
-                    resultAfterLostOwnership(taskId, dao)
-                }
-            }
-            val execution = TaskExecutionRegistry.register(taskId)
+        setForeground(createForegroundInfo(runningTask))
+        val execution = TaskExecutionRegistry.register(taskId)
+
+        return try {
             applicationContext.startService(
                 Intent(applicationContext, LNReaderHeadlessTaskService::class.java).apply {
                     putExtra(BackgroundTaskScheduler.TASK_ID, runningTask.id)
+                    putExtra(BackgroundTaskScheduler.TASK_TYPE, runningTask.type)
                 },
             )
 
@@ -134,9 +124,16 @@ class LNReaderTaskWorker(
                 ) > 0
             ) {
                 postOwnedTerminal(taskId, dao, BackgroundTaskState.FAILED)
-                Result.success()
+                Result.failure()
             } else {
-                resultAfterLostOwnership(taskId, dao)
+                when (dao.get(taskId)?.state) {
+                    BackgroundTaskState.CANCELLED -> {
+                        consumeCancellation(dao, taskId)
+                        Result.success()
+                    }
+                    BackgroundTaskState.PAUSED -> Result.success()
+                    else -> Result.failure()
+                }
             }
         } finally {
             TaskExecutionRegistry.cancel(taskId)
@@ -189,18 +186,18 @@ class LNReaderTaskWorker(
 
     companion object {
         private const val MAX_CONCURRENT_DOWNLOADS = 3
-        private var checkedForegroundService = false
+        private var stoppedForegroundService = false
 
         /**
          * After the process is killed, Android restarts WorkManager's foreground
          * service with the notification of work that is no longer running. That
          * notification would stay, and a worker that then enters the foreground
-         * can crash the app. Runs before any worker of this process does so.
+         * can crash the app. Only needed when recovery released a killed task.
          */
         @Synchronized
         private fun stopRestartedForegroundService(context: Context) {
-            if (checkedForegroundService) return
-            checkedForegroundService = true
+            if (stoppedForegroundService || !InterruptedTaskRecovery.releasedTask) return
+            stoppedForegroundService = true
             context.stopService(Intent(context, SystemForegroundService::class.java))
         }
     }

@@ -1,8 +1,11 @@
 package expo.modules.nativebackgroundtasks
 
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteStatement
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -16,10 +19,24 @@ class InterruptedTaskRecoveryTest {
         javaClass.classLoader,
         arrayOf(SupportSQLiteDatabase::class.java),
     ) { _, method, args ->
-        check(method.name == "execSQL") { "Unexpected call: ${method.name}" }
-        execute(args[0] as String, *(args.getOrNull(1) as Array<*>? ?: emptyArray<Any?>()))
-        null
+        check(method.name == "compileStatement") { "Unexpected call: ${method.name}" }
+        statement(args[0] as String)
     } as SupportSQLiteDatabase
+
+    private fun statement(sql: String): SupportSQLiteStatement {
+        val prepared = connection.prepareStatement(sql)
+        return Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(SupportSQLiteStatement::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "bindString", "bindLong" -> prepared.setObject(args[0] as Int, args[1])
+                "executeUpdateDelete" -> prepared.executeUpdate()
+                "close" -> prepared.close()
+                else -> error("Unexpected call: ${method.name}")
+            }
+        } as SupportSQLiteStatement
+    }
 
     @Before
     fun setUp() {
@@ -34,7 +51,7 @@ class InterruptedTaskRecoveryTest {
     fun tearDown() = connection.close()
 
     @Test
-    fun killedTasksAreReleasedByType() {
+    fun onlyKilledOneAtATimeTasksFail() {
         insertAllTypes(BackgroundTaskState.RUNNING)
 
         InterruptedTaskRecovery.onOpen(database)
@@ -45,13 +62,14 @@ class InterruptedTaskRecoveryTest {
                 "LOCAL_RESTORE" to interrupted,
                 "DRIVE_BACKUP" to interrupted,
                 "UPDATE_LIBRARY" to interrupted,
-                "DOWNLOAD_CHAPTER" to "paused: 1/2",
-                "IMPORT_EPUB" to "paused: 1/2",
-                "EXPORT_EPUB" to "paused: 1/2",
-                "MIGRATE_NOVEL" to "paused: 1/2",
+                "DOWNLOAD_CHAPTER" to "running: 1/2",
+                "IMPORT_EPUB" to "running: 1/2",
+                "EXPORT_EPUB" to "running: 1/2",
+                "MIGRATE_NOVEL" to "running: 1/2",
             ),
             tasks(),
         )
+        assertTrue(InterruptedTaskRecovery.releasedTask)
     }
 
     @Test
@@ -64,6 +82,7 @@ class InterruptedTaskRecoveryTest {
             InterruptedTaskRecovery.onOpen(database)
 
             assertEquals(before, tasks())
+            assertFalse(InterruptedTaskRecovery.releasedTask)
         }
     }
 
