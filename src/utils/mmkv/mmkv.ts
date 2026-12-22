@@ -24,6 +24,8 @@ export function setMMKVObject<T>(key: string, obj: T) {
 export function setMMKVValuesQuietly(
   values: Record<string, string | boolean | number>,
 ) {
+  // The app may have been killed during an earlier import.
+  quietValues.clearAll();
   try {
     for (const [key, value] of Object.entries(values)) {
       quietValues.set(key, value);

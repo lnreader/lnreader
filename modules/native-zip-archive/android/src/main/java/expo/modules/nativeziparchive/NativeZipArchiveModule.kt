@@ -271,6 +271,8 @@ class NativeZipArchiveModule : Module() {
             return locate(entry)
           }
 
+          override fun sizeOf(path: String): Long? = archive.files[relativeEntryPath(path)]?.size
+
           override fun locate(path: String): ArchivedFile? =
             archive.files[relativeEntryPath(path)]?.let(::locate)
 

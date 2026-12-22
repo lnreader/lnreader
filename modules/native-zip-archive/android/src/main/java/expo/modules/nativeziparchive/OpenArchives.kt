@@ -21,6 +21,9 @@ interface ArchiveReader {
   /** A file `readArchiveFile` would read; throws when that would. */
   fun locateReadable(path: String): ArchivedFile
 
+  /** From the archive's index, without reading the file. Null when there is no such file. */
+  fun sizeOf(path: String): Long?
+
   /** Null when there is no such file. */
   fun locate(path: String): ArchivedFile?
 }

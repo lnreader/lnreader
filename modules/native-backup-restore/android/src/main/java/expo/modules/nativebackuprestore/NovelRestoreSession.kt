@@ -10,7 +10,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 
 /** What became of one novel file. [pluginId] is null when it is not a novel. */
 internal class RestoredNovel(
@@ -52,6 +51,9 @@ internal class BackupFile(
 
 /** Where a backup's files come from, by paths relative to its root. */
 internal interface BackupFiles : Closeable {
+  /** What reading the file will hold in memory; 0 when the backup has no such file. */
+  fun sizeOf(path: String): Long
+
   /** The file is readable until [use] returns. */
   fun <T> withFile(path: String, use: (BackupFile) -> T): T
 
@@ -74,13 +76,15 @@ internal class NovelRestoreSession(
 ) : Closeable {
   private class Loaded(val novel: Long, val size: Long)
 
+  private class Loading(val novel: Future<Long>, val size: Long)
+
   private val native = NovelRestoreNative
   private val session =
     native.open(databasePath.toByteArray(), plan.toByteArray(), withChapterIds)
   private val readers = Executors.newFixedThreadPool(readerCount)
   private val coverWriters = Executors.newFixedThreadPool(COVER_WRITERS)
-  private val ahead = ArrayDeque<Future<Loaded>>()
-  private val aheadBytes = AtomicLong()
+  private val ahead = ArrayDeque<Loading>()
+  private var aheadBytes = 0L
   private val maxAhead = readerCount * READ_AHEAD_PER_READER
   private var submitted = 0
   private var isClosed = false
@@ -183,32 +187,37 @@ internal class NovelRestoreSession(
   }
 
   private fun readAhead() {
-    while (submitted < files.size && ahead.size < maxAhead && aheadBytes.get() < MAX_AHEAD_BYTES) {
-      val file = files[submitted++]
-      ahead.add(readers.submit(Callable { load(file) }))
+    while (submitted < files.size && ahead.size < maxAhead) {
+      val file = files[submitted]
+      // Counted before it is read. A file larger than the limit is read alone.
+      val size = source.sizeOf(file)
+      if (ahead.isNotEmpty() && aheadBytes + size > MAX_AHEAD_BYTES) return
+      submitted++
+      aheadBytes += size
+      ahead.add(Loading(readers.submit(Callable { load(file) }), size))
     }
   }
 
-  private fun load(path: String): Loaded = source.withFile(path) { file ->
+  private fun load(path: String): Long = source.withFile(path) { file ->
     var novel = file.parse(session)
     if (novel == 0L) {
       // Read as text, malformed bytes become replacement characters.
       novel = native.parse(session, String(file.read(), Charsets.UTF_8).toByteArray())
     }
-    aheadBytes.addAndGet(file.size)
-    Loaded(novel, file.size)
+    novel
   }
 
   /** Null when the file could not be read or is not a novel. */
   private fun takeNext(): Loaded? {
-    val loaded = try {
-      ahead.remove().get()
+    val next = ahead.remove()
+    aheadBytes -= next.size
+    val novel = try {
+      next.novel.get()
     } catch (_: ExecutionException) {
       return null
     }
-    aheadBytes.addAndGet(-loaded.size)
-    if (native.isNovel(loaded.novel)) return loaded
-    native.freeNovel(loaded.novel)
+    if (native.isNovel(novel)) return Loaded(novel, next.size)
+    native.freeNovel(novel)
     return null
   }
 

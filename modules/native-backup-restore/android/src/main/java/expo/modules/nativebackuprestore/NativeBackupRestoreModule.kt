@@ -114,6 +114,8 @@ private class ArchiveFiles(private val archive: ArchiveReader) : BackupFiles {
   private fun ArchivedFile.toBackupFile() =
     BackupFile(descriptor.fd, offset, storedSize, size, isDeflated, crc)
 
+  override fun sizeOf(path: String): Long = archive.sizeOf(path) ?: 0
+
   override fun <T> withFile(path: String, use: (BackupFile) -> T): T =
     use(archive.locateReadable(path).toBackupFile())
 
@@ -128,6 +130,8 @@ private class ArchiveFiles(private val archive: ArchiveReader) : BackupFiles {
 
 /** An unpacked backup is a working copy, so its files are moved. */
 internal class FolderFiles(private val root: File) : BackupFiles {
+  override fun sizeOf(path: String): Long = File(root, path).length()
+
   override fun <T> withFile(path: String, use: (BackupFile) -> T): T =
     ParcelFileDescriptor.open(File(root, path), ParcelFileDescriptor.MODE_READ_ONLY).use {
       use(BackupFile(it.fd, offset = 0, storedSize = it.statSize, size = it.statSize))
