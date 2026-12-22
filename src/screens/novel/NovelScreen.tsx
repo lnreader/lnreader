@@ -28,6 +28,7 @@ import { useChapterSelection } from './hooks/useChapterSelection';
 import { useNovelScreenActions } from './hooks/useNovelScreenActions';
 import { useNovelRefresh } from './hooks/useNovelRefresh';
 import SetCategoryModal from './components/SetCategoriesModal';
+import { useFollowNovel } from './hooks/useFollowNovel';
 import { backgroundTasks } from '@services/backgroundTasks';
 import {
   getPageChapterIds,
@@ -105,6 +106,12 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     setTrue: showSetCategoriesModal,
     setFalse: closeSetCategoriesModal,
   } = useBoolean();
+
+  const handleFollowNovel = useFollowNovel({
+    novel,
+    isLoading: loading,
+    deleteDownloadSnackbar: deleteDownloadsSnackbar,
+  });
 
   const headerOpacity = useSharedValue(0);
 
@@ -246,6 +253,9 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
           <SetCategoryModal
             novelIds={[novel.id]}
             closeModal={closeSetCategoriesModal}
+            onRemove={
+              novel.inLibrary && !novel.isLocal ? handleFollowNovel : undefined
+            }
             visible
           />
         ) : null}

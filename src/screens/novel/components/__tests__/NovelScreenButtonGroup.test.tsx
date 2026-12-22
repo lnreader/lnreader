@@ -12,6 +12,7 @@ import { startOfLocalDay, toLocalDay } from '@services/updates/releaseSchedule';
 
 const mockSetNovel = jest.fn();
 const mockUpdateNovelCategories = jest.fn();
+const mockGetNovelById = jest.fn();
 const mockGetCategoriesWithCount = jest.fn();
 const mockRefetchLibrary = jest.fn();
 const mockSetNovelFetchInterval = jest.fn();
@@ -28,6 +29,7 @@ jest.mock('@components/Context/LibraryContext', () => ({
 }));
 
 jest.mock('@database/queries/NovelQueries', () => ({
+  getNovelById: (...args: unknown[]) => mockGetNovelById(...args),
   updateNovelCategories: (...args: unknown[]) =>
     mockUpdateNovelCategories(...args),
 }));
@@ -136,7 +138,11 @@ describe('NovelScreenButtonGroup', () => {
     expect(mockSetNovel).not.toHaveBeenCalled();
   });
 
-  it('adds a novel to the library and refreshes it when categories are set', async () => {
+  it('adds a novel to the library and shows its schedule when categories are set', async () => {
+    mockGetNovelById.mockReturnValue({
+      fetchInterval: 3,
+      nextUpdate: '2026-12-25T00:00:00.000Z',
+    });
     render(
       <NovelScreenButtonGroup
         novel={{ ...baseNovel, inLibrary: false }}
@@ -156,8 +162,88 @@ describe('NovelScreenButtonGroup', () => {
     );
     await waitFor(() => expect(mockRefetchLibrary).toHaveBeenCalled());
     expect(mockSetNovel).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 1, inLibrary: true }),
+      expect.objectContaining({
+        id: 1,
+        inLibrary: true,
+        fetchInterval: 3,
+        nextUpdate: '2026-12-25T00:00:00.000Z',
+      }),
     );
+  });
+
+  describe('confirming the dialog with nothing checked', () => {
+    const openDialog = async (
+      novel: NovelInfo,
+      checkedCategories: number,
+      handleFollowNovel = jest.fn(),
+    ) => {
+      mockGetCategoriesWithCount.mockResolvedValue([
+        { ...readingCategory, novelsCount: checkedCategories },
+      ]);
+      render(
+        <NovelScreenButtonGroup
+          novel={novel}
+          theme={theme}
+          handleTrackerSheet={jest.fn()}
+          handleFollowNovel={handleFollowNovel}
+        />,
+      );
+      fireEvent(
+        screen.getByText(
+          novel.inLibrary
+            ? 'novelScreen.inLibaray'
+            : 'novelScreen.addToLibaray',
+        ),
+        'longPress',
+      );
+      await screen.findByText(readingCategory.name);
+      return handleFollowNovel;
+    };
+
+    it('removes a library novel the way tapping the button does', async () => {
+      const handleFollowNovel = await openDialog(baseNovel, 1);
+      expect(screen.queryByText('common.remove')).toBeNull();
+
+      fireEvent.press(screen.getByText(readingCategory.name));
+      expect(screen.queryByText('common.ok')).toBeNull();
+      fireEvent.press(screen.getByText('common.remove'));
+
+      await waitFor(() => expect(handleFollowNovel).toHaveBeenCalledTimes(1));
+      expect(mockUpdateNovelCategories).not.toHaveBeenCalled();
+      expect(screen.queryByText(readingCategory.name)).toBeNull();
+    });
+
+    it('does not offer removal before the categories have loaded', () => {
+      mockGetCategoriesWithCount.mockReturnValue(new Promise(() => {}));
+      render(
+        <NovelScreenButtonGroup
+          novel={baseNovel}
+          theme={theme}
+          handleTrackerSheet={jest.fn()}
+          handleFollowNovel={jest.fn()}
+        />,
+      );
+
+      fireEvent(screen.getByText('novelScreen.inLibaray'), 'longPress');
+
+      expect(screen.getByText('common.ok')).toBeOnTheScreen();
+      expect(screen.queryByText('common.remove')).toBeNull();
+    });
+
+    it.each([
+      ['a novel outside the library', { ...baseNovel, inLibrary: false }],
+      ['an imported novel', { ...baseNovel, isLocal: true }],
+    ])('still saves the empty selection for %s', async (_, novel) => {
+      const handleFollowNovel = await openDialog(novel, 0);
+      expect(screen.queryByText('common.remove')).toBeNull();
+
+      fireEvent.press(screen.getByText('common.ok'));
+
+      await waitFor(() =>
+        expect(mockUpdateNovelCategories).toHaveBeenCalledWith([1], []),
+      );
+      expect(handleFollowNovel).not.toHaveBeenCalled();
+    });
   });
 
   describe('next update button', () => {

@@ -6,6 +6,7 @@ import {
 } from '@testing-library/react-native';
 import NovelScreen from '../NovelScreen';
 
+const mockFollowNovel = jest.fn();
 const mockDownloadChapters = jest.fn();
 const mockUpdateChapterProgressByIds = jest.fn();
 const mockGetPageChapterIds = jest.fn();
@@ -58,6 +59,7 @@ jest.mock('@hooks', () => ({
 jest.mock('../NovelContext', () => ({
   useNovelValue: (key: string) => mockUseNovelValue(key),
   useNovelActions: () => mockUseNovelActions(),
+  useNovelAction: () => mockFollowNovel,
 }));
 
 jest.mock('@services/plugin/fetch', () => ({
@@ -72,6 +74,7 @@ jest.mock('@database/queries/ChapterQueries', () => ({
   getAllUndownloadedAndUnreadChapters: jest.fn().mockResolvedValue([]),
   getAllUndownloadedChapters: jest.fn().mockResolvedValue([]),
   getChaptersByIds: jest.fn().mockResolvedValue([]),
+  getDownloadedChapterIds: jest.fn().mockResolvedValue([]),
   getPageChapterIds: (...args: unknown[]) => mockGetPageChapterIds(...args),
   getPageChapters: (...args: unknown[]) => mockGetPageChapters(...args),
   getNovelDownloadedChapters: (...args: unknown[]) =>
@@ -243,7 +246,15 @@ jest.mock('react-native-paper', () => {
   };
 });
 
-jest.mock('../components/SetCategoriesModal', () => () => null);
+jest.mock('../components/SetCategoriesModal', () => {
+  const React = require('react');
+  const { Pressable } = require('react-native');
+  return ({ onRemove }: { onRemove?: () => void }) =>
+    React.createElement(Pressable, {
+      testID: onRemove ? 'categories-with-removal' : 'categories',
+      onPress: onRemove,
+    });
+});
 
 jest.mock('../components/JumpToChapterModal', () => {
   const React = require('react');
@@ -379,6 +390,30 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     mockGetPageChapterIds.mockResolvedValue([]);
     mockSnackbarVisible = false;
   });
+
+  it.each([
+    ['removes an online novel', false, 'categories-with-removal', 1],
+    ['does not offer to remove an imported novel', true, 'categories', 0],
+  ])(
+    '%s from the categories dialog in the menu',
+    async (_, isLocal, dialog, removals) => {
+      // Every useBoolean is on, which includes the dialog's visibility.
+      mockSnackbarVisible = true;
+      wireStoreSelectors(
+        createStore({ novel: { ...baseNovel, inLibrary: true, isLocal } }),
+      );
+      render(
+        // @ts-expect-error narrowed test props
+        <NovelScreen navigation={navigation} route={route} />,
+      );
+
+      fireEvent.press(screen.getByTestId(dialog));
+
+      await waitFor(() =>
+        expect(mockFollowNovel).toHaveBeenCalledTimes(removals),
+      );
+    },
+  );
 
   it('downloads the next undownloaded chapters of the open page, loaded or not', async () => {
     const store = createStore({

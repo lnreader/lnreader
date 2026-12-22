@@ -22,6 +22,11 @@ interface SetCategoryModalProps {
   closeModal: () => void;
   onSuccess?: () => void | Promise<void>;
   onSubmit?: (categoryIds: number[]) => void | Promise<void>;
+  /**
+   * Removes the novel from the library. When given, confirming with every
+   * category unchecked calls this instead of falling back to the default one.
+   */
+  onRemove?: () => void | Promise<void>;
 }
 
 const SetCategoryModal: React.FC<SetCategoryModalProps> = ({
@@ -32,6 +37,7 @@ const SetCategoryModal: React.FC<SetCategoryModalProps> = ({
   onSuccess,
   onEditCategories,
   onSubmit,
+  onRemove,
 }) => {
   const theme = useTheme();
   const { navigate } = useNavigation<NavigationProp<RootStackParamList>>();
@@ -56,6 +62,12 @@ const SetCategoryModal: React.FC<SetCategoryModalProps> = ({
       active = false;
     };
   }, [initialCategoryIds, novelIds]);
+
+  // Nothing is checked until the categories load, which must not offer removal.
+  const removeOnConfirm =
+    onRemove && categories.length > 0 && selectedCategories.length === 0
+      ? onRemove
+      : undefined;
 
   return (
     <Dialog.Root visible={visible} onDismiss={closeModal}>
@@ -103,7 +115,13 @@ const SetCategoryModal: React.FC<SetCategoryModalProps> = ({
           {getString('common.cancel')}
         </Dialog.Action>
         <Dialog.Action
+          tone={removeOnConfirm ? 'danger' : 'primary'}
           onPress={async () => {
+            if (removeOnConfirm) {
+              closeModal();
+              await removeOnConfirm();
+              return;
+            }
             const categoryIds = selectedCategories.map(category => category.id);
             if (onSubmit) {
               await onSubmit(categoryIds);
@@ -114,7 +132,7 @@ const SetCategoryModal: React.FC<SetCategoryModalProps> = ({
             void onSuccess?.();
           }}
         >
-          {getString('common.ok')}
+          {getString(removeOnConfirm ? 'common.remove' : 'common.ok')}
         </Dialog.Action>
       </Dialog.Actions>
     </Dialog.Root>
