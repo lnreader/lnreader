@@ -17,7 +17,7 @@ import type {
 import { downloadChapters } from '@services/download/downloadChapter';
 import { fetchChapter } from '@services/plugin/fetch';
 import { translateNovel } from '../translateNovel';
-import { GtxCooldownError } from '../providers/gtxQueue';
+import { GtxCooldownError, gtxQueue } from '../providers/gtxQueue';
 import { translateForStorage } from '../translateForStorage';
 
 const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
@@ -578,6 +578,36 @@ it('stops sending chapters when translation is disabled during download', async 
   expect(network).toHaveBeenCalledTimes(1);
   expect(files.has(cachePath(801))).toBe(true);
   expect(files.has(cachePath(802))).toBe(false);
+});
+
+it('retries the interrupted chunk immediately without restarting the chapter or downloads', async () => {
+  const job = prepareBatch([861, 862]);
+  const chapter =
+    '<p>' + 'A'.repeat(4600) + '</p><p>' + 'B'.repeat(4600) + '</p>';
+  mockSource.mockResolvedValueOnce(chapter);
+  network
+    .mockResolvedValueOnce(reply('أول'))
+    .mockResolvedValueOnce(reply('', 429))
+    .mockResolvedValueOnce(reply('ثاني'))
+    .mockResolvedValueOnce(reply('ثالث'));
+  const work = downloadChapters(job, update, context);
+  await tick(5000);
+  expect(mockSource).toHaveBeenCalledTimes(2);
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(files.has(cachePath(861))).toBe(false);
+  expect(gtxQueue.canRetryNow()).toBe(true);
+  gtxQueue.retryNow();
+  await tick(3000);
+  await work;
+  expect(gtxQueue.canRetryNow()).toBe(false);
+  expect(mockSource).toHaveBeenCalledTimes(2);
+  expect(network).toHaveBeenCalledTimes(4);
+  expect(network.mock.calls[2][1]?.body).toEqual(
+    network.mock.calls[1][1]?.body,
+  );
+  expect(files.get(cachePath(861))).toMatch(/أول.*ثاني/s);
+  expect(files.get(cachePath(862))).toContain('ثالث');
+  expect(progress.at(-1)).toMatchObject({ isRunning: false, progress: 1 });
 });
 
 it('finishes all originals while Google waits, keeps a heartbeat and resumes only unfinished translations', async () => {

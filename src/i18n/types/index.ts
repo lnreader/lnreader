@@ -632,7 +632,6 @@ export interface StringMap {
   'novelScreen.noSummary': 'string';
   'novelScreen.translateSummary': 'string';
   'novelScreen.showOriginal': 'string';
-  'novelScreen.summaryPaused': 'string';
   'novelScreen.summaryKeyRequired': 'string';
   'novelScreen.noCoverFound': 'string';
   'novelScreen.notFound': 'string';
@@ -867,6 +866,8 @@ export interface StringMap {
   'translation.translationProvider': 'string';
   'translation.provider': 'string';
   'translation.providerGtxDesc': 'string';
+  'translation.retryGoogle': 'string';
+  'translation.googleLimited': 'string';
   'translation.googleWaiting': 'string';
   'translation.summary': 'string';
   'translation.googlePaused': 'string';

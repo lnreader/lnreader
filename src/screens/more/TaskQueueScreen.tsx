@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { FlatList, View, Text, StyleSheet } from 'react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { FlatList, Pressable, View, Text, StyleSheet } from 'react-native';
 import {
   FAB,
   ProgressBar,
@@ -27,12 +27,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBackgroundTaskQueue } from '@hooks/persisted/useBackgroundTasks';
 import { useOffline } from '@hooks/useOffline';
+import { gtxQueue } from '@services/translate/providers/gtxQueue';
 
 const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
   const theme = useTheme();
   const { bottom, right } = useSafeAreaInsets();
   const taskQueue = useBackgroundTaskQueue();
   const offline = useOffline();
+  const canRetryGoogle = useSyncExternalStore(
+    gtxQueue.subscribeRetry,
+    gtxQueue.canRetryNow,
+  );
   const [isRunning, setIsRunning] = useState(backgroundTasks.isRunning);
   const [visible, setVisible] = useState(false);
   const [taskToCancel, setTaskToCancel] = useState<QueuedBackgroundTask>();
@@ -79,6 +84,17 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
         </Menu>
       </Appbar>
 
+      {!offline && canRetryGoogle && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={gtxQueue.retryNow}
+          style={[styles.retry, { backgroundColor: theme.primary }]}
+        >
+          <Text style={{ color: theme.onPrimary }}>
+            {getString('translation.retryGoogle')}
+          </Text>
+        </Pressable>
+      )}
       <FlatList
         contentContainerStyle={styles.paddingBottom}
         keyExtractor={item => item.id}
@@ -174,6 +190,15 @@ const DownloadQueue = ({ navigation }: TaskQueueScreenProps) => {
 export default DownloadQueue;
 
 const styles = StyleSheet.create({
+  retry: {
+    marginHorizontal: 16,
+    marginVertical: 8,
+    padding: 12,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+  },
   fab: {
     bottom: 16,
     margin: 16,

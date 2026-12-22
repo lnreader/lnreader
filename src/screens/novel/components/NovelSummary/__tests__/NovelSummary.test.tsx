@@ -124,21 +124,25 @@ it('cancels on demand and ignores late responses after a refresh', async () => {
   expect(screen.queryByText('قديم')).toBeNull();
 });
 
-it('keeps the original during Google cooldown and allows a manual retry', async () => {
-  const request = jest
-    .spyOn(gtxQueue, 'request')
-    .mockRejectedValueOnce(new GtxCooldownError(Date.now() + 60000))
-    .mockResolvedValueOnce('قصة');
-  renderSummary('A story');
-  translate();
-  expect(
-    await screen.findByText('novelScreen.summaryPaused'),
-  ).toBeOnTheScreen();
-  expect(screen.getByText('A story')).toBeOnTheScreen();
-  expect(request).toHaveBeenCalledTimes(1);
-  press('common.retry');
-  expect(await screen.findByText('قصة')).toBeOnTheScreen();
-});
+it.each([
+  ['A story', undefined, 'translation.googleLimited'],
+  ['A mystery', Date.now() + 60000, 'translation.googlePaused'],
+] as const)(
+  'keeps "%s" visible and allows a manual retry',
+  async (summary, deadline, message) => {
+    const request = jest
+      .spyOn(gtxQueue, 'request')
+      .mockRejectedValueOnce(new GtxCooldownError(deadline))
+      .mockResolvedValueOnce('قصة');
+    renderSummary(summary);
+    translate();
+    expect(await screen.findByText(message)).toBeOnTheScreen();
+    expect(screen.getByText(summary)).toBeOnTheScreen();
+    expect(request).toHaveBeenCalledTimes(1);
+    press('common.retry');
+    expect(await screen.findByText('قصة')).toBeOnTheScreen();
+  },
+);
 
 it('ignores a delayed result after the reader picks another language', async () => {
   let finish!: (value: string) => void;

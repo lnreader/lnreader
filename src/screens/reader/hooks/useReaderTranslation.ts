@@ -135,9 +135,7 @@ export function useReaderTranslation(
           if (!signal?.aborted) {
             showToast(
               failure instanceof GtxCooldownError
-                ? getString('translation.googlePaused', {
-                    time: new Date(failure.retryAt).toLocaleString(),
-                  })
+                ? failure.message
                 : getString('translation.failed'),
             );
           }

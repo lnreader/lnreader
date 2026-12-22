@@ -1,3 +1,4 @@
+import { getString } from '@i18n/translations';
 import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
 import {
   backgroundDelay as delay,
@@ -17,8 +18,17 @@ interface Cooldown {
 }
 
 export class GtxCooldownError extends Error {
-  constructor(readonly retryAt: number) {
-    super(`Google Free is paused until ${new Date(retryAt).toLocaleString()}`);
+  constructor(
+    readonly retryAt?: number,
+    readonly alreadyWaiting = false,
+  ) {
+    super(
+      retryAt
+        ? getString('translation.googlePaused', {
+            time: new Date(retryAt).toLocaleString(),
+          })
+        : getString('translation.googleLimited'),
+    );
   }
 }
 
@@ -70,6 +80,38 @@ export class GtxQueue {
   private nextStart = 0;
   private gap = REQUEST_GAP_MS;
   private cooldown: Cooldown = { until: 0, strikes: 0 };
+  private retryWaiters = new Set<() => void>();
+  private listeners = new Set<() => void>();
+
+  canRetryNow = () => this.retryWaiters.size > 0;
+
+  subscribeRetry = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  // Only wake automatic retries. An explicit Retry-After is checked by send().
+  retryNow = () => {
+    for (const wake of this.retryWaiters) wake();
+  };
+
+  private async waitForRetry(until: number, signal?: AbortSignal) {
+    if (signal?.aborted) throw cancelled();
+    const controller = new AbortController();
+    const wake = () => controller.abort();
+    this.retryWaiters.add(wake);
+    signal?.addEventListener('abort', wake);
+    try {
+      for (const notify of this.listeners) notify();
+      await waitUntil(until, controller.signal);
+    } catch (error) {
+      if (signal?.aborted || !controller.signal.aborted) throw error;
+    } finally {
+      signal?.removeEventListener('abort', wake);
+      this.retryWaiters.delete(wake);
+      for (const notify of this.listeners) notify();
+    }
+  }
 
   private readCooldown() {
     try {
@@ -125,8 +167,25 @@ export class GtxQueue {
         }
         return await subscribe(job, signal);
       } catch (error) {
-        if (signal?.aborted || attempt >= MAX_ATTEMPTS) throw error;
+        if (signal?.aborted) throw error;
+        // Waiting for another caller's cooldown does not spend a network retry.
+        if (
+          error instanceof GtxCooldownError &&
+          error.alreadyWaiting &&
+          onCooldown
+        ) {
+          attempt--;
+        }
+        if (attempt >= MAX_ATTEMPTS) throw error;
         if (error instanceof GtxCooldownError && onCooldown) {
+          if (!error.retryAt) {
+            // No deadline from Google. Back off only this automatic retry,
+            // without blocking the reader, a fresh task or an explicit retry.
+            const until = Date.now() + 60_000 * 2 ** (attempt - 1);
+            onCooldown(until);
+            await this.waitForRetry(until, signal);
+            continue;
+          }
           // A long server-directed wait is progress, not a dead worker.
           do {
             onCooldown(error.retryAt);
@@ -149,7 +208,7 @@ export class GtxQueue {
     await waitUntil(this.nextStart, signal);
     if (signal.aborted) throw cancelled();
     const { until } = this.readCooldown();
-    if (until > Date.now()) throw new GtxCooldownError(until);
+    if (until > Date.now()) throw new GtxCooldownError(until, true);
 
     // Resume cautiously after a server restriction, including after restart.
     if (this.cooldown.strikes) this.gap = RECOVERY_GAP_MS;
@@ -175,6 +234,8 @@ export class GtxQueue {
         interrupted,
       ]);
       this.gap = Math.max(REQUEST_GAP_MS, this.gap - 175);
+      // A successful foreground retry also resumes the interrupted batches.
+      this.retryNow();
       return result;
     } finally {
       cancelTimeout();
@@ -209,17 +270,18 @@ export class GtxQueue {
     if (!response.ok || html) {
       const now = Date.now();
       const wait = retryAfterMs(response.headers?.get('Retry-After'), now);
-      if (
-        html ||
-        response.status === 429 ||
-        response.status === 403 ||
-        wait > 0
-      ) {
+      if (wait > 0) {
         const strikes = Math.min(this.cooldown.strikes + 1, 5);
-        const duration = wait || Math.min(60_000 * 2 ** (strikes - 1), 900_000);
-        const until = now + Math.max(duration, RECOVERY_GAP_MS);
+        const until = now + Math.max(wait, RECOVERY_GAP_MS);
         this.setCooldown({ until, strikes });
+        // Move any pending local timers onto the shared server deadline.
+        this.retryNow();
         throw new GtxCooldownError(until);
+      }
+      if (html || response.status === 429 || response.status === 403) {
+        this.gap = RECOVERY_GAP_MS;
+        this.nextStart = now + this.gap;
+        throw new GtxCooldownError();
       }
       const message = `Google Free returned HTTP ${response.status}`;
       if (response.status === 408 || response.status >= 500) {
