@@ -1,9 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@test-utils';
 
 import NovelScreenButtonGroup from '../NovelScreenButtonGroup/NovelScreenButtonGroup';
 import { NovelInfo } from '@database/types';
@@ -16,6 +11,11 @@ const mockGetNovelById = jest.fn();
 const mockGetCategoriesWithCount = jest.fn();
 const mockRefetchLibrary = jest.fn();
 const mockSetNovelFetchInterval = jest.fn();
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);
 
 jest.mock('@services/updates/novelSchedule', () => ({
   setNovelFetchInterval: (...args: unknown[]) =>

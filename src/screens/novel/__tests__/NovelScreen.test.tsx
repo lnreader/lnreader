@@ -1,9 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@test-utils';
 import NovelScreen from '../NovelScreen';
 
 const mockFollowNovel = jest.fn();
@@ -15,6 +10,11 @@ const mockUseNovelActions = jest.fn();
 const mockGetNovelDownloadedChapters = jest.fn();
 const mockGetPageChapters = jest.fn();
 let mockSnackbarVisible = false;
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);
 
 jest.mock('@hooks/persisted', () => ({
   useAppSettings: () => ({
@@ -220,6 +220,8 @@ jest.mock('react-native-paper', () => {
     React.createElement(React.Fragment, null, children);
 
   return {
+    Provider: Portal,
+    overlay: (_elevation: number, color: string) => color,
     Portal,
     Appbar: {
       Action: ({ icon, onPress }: any) =>
