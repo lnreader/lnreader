@@ -6,6 +6,7 @@ import { backgroundTasks } from './backgroundTasks';
 
 export const runHeadlessBackgroundTask = async ({
   taskId,
+  attempt,
 }: HeadlessBackgroundTaskData) => {
   let task: BackgroundTask;
   let checkpoint: string | undefined;
@@ -15,6 +16,16 @@ export const runHeadlessBackgroundTask = async ({
     if (!record) {
       throw new Error(`Unknown background task: ${taskId}`);
     }
+    if (record.attempt !== attempt) return;
+    if (record.state !== 'running') {
+      await NativeBackgroundTasks.fail(
+        taskId,
+        'Task interrupted',
+        false,
+        attempt,
+      );
+      return;
+    }
 
     task = JSON.parse(record.payload) as BackgroundTask;
     checkpoint = record.checkpoint;
@@ -22,9 +33,9 @@ export const runHeadlessBackgroundTask = async ({
     await initializeInstalledPlugins();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    await NativeBackgroundTasks.fail(taskId, message, false);
+    await NativeBackgroundTasks.fail(taskId, message, false, attempt);
     throw error;
   }
 
-  await backgroundTasks.run(taskId, task, checkpoint);
+  await backgroundTasks.run(taskId, task, checkpoint, attempt);
 };

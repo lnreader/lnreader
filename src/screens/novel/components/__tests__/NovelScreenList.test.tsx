@@ -392,6 +392,14 @@ describe('NovelScreenList (task 12 context boundary cutover)', () => {
     expect(store.state.getChapters).not.toHaveBeenCalled();
   });
 
+  it('hides page controls when source pages are shown as one list', () => {
+    wireStoreSelectors(createStore({ pages: [''] }));
+
+    renderList();
+
+    expect(screen.queryByTestId('pagination-change-page')).toBeNull();
+  });
+
   it('uses selector-backed page navigation action from novelStore', () => {
     const store = createStore();
     wireStoreSelectors(store);

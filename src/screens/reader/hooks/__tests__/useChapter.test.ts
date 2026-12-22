@@ -1,10 +1,24 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { initialTranslateSettings } from '@hooks/persisted/useTranslateSettings';
 import useChapter from '../useChapter';
+import * as translation from '@utils/translate';
+import { showToast } from '@utils/showToast';
 import NativeFile from '@modules/native-file';
 import NativeVolumeButtonListener from '@modules/native-volume-button-listener';
+import NativeBackgroundTasks from '@modules/native-background-tasks';
+import { backgroundTasks } from '@services/backgroundTasks/backgroundTasks';
+
+jest.mock('@services/backgroundTasks/backgroundTasks', () => ({
+  backgroundTasks: {
+    enqueueNextTranslation: jest.fn().mockResolvedValue(undefined),
+  },
+}));
+
+jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
 
 const mockUseNovelActions = jest.fn();
 const mockUseChapterGeneralSettings = jest.fn();
+const mockUseTranslateSettings = jest.fn();
 const mockUseLibrarySettings = jest.fn();
 const mockUseAppSettings = jest.fn();
 const mockUseTracker = jest.fn();
@@ -32,6 +46,7 @@ jest.mock('@screens/novel/NovelContext', () => ({
 
 jest.mock('@hooks/persisted', () => ({
   useChapterGeneralSettings: () => mockUseChapterGeneralSettings(),
+  useTranslateSettings: () => mockUseTranslateSettings(),
   useLibrarySettings: () => mockUseLibrarySettings(),
   useAppSettings: () => mockUseAppSettings(),
   useTracker: () => mockUseTracker(),
@@ -146,6 +161,9 @@ const createStore = (
   };
 };
 
+const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
+const mockListener = jest.mocked(NativeBackgroundTasks.addListener!);
+
 describe('useChapter', () => {
   const initialChapter = makeChapter(1, '1');
   const nextChapter = makeChapter(2, '1');
@@ -169,6 +187,7 @@ describe('useChapter', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsFocused = true;
+    mockInternet.mockResolvedValue(true);
     (NativeFile.exists as jest.Mock).mockReturnValue(false);
     // The native module rejects when the chapter is not downloaded.
     (NativeFile.readFile as jest.Mock).mockRejectedValue(
@@ -185,6 +204,7 @@ describe('useChapter', () => {
       invertVolumeButtons: false,
       pageReaderDisableAnimation: false,
     });
+    mockUseTranslateSettings.mockReturnValue(initialTranslateSettings);
     mockUseLibrarySettings.mockReturnValue({ incognitoMode: false });
     mockUseAppSettings.mockReturnValue({
       timeTrackingEnabled: true,
@@ -238,6 +258,352 @@ describe('useChapter', () => {
     );
   });
 
+  const readAheadSettings = {
+    ...initialTranslateSettings,
+    translateEnabled: true,
+    translateTargetLanguage: 'ar',
+    downloadNextTranslation: true,
+  };
+  const bilingualHtml =
+    '<p class="original-text">Hello</p><p class="translated-text">مرحبا</p>';
+  it('shows the original while translating and keeps live progress and neighbours', async () => {
+    const pending = createDeferred<string>();
+    const provider = jest
+      .spyOn(translation, 'translateHtml')
+      .mockReturnValueOnce(pending.promise);
+    const original = '<p>Read now</p>';
+    mockUseNovelActions.mockReturnValue(
+      createStore({ 1: original, 2: 'Next' }).state,
+    );
+    mockUseTranslateSettings.mockReturnValue({
+      ...readAheadSettings,
+      downloadNextTranslation: false,
+    });
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    try {
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() =>
+        expect(result.current.nextChapter).toEqual(nextChapter),
+      );
+      expect(result.current.loading).toBe(false);
+      expect(result.current.chapterText).toBe(original);
+      expect(provider).toHaveBeenCalledTimes(1);
+      const translated =
+        '<p class="original-text">Read now</p><p class="translated-text">اقرأ الآن</p>';
+      await act(async () => {
+        result.current.saveProgress(58);
+        pending.resolve(translated);
+      });
+      await waitFor(() => expect(result.current.chapterText).toBe(translated));
+      expect(result.current.getRebuildTarget()?.chapter.progress).toBe(58);
+      expect(result.current.getRebuildTarget()?.html).toBe(translated);
+      expect(result.current.nextChapter).toEqual(nextChapter);
+      expect(mockGetNextChapter).toHaveBeenCalledTimes(1);
+    } finally {
+      provider.mockRestore();
+    }
+  });
+
+  it('ignores a late translation after the reader navigates away from its preview', async () => {
+    const pending = createDeferred<string>();
+    const provider = jest
+      .spyOn(translation, 'translateHtml')
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(bilingualHtml);
+    mockUseNovelActions.mockReturnValue(
+      createStore({ 1: 'First', 2: 'Second' }).state,
+    );
+    mockUseTranslateSettings.mockReturnValue({
+      ...readAheadSettings,
+      downloadNextTranslation: false,
+    });
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    try {
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() =>
+        expect(result.current.nextChapter).toEqual(nextChapter),
+      );
+      await act(async () => {
+        await result.current.navigateChapter('NEXT');
+      });
+      await waitFor(() =>
+        expect(result.current.chapterText).toBe(bilingualHtml),
+      );
+      await act(async () => {
+        pending.resolve('<p>Stale</p>');
+      });
+      expect(result.current.chapter.id).toBe(nextChapter.id);
+      expect(result.current.chapterText).toBe(bilingualHtml);
+      expect(NativeFile.writeFile).not.toHaveBeenCalledWith(
+        expect.anything(),
+        '<p>Stale</p>',
+      );
+    } finally {
+      provider.mockRestore();
+    }
+  });
+
+  const cachedCurrent = () => {
+    mockUseNovelActions.mockReturnValue(createStore().state);
+    mockUseTranslateSettings.mockReturnValue(readAheadSettings);
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith('/1/ar.gtx.html'));
+    jest.mocked(NativeFile.readFile).mockResolvedValue(bilingualHtml);
+  };
+
+  it('saves only the next chapter in the background instead of also fetching it in the reader', async () => {
+    cachedCurrent();
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledWith(
+        novel,
+        nextChapter,
+      ),
+    );
+    expect(result.current.chapterText).toContain('مرحبا');
+    expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledTimes(1);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not queue a validated offline translation or save automatic downloads in incognito', async () => {
+    cachedCurrent();
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith('/ar.gtx.html'));
+    const { result, rerender } = renderHook(() =>
+      useFlatChapter(initialChapter),
+    );
+    await waitFor(() =>
+      expect(NativeFile.readFile).toHaveBeenCalledWith(
+        expect.stringContaining('/2/ar.gtx.html'),
+      ),
+    );
+    expect(result.current.readAhead).toBe(true);
+    mockUseLibrarySettings.mockReturnValue({ incognitoMode: true });
+    rerender({});
+    expect(result.current.readAhead).toBe(false);
+    expect(backgroundTasks.enqueueNextTranslation).not.toHaveBeenCalled();
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
+  it('starts preparing a downloaded original immediately when the option is switched on mid-chapter', async () => {
+    cachedCurrent();
+    const downloaded = { ...nextChapter, isDownloaded: true };
+    mockGetNextChapter.mockReset().mockResolvedValueOnce(downloaded);
+    mockUseTranslateSettings.mockReturnValue({
+      ...readAheadSettings,
+      downloadNextTranslation: false,
+    });
+    const { result, rerender } = renderHook(() =>
+      useFlatChapter(initialChapter),
+    );
+    await waitFor(() => expect(result.current.nextChapter).toEqual(downloaded));
+    expect(backgroundTasks.enqueueNextTranslation).not.toHaveBeenCalled();
+    mockUseTranslateSettings.mockReturnValue(readAheadSettings);
+    rerender({});
+    await waitFor(() =>
+      expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledWith(
+        novel,
+        downloaded,
+      ),
+    );
+    expect(mockGetNextChapter).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries the next source page on reconnect without reloading the cached translation', async () => {
+    cachedCurrent();
+    const nextPageChapter = makeChapter(2, '2');
+    mockGetNextChapter.mockReset().mockResolvedValue(undefined);
+    mockGetChapterCount.mockResolvedValue(0);
+    mockFetchPage
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementationOnce(async () => {
+        mockGetNextChapter.mockResolvedValue(nextPageChapter);
+        return { chapters: [{ name: nextPageChapter.name }] };
+      });
+    mockInternet.mockResolvedValue(false);
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.chapterText).toContain('مرحبا'));
+    expect(result.current.nextChapter).toBeUndefined();
+    expect(backgroundTasks.enqueueNextTranslation).not.toHaveBeenCalled();
+    expect(mockListener).toHaveBeenCalled();
+    const [[, change]] = mockListener.mock.calls;
+    mockInternet.mockResolvedValue(true);
+    await act(async () => {
+      change({ available: true });
+      change({ available: true });
+    });
+    await waitFor(() =>
+      expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledWith(
+        novel,
+        nextPageChapter,
+      ),
+    );
+    expect(result.current.nextChapter).toEqual(nextPageChapter);
+    expect(mockFetchPage).toHaveBeenCalledTimes(2);
+    expect(backgroundTasks.enqueueNextTranslation).toHaveBeenCalledTimes(1);
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the original offline and translates once at the live reading position on reconnect', async () => {
+    const original = '<p>Interesting story</p>';
+    mockUseNovelActions.mockReturnValue(createStore({ 1: original }).state);
+    mockUseTranslateSettings.mockReturnValue(readAheadSettings);
+    mockInternet.mockResolvedValue(false);
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => [[['قصة ممتعة']]],
+    } as Response);
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.chapterText).toBe(original));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const [[, change]] = mockListener.mock.calls;
+    mockInternet.mockResolvedValue(true);
+    await act(async () => {
+      result.current.saveProgress(47);
+      change({ available: true });
+      change({ available: true });
+    });
+    await waitFor(() =>
+      expect(result.current.chapterText).toContain('قصة ممتعة'),
+    );
+    expect(result.current.chapter.progress).toBe(47);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
+  it('reads a legacy dual translation offline when there is no downloaded original and migration fails', async () => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+    });
+    mockFetchChapter.mockRejectedValue(new Error('offline'));
+    const legacy = '/translation_cache/' + initialChapter.id + '_ar.html';
+    const text =
+      '<p class="original-text">Example</p><p class="translated-text">مثال</p>';
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith(legacy));
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith(legacy)) return text;
+      throw new Error('No downloaded file');
+    });
+    jest.mocked(NativeFile.mkdir).mockRejectedValueOnce(new Error('No space'));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.chapterText).toBe('SANITIZED:' + text);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+    expect(NativeFile.unlink).not.toHaveBeenCalled();
+    expect(NativeFile.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('opens cached Arabic dual text for a downloaded chapter offline', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('Offline'));
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+      translateMode: 'dual',
+    });
+    const chapter = { ...initialChapter, isDownloaded: true };
+    mockGetDbChapter.mockResolvedValue(chapter);
+    const bilingual =
+      '<p class="original-text">Hello</p><p class="translated-text">مرحبا</p>';
+    jest.mocked(NativeFile.exists).mockResolvedValueOnce(true);
+    jest.mocked(NativeFile.readFile).mockResolvedValueOnce(bilingual);
+
+    const { result } = renderHook(() => useFlatChapter(chapter));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.chapterText).toBe('SANITIZED:' + bilingual);
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+    expect(NativeFile.readFile).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '/translation_cache/v2/plugin.reader/7/' + chapter.id + '/ar.gtx.html',
+      ),
+    );
+    expect(store.chapterTextCache.write).not.toHaveBeenCalled();
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('does not fetch the next original when both chapters are cached only as dual translations', async () => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+      translateMode: 'dual',
+    });
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    const bilingual =
+      '<p class="original-text">Example</p><p class="translated-text">مثال</p>';
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith('/ar.gtx.html'));
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith('/ar.gtx.html')) return bilingual;
+      throw new Error('No downloaded original');
+    });
+    mockFetchChapter.mockRejectedValue(new Error('Offline'));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(NativeFile.exists).toHaveBeenCalledWith(
+        expect.stringContaining('/' + nextChapter.id + '/ar.gtx.html'),
+      ),
+    );
+    expect(result.current.nextChapter).toEqual(nextChapter);
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await result.current.navigateChapter('NEXT');
+    });
+    expect(result.current.chapterText).toBe('SANITIZED:' + bilingual);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
+  it('discards a delayed prefetch when the reader closes during the cache check', async () => {
+    mockUseNovelActions.mockReturnValue(createStore().state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+    });
+    mockGetNextChapter.mockResolvedValueOnce(nextChapter);
+    const pending = createDeferred<boolean>();
+    const suffix = '/' + nextChapter.id + '/ar.gtx.html';
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path =>
+        path.endsWith(suffix) ? pending.promise : path.endsWith('/ar.gtx.html'),
+      );
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValueOnce('<p class="translated-text">مثال</p>');
+    const { unmount } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(NativeFile.exists).toHaveBeenCalledWith(
+        expect.stringContaining(suffix),
+      ),
+    );
+    unmount();
+    pending.resolve(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(NativeFile.readFile).toHaveBeenCalledTimes(1);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
   it('renders a downloaded chapter from storage without touching the network', async () => {
     const store = createStore();
     mockUseNovelActions.mockReturnValue(store.state);
@@ -277,6 +643,54 @@ describe('useChapter', () => {
     await waitFor(() =>
       expect(result.current.nextChapter).toEqual(nextChapter),
     );
+  });
+
+  it('allows Next while Previous is pending and ignores its late failure after navigation', async () => {
+    const store = createStore({ 1: 'Chapter one', 2: 'Chapter two' });
+    mockUseNovelActions.mockReturnValue(store.state);
+    const previous = createDeferred<unknown>();
+    mockGetPrevChapter
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce(initialChapter);
+    mockGetNextChapter
+      .mockResolvedValueOnce(nextChapter)
+      .mockResolvedValueOnce(makeChapter(3));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() =>
+      expect(result.current.nextChapter).toEqual(nextChapter),
+    );
+    await act(async () => {
+      await result.current.navigateChapter('NEXT');
+    });
+    await waitFor(() => expect(result.current.nextChapter?.id).toBe(3));
+    await act(async () => {
+      previous.reject(new Error('Previous lookup failed'));
+    });
+    expect(result.current.chapter.id).toBe(2);
+    expect(result.current.nextChapter?.id).toBe(3);
+    expect(result.current.prevChapter?.id).toBe(1);
+  });
+
+  it('ignores a late next lookup from an earlier chapter even if the names match', async () => {
+    const store = createStore({ 1: 'Chapter one', 2: 'Chapter two' });
+    mockUseNovelActions.mockReturnValue(store.state);
+    const previousNext = createDeferred<unknown>();
+    mockGetNextChapter
+      .mockReturnValueOnce(previousNext.promise)
+      .mockResolvedValueOnce(makeChapter(3));
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.getChapter({
+        ...nextChapter,
+        name: initialChapter.name,
+      });
+    });
+    await waitFor(() => expect(result.current.nextChapter?.id).toBe(3));
+    await act(async () => {
+      previousNext.resolve(nextChapter);
+    });
+    expect(result.current.nextChapter?.id).toBe(3);
   });
 
   it('hydrates the initial chapter from the database before rendering reader progress', async () => {
@@ -703,6 +1117,85 @@ describe('useChapter', () => {
       mockFetchChapter.mockImplementation(
         async (_pluginId: string, path: string) => `body of ${path}`,
       );
+    });
+
+    it('upgrades an appended preview in place after it becomes active', async () => {
+      const pending = createDeferred<string>();
+      const provider = jest
+        .spyOn(translation, 'translateHtml')
+        .mockResolvedValueOnce(bilingualHtml)
+        .mockReturnValueOnce(pending.promise);
+      mockUseTranslateSettings.mockReturnValue({
+        ...readAheadSettings,
+        downloadNextTranslation: false,
+      });
+      mockUseNovelActions.mockReturnValue(
+        createStore({ 1: 'First', 2: 'Second', 3: 'Third' }).state,
+      );
+      try {
+        const { result } = renderHook(() => useFlatChapter(initialChapter));
+        await waitFor(() =>
+          expect(result.current.chapterText).toBe(bilingualHtml),
+        );
+        const appended = await result.current.loadChapterAfter(1);
+        expect(appended?.html).toBe('Second');
+        const translated =
+          '<p class="original-text">Second</p><p class="translated-text">الثاني</p>';
+        await act(async () => {
+          result.current.activateChapter(2);
+          result.current.saveProgress(32, 2);
+          pending.resolve(translated);
+          expect(await appended?.translation).toBe(translated);
+        });
+        expect(result.current.chapterText).toBe(bilingualHtml);
+        expect(result.current.getRebuildTarget()?.html).toBe(translated);
+        expect(result.current.getRebuildTarget()?.chapter.progress).toBe(32);
+      } finally {
+        provider.mockRestore();
+      }
+    });
+
+    it('keeps cached dual text through chapter swaps, infinite scroll and rebuilds', async () => {
+      const store = createStore({ 1: 'First', 2: 'Second', 3: 'Third' });
+      mockUseNovelActions.mockReturnValue(store.state);
+      mockUseTranslateSettings.mockReturnValue({
+        ...initialTranslateSettings,
+        translateEnabled: true,
+        translateTargetLanguage: 'ar',
+        translateMode: 'dual',
+      });
+      mockSanitizeChapterText.mockImplementation(
+        (_plugin, _novel, _chapter, html) => html,
+      );
+      const dual = (text: string) =>
+        '<p class="original-text">' +
+        text +
+        '</p><p class="translated-text">مرحبا</p>';
+      jest.mocked(NativeFile.exists).mockResolvedValue(true);
+      jest
+        .mocked(NativeFile.readFile)
+        .mockResolvedValueOnce(dual('First'))
+        .mockResolvedValueOnce(dual('Second'))
+        .mockResolvedValueOnce(dual('Third'));
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() =>
+        expect(result.current.nextChapter).toEqual(nextChapter),
+      );
+      expect(result.current.chapterText).toBe(dual('First'));
+      await act(async () => {
+        expect((await result.current.navigateChapter('NEXT'))?.html).toBe(
+          dual('Second'),
+        );
+      });
+      await act(async () => {
+        expect(
+          (await result.current.loadChapterAfter(nextChapter.id))?.html,
+        ).toBe(dual('Third'));
+        result.current.activateChapter(thirdChapter.id);
+      });
+      expect(result.current.getRebuildTarget()?.html).toBe(dual('Third'));
+      expect(store.chapterTextCache.read(3)).toBe('Third');
+      expect(mockFetchChapter).not.toHaveBeenCalled();
     });
 
     it('appends the following chapters and makes them current without rebuilding the document', async () => {
@@ -1191,5 +1684,38 @@ describe('useChapter', () => {
         'window.pageReader.movePage((window.pageReader.page?.val ?? 0) + 1)',
       ),
     );
+  });
+
+  it('shows the original immediately on a Google Free restriction without writing a false translation', async () => {
+    const original = '<p>Keep this text</p>';
+    const store = createStore({ [initialChapter.id]: original });
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockUseTranslateSettings.mockReturnValue({
+      ...initialTranslateSettings,
+      translateEnabled: true,
+      translateTargetLanguage: 'ar',
+      translateMode: 'dual',
+    });
+    const network = jest
+      .spyOn(global, 'fetch')
+      .mockReset()
+      .mockResolvedValue({
+        ok: false,
+        status: 429,
+        headers: { get: () => '3600' },
+      } as unknown as Response);
+    try {
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.chapterText).toBe(original);
+      expect(result.current.getRebuildTarget()?.html).toBe(original);
+      expect(showToast).toHaveBeenCalledWith(
+        expect.stringContaining('Google Free paused'),
+      );
+      expect(NativeFile.writeFile).not.toHaveBeenCalled();
+      expect(network).toHaveBeenCalledTimes(1);
+    } finally {
+      network.mockRestore();
+    }
   });
 });

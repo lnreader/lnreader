@@ -12,6 +12,7 @@ import { useTheme, useChapterGeneralSettings } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { List, Button } from '@components/index';
 import SettingSwitch from '../../components/SettingSwitch';
+import { ChapterTransition } from '@screens/reader/components/ChapterTransition';
 
 interface NavigationTabProps {
   scrollRef?: Ref<ScrollViewInstance>;
@@ -27,7 +28,6 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
     pageReader = false,
     invertVolumeButtons = false,
     pageReaderDisableAnimation = false,
-    infiniteScroll = false,
     autoScroll = false,
     autoScrollInterval = 10,
     autoScrollOffset = null,
@@ -160,19 +160,7 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
           onPress={() => setChapterGeneralSettings({ pageReader: !pageReader })}
           theme={theme}
         />
-        {!pageReader && (
-          <SettingSwitch
-            label={getString('readerScreen.bottomSheet.infiniteScroll')}
-            description={getString(
-              'readerScreen.bottomSheet.infiniteScrollDescription',
-            )}
-            value={infiniteScroll}
-            onPress={() =>
-              setChapterGeneralSettings({ infiniteScroll: !infiniteScroll })
-            }
-            theme={theme}
-          />
-        )}
+        {!pageReader && <ChapterTransition />}
       </View>
 
       <View style={styles.section}>

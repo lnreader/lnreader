@@ -33,6 +33,7 @@ import {
   getPageChapterIds,
   getPageChapters,
 } from '@database/queries/ChapterQueries';
+import { useNovelTranslations } from './hooks/useNovelTranslations';
 
 const Novel = ({ route, navigation }: NovelScreenProps) => {
   const novel = useNovelValue('novel');
@@ -45,8 +46,12 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const { setNovel, refreshNovel } = useNovelActions();
 
   const theme = useTheme();
-  const { downloadNewChapters, refreshNovelMetadata, defaultChapterSort } =
-    useAppSettings();
+  const {
+    defaultChapterSort,
+    downloadNewChapters,
+    refreshNovelMetadata,
+    showPaginatedChaptersAsOneList,
+  } = useAppSettings();
 
   const showNovelError = !novel && !loading && error;
 
@@ -100,6 +105,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const chapterListRef = useRef<NativeChapterListRef | null>(null);
 
   const deleteDownloadsSnackbar = useBoolean();
+  const { translateChapters, askToClear, clearDialog } =
+    useNovelTranslations(novel);
   const {
     value: setCategoriesModalVisible,
     setTrue: showSetCategoriesModal,
@@ -138,6 +145,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     novel,
     downloadNewChapters,
     refreshNovelMetadata,
+    showPaginatedChaptersAsOneList,
     reloadNovel: refreshNovel,
     enqueue: backgroundTasks.enqueue,
   });
@@ -147,6 +155,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     [],
   );
   const hideEditInfoModal = useCallback(() => showEditInfoModal(false), []);
+
   const snackbarTheme = useMemo(() => ({ colors: theme }), [theme]);
   const titleStyle = useMemo(
     () => ({ color: theme.onSurface }),
@@ -175,6 +184,8 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
               novel={novel}
               deleteChapters={deleteDownloadedChapters}
               downloadChapters={downloadAvailableChapters}
+              translateChapters={translateChapters}
+              clearNovelTranslations={askToClear}
               showEditInfoModal={showEditInfoModal}
               setCustomNovelCover={setCustomNovelCover}
               downloadCustomChapterModal={openDlChapterModal}
@@ -211,6 +222,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             </Animated.View>
           )}
         </Portal>
+        {clearDialog}
         <SafeAreaView excludeTop excludeBottom>
           {showNovelError ? (
             <EmptyView

@@ -7,6 +7,7 @@ import {
   getBackgroundTaskQueueName,
   getBackgroundTaskTitle,
   getDownloadProgressKey,
+  getDownloadIndex,
   willTaskWaitInQueue,
 } from '../taskDefinitions';
 
@@ -49,6 +50,34 @@ describe('background task definitions', () => {
       progress: undefined,
       progressText: 'Chapter 7',
     });
+  });
+
+  it('shows the translation chapter count until progress is available, including after restore', () => {
+    const task: BackgroundTask = {
+      name: 'TRANSLATE_NOVEL',
+      data: { novelId: 42, novelName: 'Book', chapterIds: [1, 2, 3] },
+    };
+    const meta = createBackgroundTaskMetadata(task, false);
+    expect(meta.name).toContain('Book');
+    expect(meta.progressText).toBe('common.chapters (3)');
+    const record: NativeBackgroundTaskRecord = {
+      id: 'translation-1',
+      type: task.name,
+      title: meta.name,
+      payload: JSON.stringify(task),
+      state: 'queued',
+      progressText: '',
+      attempt: 1,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    expect(fromNativeTaskRecord(record).meta.progressText).toBe(
+      meta.progressText,
+    );
+    record.progressText = 'Translating chapter 2 of 3';
+    expect(fromNativeTaskRecord(record).meta.progressText).toBe(
+      record.progressText,
+    );
   });
 
   it('serializes downloads from one plugin but separates other plugin lanes', () => {
@@ -206,6 +235,39 @@ describe('background task definitions', () => {
         progressText: 'Example Novel',
       },
     });
+  });
+
+  it('restores the original download count even when translation is behind', () => {
+    const task: BackgroundTask = {
+      name: 'DOWNLOAD_CHAPTER',
+      data: {
+        novelName: 'Example',
+        novelId: 42,
+        pluginId: 'source-a',
+        chapters: [1, 2, 3, 4].map(chapterId => ({
+          chapterId,
+          chapterName: String(chapterId),
+        })),
+      },
+    };
+    const restored = fromNativeTaskRecord({
+      id: 'task-2',
+      type: task.name,
+      title: 'Download',
+      payload: JSON.stringify(task),
+      state: 'running',
+      progress: 0.375,
+      checkpoint: JSON.stringify({
+        nextIndex: 3,
+        translationIndex: 0,
+        failures: [],
+      }),
+      attempt: 2,
+      createdAt: 1,
+      updatedAt: 2,
+    });
+    expect(getDownloadProgressKey([restored], 42)).toBe('task-2:running:3');
+    expect([...getDownloadIndex([restored]).chapterIds]).toEqual([4]);
   });
 
   it('derives progress keys from task-level or chapter-level novel ids', () => {

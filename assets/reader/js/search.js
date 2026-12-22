@@ -131,6 +131,7 @@ window.readerSearch = new (function () {
     while (
       element &&
       element !== reader.chapterElement &&
+      !element.matches('.original-text, .translated-text') &&
       INLINE_TEXT_ELEMENTS.has(element.nodeName)
     ) {
       element = element.parentElement;
@@ -164,7 +165,10 @@ window.readerSearch = new (function () {
           if (!node.nodeValue) {
             return NodeFilter.FILTER_REJECT;
           }
-          if (node.parentElement?.closest('script, style')) {
+          if (
+            !node.parentElement ||
+            !reader.acceptsText(node.parentElement, false)
+          ) {
             return NodeFilter.FILTER_REJECT;
           }
           return NodeFilter.FILTER_ACCEPT;

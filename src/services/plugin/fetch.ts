@@ -1,6 +1,6 @@
 import { getPlugin } from '@plugins/pluginManager';
 import { isUrlAbsolute } from '@plugins/helpers/isAbsoluteUrl';
-import { ChapterItem } from '@plugins/types';
+import { ChapterItem, Plugin } from '@plugins/types';
 
 function formatChapters<T extends ChapterItem[] | undefined>(chapters: T): T {
   if (!chapters) {
@@ -29,13 +29,46 @@ export const fetchNovel = async (pluginId: string, novelPath: string) => {
   return res;
 };
 
+// A page turn can race the background download. Share only the source
+// request, since the reader and downloader handle HTML and images differently.
+const pendingChapters = new Map<string, Promise<string>>();
+
+export const fetchPluginChapter = async (
+  plugin: Plugin,
+  path: string,
+  signal?: AbortSignal,
+) => {
+  if (signal?.aborted) throw new Error('Chapter request cancelled');
+  const key = JSON.stringify([plugin.id, path]);
+  const forget = () => {
+    if (pendingChapters.get(key) === request) pendingChapters.delete(key);
+  };
+  const request =
+    pendingChapters.get(key) ??
+    Promise.resolve(plugin.parseChapter(path)).finally(forget);
+  pendingChapters.set(key, request);
+  if (!signal) return request;
+
+  // Plugins need not support cancellation. Let an existing reader finish, but
+  // never make a restarted worker wait on the interrupted network request.
+  return new Promise<string>((resolve, reject) => {
+    const cancel = () => {
+      forget();
+      reject(new Error('Chapter request cancelled'));
+    };
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+    request
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', cancel));
+  });
+};
+
 export const fetchChapter = async (pluginId: string, chapterPath: string) => {
   const plugin = getPlugin(pluginId);
-  let chapterText = `Unknown plugin: ${pluginId}`;
-  if (plugin) {
-    chapterText = await plugin.parseChapter(chapterPath);
-  }
-  return chapterText;
+  return plugin
+    ? fetchPluginChapter(plugin, chapterPath)
+    : `Unknown plugin: ${pluginId}`;
 };
 
 export const fetchPage = async (

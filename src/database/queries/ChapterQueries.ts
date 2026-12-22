@@ -597,7 +597,8 @@ const chapterConditions = (
 ) =>
   and(
     eq(chapterSchema.novelId, novelId),
-    page === undefined ? undefined : eq(chapterSchema.page, page),
+    // An empty page selects the continuous list across all stored pages.
+    page ? eq(chapterSchema.page, page) : undefined,
     chapterFilterToSQL(filter),
     scanlatorFilterToSQL(excludedScanlators),
   );
@@ -770,7 +771,7 @@ export const getPageChapters = async (
 ): Promise<ChapterInfo[]> => {
   const conditions = chapterConditions(
     novelId,
-    page || '1',
+    page ?? '1',
     filter,
     excludedScanlators,
   );
@@ -802,7 +803,7 @@ export const getPageChapterIds = async (
 ): Promise<number[]> => {
   const conditions = chapterConditions(
     novelId,
-    page || '1',
+    page ?? '1',
     filter,
     excludedScanlators,
   );
@@ -920,18 +921,15 @@ export const getFirstUnreadChapter = (
   excludedScanlators?: string[],
 ) => {
   const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    eq(chapterSchema.page, page || '1'),
+    chapterConditions(novelId, page ?? '1', filter, excludedScanlators),
     eq(chapterSchema.unread, true),
-    chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
+  ];
   return dbManager.getSync(
     dbManager
       .select()
       .from(chapterSchema)
       .where(and(...conditions))
-      .orderBy(asc(chapterSchema.position))
+      .orderBy(chapterOrderToSQL('positionAsc'))
       .limit(1),
   );
 };

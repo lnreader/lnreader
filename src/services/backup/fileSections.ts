@@ -3,6 +3,7 @@ import type { BackupOptions } from './options';
 import { ZipBackupName } from './types';
 import NativeFile from '@modules/native-file';
 import type { RestoredNovelMapping } from '@database/types';
+import { restoreTranslations } from '@services/translate/translationCache';
 
 export type BackupFileSection = {
   archiveName: ZipBackupName;
@@ -140,6 +141,8 @@ export const restoreNovelFiles = async (
     }
   }
 
+  // Translations can exist even for novels without downloaded originals.
+  await restoreTranslations(stagingPath, novelMappings);
   if (await NativeFile.exists(stagingPath)) {
     await NativeFile.unlink(stagingPath);
   }

@@ -7,6 +7,8 @@ import {
 import NovelScreen from '../NovelScreen';
 
 const mockDownloadChapters = jest.fn();
+const mockGetAllChapters = jest.fn();
+const mockClearTranslations = jest.fn();
 const mockUpdateChapterProgressByIds = jest.fn();
 const mockGetPageChapterIds = jest.fn();
 const mockUseNovelValue = jest.fn();
@@ -68,7 +70,14 @@ jest.mock('@i18n/translations', () => ({
   getString: (key: string) => key,
 }));
 
+jest.mock('@services/translate/translationCache', () => ({
+  clearNovelTranslationCache: (...args: unknown[]) =>
+    mockClearTranslations(...args),
+}));
+jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
+
 jest.mock('@database/queries/ChapterQueries', () => ({
+  getAllNovelChapters: (id: number) => mockGetAllChapters(id),
   getAllUndownloadedAndUnreadChapters: jest.fn().mockResolvedValue([]),
   getAllUndownloadedChapters: jest.fn().mockResolvedValue([]),
   getChaptersByIds: jest.fn().mockResolvedValue([]),
@@ -90,9 +99,11 @@ jest.mock('../components/NovelAppbar', () => {
   return ({
     hideActions,
     downloadChapters,
+    clearNovelTranslations,
   }: {
     hideActions?: boolean;
     downloadChapters: (amount: number) => void;
+    clearNovelTranslations: () => void;
   }) =>
     React.createElement(
       React.Fragment,
@@ -102,6 +113,10 @@ jest.mock('../components/NovelAppbar', () => {
         { testID: 'novel-appbar' },
         hideActions ? 'appbar-actions-hidden' : 'appbar',
       ),
+      React.createElement(Pressable, {
+        testID: 'request-clear',
+        onPress: clearNovelTranslations,
+      }),
       React.createElement(Pressable, {
         testID: 'download-next-5',
         onPress: () => downloadChapters(5),
@@ -179,6 +194,25 @@ jest.mock('@components', () => {
   const React = require('react');
   const { Pressable, Text, View } = require('react-native');
   return {
+    ConfirmationDialog: ({
+      onConfirm,
+      onDismiss,
+    }: {
+      onConfirm: () => void;
+      onDismiss: () => void;
+    }) =>
+      React.createElement(
+        View,
+        null,
+        React.createElement(Pressable, {
+          testID: 'confirm-clear',
+          onPress: onConfirm,
+        }),
+        React.createElement(Pressable, {
+          testID: 'cancel-clear',
+          onPress: onDismiss,
+        }),
+      ),
     SafeAreaView: ({ children }: { children: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
     EmptyView: ({
@@ -378,6 +412,25 @@ describe('NovelScreen (task 12 context boundary cutover)', () => {
     jest.clearAllMocks();
     mockGetPageChapterIds.mockResolvedValue([]);
     mockSnackbarVisible = false;
+  });
+
+  it('requires confirmation to clear translations across all pages of this novel', async () => {
+    wireStoreSelectors(createStore());
+    mockGetAllChapters.mockResolvedValue([{ id: 10 }, { id: 201 }]);
+    render(
+      // @ts-expect-error narrowed test props
+      <NovelScreen navigation={navigation} route={route} />,
+    );
+    fireEvent.press(screen.getByTestId('request-clear'));
+    fireEvent.press(screen.getByTestId('cancel-clear'));
+    expect(mockGetAllChapters).not.toHaveBeenCalled();
+    expect(mockClearTranslations).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('request-clear'));
+    fireEvent.press(screen.getByTestId('confirm-clear'));
+    await waitFor(() =>
+      expect(mockClearTranslations).toHaveBeenCalledWith(baseNovel, [10, 201]),
+    );
+    expect(mockGetAllChapters).toHaveBeenCalledWith(baseNovel.id);
   });
 
   it('downloads the next undownloaded chapters of the open page, loaded or not', async () => {

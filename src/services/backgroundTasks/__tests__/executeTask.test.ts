@@ -4,6 +4,7 @@ import { createBackup } from '@services/backup/local';
 import { createS3Backup, s3Restore } from '@services/backup/s3';
 import { createWebDavBackup, webDavRestore } from '@services/backup/webdav';
 import type { BackupOptions } from '@services/backup/options';
+import { translateNovel } from '@services/translate/translateNovel';
 import { executeBackgroundTask } from '../executeTask';
 
 jest.mock('@services/backup/local', () => ({
@@ -20,6 +21,9 @@ jest.mock('@services/backup/s3', () => ({
   s3Restore: jest.fn(),
 }));
 jest.mock('@services/download/downloadChapter', () => ({}));
+jest.mock('@services/translate/translateNovel', () => ({
+  translateNovel: jest.fn(),
+}));
 jest.mock('@services/epub/export', () => ({}));
 jest.mock('@services/epub/import', () => ({}));
 jest.mock('@services/migrate/migrateNovel', () => ({}));
@@ -34,6 +38,17 @@ const savedOptions: BackupOptions = {
 const destinationUri = 'file://backup.zip';
 const updateProgress = jest.fn();
 const context = { updateCheckpoint: jest.fn(), postWarning: jest.fn() };
+
+it('dispatches novel translation with the chapter selection and task context', async () => {
+  const data = { novelId: 4, novelName: 'Novel', chapterIds: [1, 3] };
+  await executeBackgroundTask(
+    { name: 'TRANSLATE_NOVEL', data },
+    updateProgress,
+    jest.fn(),
+    context,
+  );
+  expect(translateNovel).toHaveBeenCalledWith(data, updateProgress, context);
+});
 
 describe('local backup task execution', () => {
   beforeEach(() => {

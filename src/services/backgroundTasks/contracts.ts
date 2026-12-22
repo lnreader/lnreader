@@ -1,3 +1,4 @@
+import type { TranslationKey } from '@services/translate/translationCache';
 import type { DriveFile } from '@api/drive/types';
 import type { NovelInfo } from '@database/types';
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
@@ -70,6 +71,9 @@ export type EpubExportData = {
   novelName: string;
   metadata: EpubExportMetadata;
   chapters: EpubExportChapter[];
+  translation?: Pick<TranslationKey, 'pluginId' | 'language' | 'provider'> & {
+    mode?: 'dual' | 'translated';
+  };
   destinationUri: string;
   fileName: string;
 };
@@ -105,12 +109,21 @@ export type BackgroundTask =
     }
   | { name: 'LOCAL_RESTORE'; data: { sourceUri: string } }
   | { name: 'MIGRATE_NOVEL'; data: MigrateNovelData }
+  | {
+      name: 'TRANSLATE_NOVEL';
+      data: {
+        novelId: number;
+        novelName: string;
+        chapterIds: number[];
+      };
+    }
   | DownloadChapterTask;
 
 export type DownloadChapterTask = {
   name: 'DOWNLOAD_CHAPTER';
   data: {
     novelName: string;
+    readAhead?: boolean;
     /**
      * Optional for compatibility with download tasks queued before
      * per-plugin execution lanes were introduced.
@@ -131,6 +144,7 @@ export type BackgroundTaskMetadata = {
   progress: number | undefined;
   progressText: string | undefined;
   completionText?: string;
+  downloadedCount?: number;
 };
 
 export type TaskProgressUpdater = (
@@ -138,6 +152,7 @@ export type TaskProgressUpdater = (
 ) => void;
 
 export type BackgroundTaskExecutionContext = {
+  signal?: AbortSignal;
   checkpoint?: string;
   updateCheckpoint: (checkpoint: string) => Promise<void>;
   postWarning: (title: string, message: string) => Promise<void>;
@@ -156,4 +171,5 @@ export type QueuedBackgroundTask = {
 
 export type HeadlessBackgroundTaskData = {
   taskId: string;
+  attempt: number;
 };

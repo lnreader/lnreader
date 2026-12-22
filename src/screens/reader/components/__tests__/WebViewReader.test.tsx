@@ -81,9 +81,20 @@ jest.mock('@hooks/persisted/useTheme', () => ({
 
 jest.mock('@hooks/persisted', () => ({
   useAppSettings: () => ({ reduceAppAnimations: false }),
+  useTranslateSettings: () => mockTranslation,
   useTheme: () => mockTheme,
 }));
 
+const defaultTranslation = {
+  translateEnabled: false,
+  translateMode: 'dual',
+  translateColor: 'inherit',
+  translateTargetLanguage: 'ar',
+  translateTextAlign: 'origin',
+  translateItalic: false,
+  translateUnderline: false,
+};
+const mockTranslation = { ...defaultTranslation };
 const mockInstalledPlugins: { id: string; customJS?: string }[] = [];
 let mockStoredReaderSettings: Record<string, unknown> | undefined;
 
@@ -259,7 +270,31 @@ const goToChapter = (
 };
 
 describe('WebViewReader chapter changes', () => {
+  it('accepts only the previewed neighbour and ignores duplicate swipes during navigation', async () => {
+    const view = renderLoadedReader();
+    const navigate = jest.fn().mockResolvedValue(undefined);
+    mockContext = {
+      ...mockContext,
+      nextChapter: makeChapter(2, true),
+      prevChapter: makeChapter(4, true),
+      navigateChapter: navigate,
+    };
+    view.rerender(ui());
+    post({ type: 'next', chapterId: 1, targetId: 3 });
+    post({ type: 'prev', chapterId: 3, targetId: 4 });
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => {
+      sendMessage({ type: 'next', chapterId: 1, targetId: 2 });
+      sendMessage({ type: 'next', chapterId: 1, targetId: 2 });
+    });
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('NEXT');
+    await postAsync({ type: 'prev', chapterId: 1, targetId: 4 });
+    expect(navigate).toHaveBeenLastCalledWith('PREV');
+  });
+
   beforeEach(() => {
+    Object.assign(mockTranslation, defaultTranslation);
     mockInstalledPlugins.length = 0;
     mockStoredReaderSettings = undefined;
     clearRecentNonFatalErrors();
@@ -268,6 +303,116 @@ describe('WebViewReader chapter changes', () => {
   afterEach(() => {
     mockStoredReaderSettings = undefined;
     clearRecentNonFatalErrors();
+  });
+
+  it('updates translation appearance live, with dual-only emphasis and independent alignment', () => {
+    Object.assign(mockTranslation, {
+      translateEnabled: true,
+      translateItalic: true,
+      translateUnderline: true,
+      translateColor: '#abcdef',
+    });
+    const view = renderLoadedReader();
+    const source = mockWebView.props!.source;
+    expect(source.html).toContain('"translationLanguage":"ar"');
+    expect(source.html).toContain('color: #abcdef !important');
+    expect(source.html).toContain('font-style: italic !important');
+    expect(source.html).toContain('text-decoration: underline !important');
+    mockTranslation.translateTextAlign = 'left';
+    view.rerender(ui());
+    expect(injected().at(-1)).toContain('text-align: left !important');
+    mockTranslation.translateMode = 'translated';
+    view.rerender(ui());
+    const script = injected().at(-1);
+    expect(script).toContain('setTranslationStyle');
+    expect(script).toContain('.original-text { display: none');
+    expect(script).toContain('color: var(--readerSettings-textColor)');
+    expect(script).not.toContain('#abcdef');
+    expect(script).not.toContain('italic');
+    expect(script).not.toContain('underline');
+    expect(mockWebView.props!.source).toBe(source);
+    expect(injected().some(code => code.includes('setChapter('))).toBe(false);
+  });
+
+  it('keeps custom snippets and dual-text styles on swaps and continuous append', async () => {
+    mockTranslation.translateEnabled = true;
+    const css = '.translated-text { padding: 4px; }';
+    const js = "html = html.replace('Hello', 'Welcome');";
+    mockStoredReaderSettings = {
+      codeSnippetsCSS: [
+        { active: true, name: 'Styling', lang: 'css', code: css },
+      ],
+      codeSnippetsJS: [
+        { active: true, name: 'Greeting', lang: 'js', code: js },
+      ],
+    };
+    const view = renderLoadedReader();
+    const source = mockWebView.props!.source;
+    expect(source.html).toContain(css);
+    expect(source.html).toContain(js);
+    expect(source.html).toContain('id="ln-translation-css"');
+    expect(source.html).not.toContain('.translated-text { display: none');
+    const html =
+      '<p class="original-text">Hello</p><p class="translated-text">مرحبا</p>';
+    goToChapter(view, makeChapter(2), html);
+    expect(
+      injected().some(
+        code =>
+          code.includes('window.reader.setChapter(') && code.includes('مرحبا'),
+      ),
+    ).toBe(true);
+    mockContext = {
+      ...mockContext,
+      loadChapterAfter: jest
+        .fn()
+        .mockResolvedValue({ chapter: makeChapter(3), html }),
+    };
+    view.rerender(ui());
+    await postAsync({ type: 'continuous-next', chapterId: 2 });
+    expect(
+      injected().some(
+        code =>
+          code.includes('window.continuousScroll?.append(') &&
+          code.includes('مرحبا'),
+      ),
+    ).toBe(true);
+    expect(mockWebView.props!.source).toBe(source);
+  });
+
+  it('upgrades original and appended text without replacing the page or navigating', async () => {
+    const view = renderLoadedReader();
+    const source = mockWebView.props!.source;
+    const html =
+      '<p class="original-text">First chapter</p><p class="translated-text">الأول</p>';
+    mockContext = {
+      ...mockContext,
+      chapterText: html,
+      loadChapterAfter: jest.fn().mockResolvedValue({
+        chapter: makeChapter(2),
+        html: 'Second',
+        translation: Promise.resolve('الثاني'),
+      }),
+    };
+    view.rerender(ui());
+    await postAsync({ type: 'continuous-next', chapterId: 1 });
+    const scripts = injected().join('\n');
+    expect(scripts).toContain('replaceTranslation?.(1,');
+    expect(scripts).toContain('الأول');
+    expect(scripts).toContain('replaceTranslation?.(2,');
+    expect(scripts).toContain('الثاني');
+    expect(scripts).not.toContain('window.reader.setChapter(');
+    expect(mockWebView.props!.source).toBe(source);
+  });
+
+  it('upgrades a ready preview while its images are still loading', () => {
+    setContext(makeChapter(1), '<p>First</p><img src="slow.jpg">');
+    const view = render(ui(), { wrapper: TestWrapper });
+    const source = mockWebView.props!.source;
+    post({ type: 'reader-ready', chapterId: 1 });
+    mockContext = { ...mockContext, chapterText: '<p>الأول</p>' };
+    view.rerender(ui());
+    expect(injected().join('\n')).toContain('replaceTranslation?.(1,');
+    expect(mockWebView.props!.source).toBe(source);
   });
 
   it('swaps the next chapter into the loaded page', () => {
@@ -283,6 +428,42 @@ describe('WebViewReader chapter changes', () => {
     );
     expect(swap).toContain('Second chapter');
     expect(swap).toContain('"id":2');
+  });
+
+  it('replays neighbours as soon as the reader is ready, before images finish loading', () => {
+    setContext(makeChapter(1), '<p>First</p><img src="slow.jpg">');
+    const view = render(ui(), { wrapper: TestWrapper });
+    mockContext = { ...mockContext, nextChapter: makeChapter(2) };
+    view.rerender(ui());
+    // Simulate a WebView that dropped every early injection.
+    mockInjectJavaScript.mockClear();
+    post({ type: 'reader-ready', chapterId: 99 });
+    expect(injected()).toEqual([]);
+    mockStoredReaderSettings = { textSize: 27 };
+    post({ type: 'reader-ready', chapterId: 1 });
+    expect(injected()[0]).toContain('setAdjacentChapters');
+    expect(injected()[0]).toContain('"chapterId":1');
+    expect(injected()[0]).toContain('"nextChapter":{"id":2');
+    expect(injected()[0]).toContain('setTranslationStyle');
+    expect(injected()[0]).toContain('"textSize":27');
+    act(() => mockWebView.props!.onLoadEnd());
+    expect(injected().at(-1)).toContain('"nextChapter":{"id":2');
+  });
+
+  it('restores already resolved neighbours in the swap itself, even for repeated chapter names', () => {
+    const view = renderLoadedReader();
+    setContext({ ...makeChapter(2), name: 'Chapter 1' }, '<p>Second</p>');
+    mockContext = { ...mockContext, nextChapter: makeChapter(3) };
+    view.rerender(ui());
+    const swap = injected().find(script =>
+      script.includes('window.reader.setChapter('),
+    )!;
+    expect(swap.indexOf('setAdjacentChapters')).toBeGreaterThan(
+      swap.indexOf('setChapter('),
+    );
+    expect(swap).toContain('"chapterId":2,"nextChapter":{"id":3');
+    post({ type: 'next' });
+    expect(mockContext.navigateChapter).toHaveBeenCalledWith('NEXT');
   });
 
   it('acts on chapter-shown only for the chapter on screen', () => {

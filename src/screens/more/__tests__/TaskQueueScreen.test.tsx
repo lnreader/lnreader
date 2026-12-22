@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { backgroundTasks } from '@services/backgroundTasks';
+import { gtxQueue } from '@services/translate/providers/gtxQueue';
 import TaskQueueScreen from '../TaskQueueScreen';
 
 const mockTaskQueue = [
@@ -178,6 +179,28 @@ jest.mock('react-native-paper', () => {
 });
 
 describe('TaskQueueScreen', () => {
+  it('offers a manual Google retry without pausing downloads', () => {
+    const canRetry = jest.spyOn(gtxQueue, 'canRetryNow').mockReturnValue(true);
+    const retry = jest.spyOn(gtxQueue, 'retryNow');
+    try {
+      render(
+        <TaskQueueScreen
+          navigation={{ goBack: jest.fn() } as never}
+          route={{} as never}
+        />,
+      );
+      fireEvent.press(
+        screen.getByRole('button', { name: 'translation.retryGoogle' }),
+      );
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect(backgroundTasks.pauseAll).not.toHaveBeenCalled();
+      expect(backgroundTasks.resumeAll).not.toHaveBeenCalled();
+    } finally {
+      canRetry.mockRestore();
+      retry.mockRestore();
+    }
+  });
+
   it('confirms before cancelling only the task selected by the user', () => {
     render(
       <TaskQueueScreen
@@ -186,6 +209,7 @@ describe('TaskQueueScreen', () => {
       />,
     );
 
+    expect(screen.queryByText('translation.retryGoogle')).toBeNull();
     const cancelButton = screen.getByRole('button', {
       name: 'Cancel Download: Second Novel',
     });

@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { useNovelRefresh } from '../useNovelRefresh';
 import { updateNovel } from '@services/updates/LibraryUpdateQueries';
@@ -71,6 +71,29 @@ describe('useNovelRefresh', () => {
     );
     expect(reloadNovel).toHaveBeenCalledTimes(1);
     expect(refetchLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests missing pages once when a continuous list is opened', async () => {
+    const { result } = renderHook(() =>
+      useNovelRefresh({
+        novel: { ...novel, totalPages: 3 },
+        downloadNewChapters: false,
+        refreshNovelMetadata: false,
+        showPaginatedChaptersAsOneList: true,
+        enqueue,
+        reloadNovel,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.updating).toBe(false));
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNovel).toHaveBeenCalledWith(
+      novel.pluginId,
+      novel.path,
+      novel.id,
+      expect.objectContaining({ fetchMissingPages: true }),
+    );
+    expect(reloadNovel).toHaveBeenCalledTimes(1);
   });
 
   it('does not refresh the library for a novel outside the library', async () => {

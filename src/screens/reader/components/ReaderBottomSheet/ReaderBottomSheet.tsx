@@ -16,6 +16,7 @@ import BottomSheet, {
   useTabScrollables,
 } from '@components/BottomSheet/BottomSheet';
 import { List, SwitchItem, TopTabBar } from '@components';
+import { ChapterTransition } from '../ChapterTransition';
 import {
   useAppSettings,
   useChapterGeneralSettings,
@@ -30,6 +31,7 @@ import ReaderTextAlignSelector from './ReaderTextAlignSelector';
 import ReaderValueChange from './ReaderValueChange';
 import ReaderFontPicker from './ReaderFontPicker';
 import TTSTab from './TTSTab';
+import TranslateTab from './TranslateTab';
 import { StringMap } from '@i18n/types';
 
 type TabViewLabelProps = {
@@ -155,14 +157,6 @@ const volumeButtonsPreferences: GeneralPreference[] = [
   },
 ];
 
-const scrollModePreferences: GeneralPreference[] = [
-  {
-    key: 'infiniteScroll',
-    label: 'infiniteScroll',
-    description: 'infiniteScrollDescription',
-  },
-];
-
 const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
   const theme = useTheme();
   const { setChapterGeneralSettings, ...settings } =
@@ -221,8 +215,7 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
           return (
             <React.Fragment key={item.key}>
               {renderPreference(item)}
-              {!settings.pageReader &&
-                scrollModePreferences.map(renderPreference)}
+              {!settings.pageReader && <ChapterTransition />}
             </React.Fragment>
           );
         }
@@ -234,12 +227,16 @@ const GeneralTab = React.memo(({ scrollRef }: TabProps) => {
 
 interface ReaderBottomSheetV2Props {
   bottomSheetRef: RefObject<BottomSheetRef | null>;
+  novel: { id: number; pluginId: string };
+  chapterId?: number;
+  getChapter: () => Promise<unknown>;
 }
 
 const routes = [
   { key: 'readerTab', title: getString('readerSettings.title') },
   { key: 'generalTab', title: getString('generalSettings') },
   { key: 'ttsTab', title: 'TTS' },
+  { key: 'translateTab', title: getString('translation.title') },
 ];
 
 const SNAP_POINTS = [360, 600];
@@ -248,6 +245,9 @@ const renderLazyPlaceholder = () => <View style={styles.flex} />;
 
 const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
   bottomSheetRef,
+  novel,
+  chapterId,
+  getChapter,
 }) => {
   const theme = useTheme();
   const { reduceAppAnimations = false } = useAppSettings();
@@ -266,11 +266,20 @@ const ReaderBottomSheetV2: React.FC<ReaderBottomSheetV2Props> = ({
           return <ReaderTab scrollRef={scrollRef} />;
         case 'generalTab':
           return <GeneralTab scrollRef={scrollRef} />;
+        case 'translateTab':
+          return (
+            <TranslateTab
+              scrollRef={scrollRef}
+              novel={novel}
+              chapterId={chapterId}
+              getChapter={getChapter}
+            />
+          );
         default:
           return <TTSTab scrollRef={scrollRef} />;
       }
     },
-    [register],
+    [register, novel, chapterId, getChapter],
   );
 
   const renderTabBar = useCallback(

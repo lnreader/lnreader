@@ -59,6 +59,7 @@ const getBootstrapKey = ({
   pluginId,
   novelPath,
   pageIndex,
+  showPaginatedChaptersAsOneList,
   settingsSort,
   settingsFilter,
   excludedScanlators,
@@ -66,6 +67,7 @@ const getBootstrapKey = ({
   pluginId: string;
   novelPath: string;
   pageIndex: number;
+  showPaginatedChaptersAsOneList: boolean;
   settingsSort: ChapterOrderKey;
   settingsFilter: ChapterFilterKey[];
   excludedScanlators?: string[];
@@ -74,6 +76,7 @@ const getBootstrapKey = ({
     pluginId,
     novelPath,
     pageIndex,
+    showPaginatedChaptersAsOneList,
     settingsSort,
     settingsFilter,
     excludedScanlators ?? [],
@@ -109,6 +112,9 @@ export type BootstrapServiceDependencies =
 
 export const createBootstrapService = (
   dependencies: Partial<BootstrapServiceDependencies> = {},
+  {
+    showPaginatedChaptersAsOneList = false,
+  }: { showPaginatedChaptersAsOneList?: boolean } = {},
 ) => {
   const deps: BootstrapServiceDependencies = {
     ...defaultBootstrapServiceDependencies,
@@ -128,6 +134,7 @@ export const createBootstrapService = (
         .filter((page): page is string => page !== null);
     }
 
+    if (showPaginatedChaptersAsOneList && tmpPages.length > 1) return [''];
     return tmpPages.length > 0 ? tmpPages : ['1'];
   };
 
@@ -242,11 +249,16 @@ export const createBootstrapService = (
           excludedScanlators,
         )) || [];
     } else if (settingsFilter.length === 0) {
-      const sourcePage = await deps.fetchPage(pluginId, novelPath, page);
+      const sourcePageNumber = page || '1';
+      const sourcePage = await deps.fetchPage(
+        pluginId,
+        novelPath,
+        sourcePageNumber,
+      );
       const sourceChapters = sourcePage.chapters.map(ch => {
         return {
           ...ch,
-          page,
+          page: sourcePageNumber,
         };
       });
       await deps.insertChapters(novel.id, sourceChapters);
@@ -304,7 +316,7 @@ export const createBootstrapService = (
   }) => {
     const page = pages[pageIndex];
     const nextBatch = batchInformation.batch + 1;
-    if (!novel || !page || nextBatch > batchInformation.total) {
+    if (!novel || page === undefined || nextBatch > batchInformation.total) {
       return;
     }
 
@@ -346,7 +358,7 @@ export const createBootstrapService = (
     excludedScanlators?: string[];
   }) => {
     const page = pages[pageIndex] ?? '1';
-    if (!novel || !page || targetBatch <= batchInformation.batch) {
+    if (!novel || targetBatch <= batchInformation.batch) {
       return;
     }
 
@@ -439,6 +451,7 @@ export const createBootstrapService = (
       pluginId,
       novelPath,
       pageIndex,
+      showPaginatedChaptersAsOneList,
       settingsSort,
       settingsFilter,
       excludedScanlators,
@@ -534,6 +547,7 @@ export const createBootstrapService = (
       const chapterCount =
         settingsFilter.length === 0 &&
         pages.length === 1 &&
+        page !== '' &&
         (!excludedScanlators || excludedScanlators.length === 0)
           ? (novel.totalChapters ?? 0)
           : deps.getChapterCountSync(

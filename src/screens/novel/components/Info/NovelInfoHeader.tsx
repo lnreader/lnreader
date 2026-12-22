@@ -277,7 +277,8 @@ const NovelInfoHeader = ({
         ) : (
           <>
             <NovelSummary
-              summary={novel.summary || getString('novelScreen.noSummary')}
+              key={novel.id}
+              summary={novel.summary ?? ''}
               isExpanded={!novel.inLibrary}
               theme={theme}
             />

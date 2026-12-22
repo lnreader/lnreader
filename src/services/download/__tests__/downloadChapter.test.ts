@@ -1,4 +1,6 @@
 import NativeFile from '@modules/native-file';
+import NativeBackgroundTasks from '@modules/native-background-tasks';
+import { OfflineError } from '@services/backgroundTasks/connectivity';
 import { getChapterDownloadCooldownMs } from '@hooks/persisted/useSettings';
 import { createPluginError } from '@plugins/helpers/pluginError';
 import { PluginError } from '@plugins/types';
@@ -7,9 +9,10 @@ import type {
   BackgroundTaskMetadata,
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
-import { sleep } from '@utils/sleep';
+import { backgroundDelay as sleep } from '@utils/backgroundDelay';
 import { downloadChapters } from '../downloadChapter';
 
+const mockInternet = jest.mocked(NativeBackgroundTasks.isInternetAvailable!);
 const mockParseChapter = jest.fn<Promise<string>, [string]>();
 
 jest.mock('@database/queries/ChapterQueries', () => ({
@@ -28,8 +31,8 @@ jest.mock('@plugins/helpers/fetch', () => ({ downloadFile: jest.fn() }));
 jest.mock('@plugins/pluginManager', () => ({
   getPlugin: () => ({ id: 'source', parseChapter: mockParseChapter }),
 }));
-jest.mock('@utils/sleep', () => ({
-  sleep: jest.fn().mockResolvedValue(undefined),
+jest.mock('@utils/backgroundDelay', () => ({
+  backgroundDelay: jest.fn().mockResolvedValue(undefined),
 }));
 
 const batch = {
@@ -126,6 +129,31 @@ describe('download rate-limit retry', () => {
     mockParseChapter.mockReset();
   });
 
+  it('checkpoints the original before a long source cooldown and keeps reporting progress', async () => {
+    jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(325_000);
+    mockParseChapter.mockResolvedValueOnce('<p>Chapter text</p>');
+    const report = jest.fn();
+    await downloadChapters(singleChapterBatch, report, setupContext());
+    expect(updateCheckpoint.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(sleep).mock.invocationCallOrder[0],
+    );
+    expect(jest.mocked(sleep).mock.calls.map(([ms]) => ms)).toEqual([
+      60_000, 60_000, 60_000, 60_000, 60_000, 25_000,
+    ]);
+    expect(report.mock.calls.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('keeps the transient network retry when fast download has no cooldown', async () => {
+    jest.mocked(getChapterDownloadCooldownMs).mockReturnValue(0);
+    mockParseChapter
+      .mockRejectedValueOnce(createPluginError(PluginError.NetworkError))
+      .mockResolvedValueOnce('<p>Chapter text</p>');
+    await downloadChapters(singleChapterBatch, jest.fn(), setupContext());
+    expect(mockParseChapter).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(1000, expect.anything());
+    expect(postWarning).not.toHaveBeenCalled();
+  });
+
   it('retries once after backoff on a 429 rate-limit error and saves clean checkpoint on success', async () => {
     mockParseChapter
       .mockRejectedValueOnce(
@@ -142,7 +170,7 @@ describe('download rate-limit retry', () => {
     ).resolves.toBeUndefined();
 
     expect(mockParseChapter).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(3500);
+    expect(sleep).toHaveBeenCalledWith(3500, expect.anything());
     expect(postWarning).not.toHaveBeenCalled();
     expect(updateCheckpoint).toHaveBeenCalledWith(
       JSON.stringify({ nextIndex: 1, failures: [] }),
@@ -166,7 +194,7 @@ describe('download rate-limit retry', () => {
     );
 
     expect(mockParseChapter).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(3500);
+    expect(sleep).toHaveBeenCalledWith(3500, expect.anything());
     expect(postWarning).toHaveBeenCalledTimes(1);
     expect(postWarning).toHaveBeenCalledWith(
       'Chapter download failed for Test Novel',
@@ -178,6 +206,37 @@ describe('download rate-limit retry', () => {
         failures: [`Chapter 1: ${PluginError.RateLimited}`],
       }),
     );
+  });
+
+  it('leaves a disconnected source at the current checkpoint for WorkManager', async () => {
+    mockInternet.mockResolvedValueOnce(false);
+    mockParseChapter.mockRejectedValue(
+      createPluginError(PluginError.NetworkError),
+    );
+    await expect(
+      downloadChapters(batch, jest.fn(), setupContext()),
+    ).rejects.toBeInstanceOf(OfflineError);
+    expect(updateCheckpoint).not.toHaveBeenCalled();
+    expect(postWarning).not.toHaveBeenCalled();
+    expect(mockParseChapter).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('reports a storage failure even when the connection drops after fetching', async () => {
+    mockParseChapter.mockResolvedValueOnce('<p>Chapter text</p>');
+    jest
+      .mocked(NativeFile.writeFile)
+      .mockRejectedValueOnce(new Error('Disk full'));
+    await mockInternet.withImplementation(
+      async () => false,
+      async () => {
+        await expect(
+          downloadChapters(singleChapterBatch, jest.fn(), setupContext()),
+        ).rejects.toThrow('Disk full');
+      },
+    );
+    expect(postWarning).toHaveBeenCalledTimes(1);
+    expect(mockParseChapter).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry on ordinary non-rate-limit errors', async () => {

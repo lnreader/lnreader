@@ -56,7 +56,8 @@ export function NovelContextProvider({ children, route }: Props) {
   const { path = '', pluginId = '' } = params.novel ?? params;
 
   const { switchNovelToLibrary } = useLibraryActions();
-  const { defaultChapterSort } = useAppSettings();
+  const { defaultChapterSort, showPaginatedChaptersAsOneList } =
+    useAppSettings();
 
   const novelStore = useMemo(
     () =>
@@ -65,9 +66,17 @@ export function NovelContextProvider({ children, route }: Props) {
         pluginId,
         novel: initialNovel,
         defaultChapterSort,
+        showPaginatedChaptersAsOneList,
         switchNovelToLibrary,
       }),
-    [defaultChapterSort, initialNovel, path, pluginId, switchNovelToLibrary],
+    [
+      defaultChapterSort,
+      initialNovel,
+      path,
+      pluginId,
+      showPaginatedChaptersAsOneList,
+      switchNovelToLibrary,
+    ],
   );
 
   useEffect(() => {

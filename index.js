@@ -13,7 +13,7 @@ AppRegistry.registerHeadlessTask(
   () => runHeadlessBackgroundTask,
 );
 // iOS runs tasks in the app process
-registerInProcessTaskRunner(taskId => runHeadlessBackgroundTask({ taskId }));
+registerInProcessTaskRunner(runHeadlessBackgroundTask);
 
 const isRTL = i18n.locale.startsWith('ar') || i18n.locale.startsWith('he');
 I18nManager.allowRTL(isRTL);

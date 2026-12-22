@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools">
 
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
   <application>
     <service
       android:name="expo.modules.nativebackgroundtasks.LNReaderHeadlessTaskService"

@@ -13,6 +13,11 @@ import ExportNovelAsEpubButton from './ExportNovelAsEpubButton';
 import { NovelInfo } from '@database/types';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { MaterialDesignIconName } from '@type/icon';
+import { useTranslateSettings } from '@hooks/persisted';
+import {
+  LanguagePickerModal,
+  LANGUAGES,
+} from '@components/translation/TranslationOptions';
 import { NOVEL_APPBAR_HEIGHT } from '../novelLayout';
 
 const NovelAppbarAction = memo(
@@ -109,6 +114,8 @@ const NovelAppbar = ({
   showJumpToChapterModal,
   headerOpacity,
   hideActions = false,
+  translateChapters,
+  clearNovelTranslations,
 }: {
   novel: NovelInfo | undefined;
   theme: ThemeColors;
@@ -125,7 +132,12 @@ const NovelAppbar = ({
   showJumpToChapterModal: (arg: boolean) => void;
   headerOpacity: SharedValue<number>;
   hideActions?: boolean;
+  translateChapters: (amount: 'all' | 'unread') => void;
+  clearNovelTranslations: () => void;
 }) => {
+  const { translateEnabled, translateTargetLanguage, setTranslateSettings } =
+    useTranslateSettings();
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const headerOpacityStyle = useAnimatedStyle(() => {
     const backgroundColor = interpolateColor(
       headerOpacity.value,
@@ -218,6 +230,40 @@ const NovelAppbar = ({
       },
     );
 
+    if (translateEnabled) {
+      items.push(
+        {
+          label: getString('novelScreen.translateAll'),
+          onPress: () => translateChapters('all'),
+        },
+        {
+          label: getString('novelScreen.translateUnread'),
+          onPress: () => translateChapters('unread'),
+        },
+        {
+          label: getString('novelScreen.removeTranslations'),
+          onPress: clearNovelTranslations,
+        },
+        {
+          label: getString('translation.translateTo', {
+            language:
+              LANGUAGES.find(l => l.code === translateTargetLanguage)?.label ||
+              translateTargetLanguage.toUpperCase(),
+          }),
+          onPress: () => setLanguageModalVisible(true),
+        },
+        {
+          label: getString('translation.disableTranslation'),
+          onPress: () => setTranslateSettings({ translateEnabled: false }),
+        },
+      );
+    } else {
+      items.push({
+        label: getString('translation.enableTranslation'),
+        onPress: () => setTranslateSettings({ translateEnabled: true }),
+      });
+    }
+
     return items;
   }, [
     editCategories,
@@ -227,6 +273,11 @@ const NovelAppbar = ({
     setCustomNovelCover,
     shareNovel,
     showEditInfoModal,
+    translateEnabled,
+    translateTargetLanguage,
+    setTranslateSettings,
+    translateChapters,
+    clearNovelTranslations,
   ]);
 
   const openDlMenu = useCallback(() => showDownloadMenu(true), []);
@@ -245,58 +296,68 @@ const NovelAppbar = ({
   );
 
   return (
-    <Animated.View
-      exiting={SlideOutUp.duration(250)}
-      style={headerOpacityStyle}
-    >
-      <Appbar.Header style={styles.header} theme={headerTheme}>
-        <Appbar.BackAction onPress={goBack} />
+    <>
+      <Animated.View
+        exiting={SlideOutUp.duration(250)}
+        style={headerOpacityStyle}
+      >
+        <Appbar.Header style={styles.header} theme={headerTheme}>
+          <Appbar.BackAction onPress={goBack} />
 
-        {hideActions ? null : (
-          <View style={styles.row}>
-            <ExportNovelAsEpubButton
-              novel={novel}
-              renderIcon={renderExportIcon}
-            />
-            <NovelAppbarAction
-              theme={theme}
-              icon="book-search-outline"
-              onPress={openJumpToChapter}
-            />
-            {!isLocal ? (
-              <Menu
+          {hideActions ? null : (
+            <View style={styles.row}>
+              <ExportNovelAsEpubButton
+                novel={novel}
+                renderIcon={renderExportIcon}
+              />
+              <NovelAppbarAction
                 theme={theme}
-                visible={downloadMenu}
-                onDismiss={closeDlMenu}
+                icon="book-search-outline"
+                onPress={openJumpToChapter}
+              />
+              {!isLocal ? (
+                <Menu
+                  theme={theme}
+                  visible={downloadMenu}
+                  onDismiss={closeDlMenu}
+                  anchor={
+                    <Appbar.Action
+                      theme={appbarTheme}
+                      icon="download-outline"
+                      onPress={openDlMenu}
+                      size={26}
+                    />
+                  }
+                  items={downloadMenuItems}
+                />
+              ) : null}
+              <Menu
+                visible={extraMenu}
+                onDismiss={closeExtraMenu}
                 anchor={
                   <Appbar.Action
                     theme={appbarTheme}
-                    icon="download-outline"
-                    onPress={openDlMenu}
-                    size={26}
+                    icon="dots-vertical"
+                    onPress={openExtraMenu}
+                    size={24}
                   />
                 }
-                items={downloadMenuItems}
+                theme={theme}
+                items={extraMenuItems}
               />
-            ) : null}
-            <Menu
-              visible={extraMenu}
-              onDismiss={closeExtraMenu}
-              anchor={
-                <Appbar.Action
-                  theme={appbarTheme}
-                  icon="dots-vertical"
-                  onPress={openExtraMenu}
-                  size={24}
-                />
-              }
-              theme={theme}
-              items={extraMenuItems}
-            />
-          </View>
-        )}
-      </Appbar.Header>
-    </Animated.View>
+            </View>
+          )}
+        </Appbar.Header>
+      </Animated.View>
+      <LanguagePickerModal
+        visible={languageModalVisible}
+        onDismiss={() => setLanguageModalVisible(false)}
+        currentLanguage={translateTargetLanguage}
+        onSelect={code =>
+          setTranslateSettings({ translateTargetLanguage: code })
+        }
+      />
+    </>
   );
 };
 

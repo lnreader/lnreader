@@ -21,6 +21,9 @@ data class BackgroundTaskEntity(
     val updatedAt: Long,
 )
 
+val BackgroundTaskEntity.resumable: Boolean
+    get() = type == "DOWNLOAD_CHAPTER" || type == "TRANSLATE_NOVEL"
+
 object BackgroundTaskState {
     const val QUEUED = "queued"
     const val RUNNING = "running"
@@ -31,3 +34,7 @@ object BackgroundTaskState {
 
     val active = listOf(QUEUED, RUNNING, PAUSED)
 }
+
+fun BackgroundTaskEntity.canReclaim(requestId: String): Boolean =
+    resumable && workId == requestId && state == BackgroundTaskState.RUNNING &&
+        !TaskExecutionRegistry.isActive(id)

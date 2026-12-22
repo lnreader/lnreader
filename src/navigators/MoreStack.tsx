@@ -18,6 +18,7 @@ import RespositorySettings from '@screens/settings/SettingsRepositoryScreen/Sett
 import LibrarySettings from '@screens/settings/SettingsLibraryScreen/SettingsLibraryScreen';
 import StatsScreen from '@screens/StatsScreen/StatsScreen';
 import GenreTaxonomyScreen from '@screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen';
+import SettingsTranslateScreen from '../screens/settings/SettingsTranslateScreen';
 import { MoreStackParamList, SettingsStackParamList } from './types';
 import { useAppSettings, useTheme } from '@hooks/persisted';
 
@@ -31,6 +32,7 @@ const SettingsStack = () => {
 
   return (
     <Stack.Navigator
+      id="SettingsStack"
       screenOptions={{
         animation: reduceAppAnimations ? 'none' : undefined,
         contentStyle: { backgroundColor: theme.background },
@@ -52,6 +54,10 @@ const SettingsStack = () => {
       <Stack.Screen name="CustomCode" component={SettingsCustomCode} />
       <Stack.Screen name="CodeSnippets" component={CodeSnippetsScreen} />
       <Stack.Screen name="GenreTaxonomy" component={GenreTaxonomyScreen} />
+      <Stack.Screen
+        name="TranslateSettings"
+        component={SettingsTranslateScreen}
+      />
     </Stack.Navigator>
   );
 };
@@ -61,6 +67,7 @@ const MoreStack = () => {
 
   return (
     <Stack.Navigator
+      id="MoreStack"
       screenOptions={{
         animation: 'none',
         contentStyle: { backgroundColor: theme.background },

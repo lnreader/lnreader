@@ -21,6 +21,7 @@ interface Props {
   path: string;
   novel?: NovelInfo;
   defaultChapterSort: ChapterOrderKey;
+  showPaginatedChaptersAsOneList?: boolean;
   switchNovelToLibrary: (
     novelPath: string,
     pluginId: string,
@@ -30,6 +31,7 @@ interface Props {
 export function createStore({
   novel,
   defaultChapterSort,
+  showPaginatedChaptersAsOneList,
   path,
   pluginId,
   switchNovelToLibrary,
@@ -44,7 +46,10 @@ export function createStore({
     ...novelPersistence.readSettings(persistenceInput),
   };
 
-  const bootstrapService = createBootstrapService();
+  const bootstrapService = createBootstrapService(
+    {},
+    { showPaginatedChaptersAsOneList },
+  );
   let chapterRequestVersion = 0;
   const chapterRequestCoordinator = {
     current: () => chapterRequestVersion,

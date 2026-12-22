@@ -10,6 +10,7 @@ import Animated, {
 import { useChapterContext } from '../ChapterContext';
 import { useTheme } from '@hooks/persisted';
 import { useNovelLayout } from '@screens/novel/NovelContext';
+import NextTranslationStatus from './NextTranslationStatus';
 
 interface ChapterFooterProps {
   openReaderSheet: () => void;
@@ -40,33 +41,35 @@ const createEntering = (navigationBarHeight: number) => () => {
   return { initialValues, animations };
 };
 
-const createExiting = (navigationBarHeight: number) => () => {
-  'worklet';
-  const animations = {
-    transform: [
-      {
-        translateY: withTiming(64 + navigationBarHeight, {
-          duration: 250,
-          easing: fastOutSlowIn,
-          reduceMotion: ReduceMotion.System,
-        }),
-      },
-    ],
-    opacity: withTiming(0, { duration: 150 }),
+const createExiting =
+  (navigationBarHeight: number, hasStatus: boolean) => () => {
+    'worklet';
+    const animations = {
+      transform: [
+        {
+          translateY: withTiming((hasStatus ? 116 : 64) + navigationBarHeight, {
+            duration: 250,
+            easing: fastOutSlowIn,
+            reduceMotion: ReduceMotion.System,
+          }),
+        },
+      ],
+      opacity: withTiming(0, { duration: 150 }),
+    };
+    const initialValues = {
+      transform: [{ translateY: 0 }],
+      opacity: 1,
+    };
+    return { initialValues, animations };
   };
-  const initialValues = {
-    transform: [{ translateY: 0 }],
-    opacity: 1,
-  };
-  return { initialValues, animations };
-};
 
 const ChapterFooter = ({
   openReaderSheet,
   scrollToStart,
   openDrawer,
 }: ChapterFooterProps) => {
-  const { nextChapter, prevChapter, navigateChapter } = useChapterContext();
+  const { novel, nextChapter, prevChapter, navigateChapter, readAhead } =
+    useChapterContext();
   const theme = useTheme();
   const rippleConfig = {
     color: theme.rippleColor,
@@ -89,9 +92,10 @@ const ChapterFooter = ({
     () => createEntering(navigationBarHeight),
     [navigationBarHeight],
   );
+  const hasStatus = !!(readAhead && nextChapter);
   const exiting = useMemo(
-    () => createExiting(navigationBarHeight),
-    [navigationBarHeight],
+    () => createExiting(navigationBarHeight, hasStatus),
+    [navigationBarHeight, hasStatus],
   );
 
   return (
@@ -100,6 +104,13 @@ const ChapterFooter = ({
       exiting={exiting}
       style={[styles.footer, style]}
     >
+      {readAhead && nextChapter && (
+        <NextTranslationStatus
+          key={nextChapter.id}
+          novel={novel}
+          chapter={nextChapter}
+        />
+      )}
       <View style={styles.buttonsContainer}>
         <Pressable
           android_ripple={rippleConfig}

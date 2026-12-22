@@ -57,7 +57,13 @@ window.reader = new (function () {
   this.strings = strings;
 
   /** Called by the app once the neighbouring chapters have been resolved. */
-  this.setAdjacentChapters = ({ nextChapter, prevChapter, strings: texts }) => {
+  this.setAdjacentChapters = ({
+    chapterId,
+    nextChapter,
+    prevChapter,
+    strings: texts,
+  }) => {
+    if (chapterId != null && chapterId !== this.chapter.id) return;
     this.nextChapter = nextChapter ?? undefined;
     this.prevChapter = prevChapter ?? undefined;
     Object.assign(this.strings, texts);
@@ -83,6 +89,98 @@ window.reader = new (function () {
    * current chapter in it.
    */
   this.hostSegment = this.segments[0];
+  let translationLanguage = initialReaderConfig.translationLanguage || '';
+  // Older cached chapters use dir="auto", which misclassifies paragraphs that
+  // start with a Latin name. Keep direction local to each translated block.
+  this.applyTranslationLanguage = element => {
+    if (!translationLanguage) return;
+    const language = translationLanguage.replace(/_/g, '-');
+    const rtl = /^(ar|fa|he|iw|ur|ps|sd|ug|yi)(-|$)/i.test(language);
+    for (const block of element.querySelectorAll('.translated-text')) {
+      block.lang = language;
+      block.dir = rtl ? 'rtl' : 'ltr';
+    }
+  };
+  this.applyTranslationLanguage(this.chapterElement);
+
+  const refreshTypography = () => {
+    // The initial derive runs before the reader has finished constructing.
+    if (!window.reader) return;
+    if (this.generalSettings.val.pageReader) {
+      schedulePageCalculation();
+    } else {
+      // Scroll progress and the seekbar both use the measured chapter height.
+      this.refresh();
+      window.dispatchEvent(new Event('reader-position-restored'));
+    }
+  };
+
+  let searchScope = 'both';
+  let speechScope = 'both';
+  this.acceptsText = (element, forSpeech) => {
+    if (element.closest('script, style, [hidden]')) return false;
+    const block = element.closest('.original-text, .translated-text');
+    if (!block) return true; // An untranslated fallback stays usable offline.
+    const scope = forSpeech ? speechScope : searchScope;
+    const original = block.classList.contains('original-text');
+    return (
+      (scope === 'both' || scope === (original ? 'original' : 'translation')) &&
+      getComputedStyle(block).display !== 'none'
+    );
+  };
+  this.setTranslationStyle = (
+    css,
+    language,
+    search = 'both',
+    speech = 'both',
+  ) => {
+    const style = document.getElementById('ln-translation-css');
+    if (!style) return;
+    const changed =
+      style.textContent !== css || language !== translationLanguage;
+    const visibilityChanged =
+      language !== translationLanguage ||
+      style.textContent.includes('.original-text') !==
+        css.includes('.original-text');
+    const refreshSearch = visibilityChanged || search !== searchScope;
+    const refreshSpeech = visibilityChanged || speech !== speechScope;
+    searchScope = search;
+    speechScope = speech;
+    if (refreshSpeech && window.tts?.started) tts.stop();
+    const updateSearch = () => {
+      if (!refreshSearch || !window.readerSearch) return;
+      readerSearch.invalidateCache();
+      if (readerSearch.query) readerSearch.search(readerSearch.query);
+    };
+    if (!changed) return updateSearch();
+    // Switching between dual and translated-only can halve the document height.
+    // Anchor to the translation that remains visible in both views.
+    const current =
+      !this.generalSettings.val.pageReader &&
+      document
+        .elementFromPoint?.(innerWidth / 2, innerHeight / 3)
+        ?.closest('.original-text, .translated-text');
+    const anchor =
+      current && current.matches('.original-text')
+        ? current.nextElementSibling
+        : current;
+    const top = anchor && anchor.getBoundingClientRect().top;
+    if (translationLanguage !== language) {
+      translationLanguage = language;
+      for (const segment of this.segments) {
+        this.applyTranslationLanguage(segment.element);
+      }
+    }
+    style.textContent = css;
+    updateSearch();
+    refreshTypography();
+    if (anchor && anchor.getClientRects().length) {
+      window.scrollBy({
+        top: anchor.getBoundingClientRect().top - top,
+        behavior: 'instant',
+      });
+    }
+  };
   Object.defineProperty(this, 'rawHTML', {
     get: () => this.segments[0].rawHTML,
     set: value => {
@@ -164,13 +262,19 @@ window.reader = new (function () {
       '--readerSettings-textAlign',
       settings.textAlign,
     );
+    // Treat the reader's default left alignment as the start of an RTL line.
+    // An explicit translation alignment in ln-translation-css still wins.
+    document.documentElement.style.setProperty(
+      '--readerSettings-rtlTextAlign',
+      settings.textAlign === 'left' ? 'right' : settings.textAlign,
+    );
     document.documentElement.style.setProperty(
       '--readerSettings-lineHeight',
       settings.lineHeight,
     );
     document.documentElement.style.setProperty(
       '--readerSettings-fontFamily',
-      settings.fontFamily,
+      settings.fontFamily || 'sans-serif',
     );
     if (settings.fontFamily && settings.fontFamily !== loadedFontFamily) {
       loadedFontFamily = settings.fontFamily;
@@ -181,14 +285,17 @@ window.reader = new (function () {
         .load()
         .then(function (loadedFont) {
           document.fonts.add(loadedFont);
-          schedulePageCalculation();
+          refreshTypography();
+        })
+        .catch(() => {
+          // The system fallback remains usable when the font is unavailable.
         });
     } else if (!settings.fontFamily && loadedFontFamily) {
       loadedFontFamily = '';
       // have no affect with a font declared in head
       document.fonts.forEach(fontFace => document.fonts.delete(fontFace));
     }
-    schedulePageCalculation();
+    refreshTypography();
   });
 
   document.onscrollend = () => {
@@ -252,6 +359,11 @@ window.tts = new (function () {
 
   this.readable = element => {
     const ele = element ?? this.currentElement;
+    if (reader.acceptsText?.(ele, true) === false) return false;
+    // A cell or paragraph can contain both sides as inline spans. It must
+    // never be queued as a single utterance across the two languages.
+    if (ele.querySelector?.('.original-text, .translated-text')) return false;
+    if (ele.matches?.('.original-text, .translated-text')) return true;
     if (
       ele.nodeName !== 'SPAN' &&
       this.readableNodeNames.includes(ele.nodeName)
@@ -439,7 +551,9 @@ window.tts = new (function () {
     const readableEntries = this.getAllReadableElements(reader.chapterElement)
       .map(readableElement => ({
         element: readableElement,
-        text: this.normalizeText(readableElement.innerText),
+        text: this.normalizeText(
+          readableElement.innerText ?? readableElement.textContent,
+        ),
       }))
       .filter(entry => !!entry.text);
     this.allReadableElements = readableEntries.map(entry => entry.element);
@@ -489,6 +603,19 @@ window.tts = new (function () {
     this.totalElements = 0;
     this.allReadableElements = [];
     this.textQueue = [];
+    const segment = reader.segments?.find(
+      item => item.element === reader.chapterElement,
+    );
+    if (segment?.pendingTranslation) {
+      const html = segment.pendingTranslation;
+      const chapter = segment.chapter;
+      segment.pendingTranslation = undefined;
+      queueMicrotask(() => {
+        if (segment.chapter === chapter && reader.segments.includes(segment)) {
+          reader.replaceTranslation(chapter.id, html);
+        }
+      });
+    }
     const playPauseButton = document.getElementById('TTS-PlayPause');
     if (playPauseButton) playPauseButton.innerHTML = resumeIcon;
     const progress = document.getElementById('TTS-Progress');
@@ -841,11 +968,16 @@ window.pageReader = new (function () {
       return;
     }
     if (reader.generalSettings.val.pageReader) {
-      const ratio = Math.min(
-        0.99,
-        (window.scrollY + reader.layoutHeight - reader.chapterTop) /
-          reader.chapterHeight,
-      );
+      // A pending translation can grow the page count before the frame
+      // runs. Anchor the start to page one, even for a short preview.
+      const ratio =
+        window.scrollY <= reader.chapterTop
+          ? 0
+          : Math.min(
+              0.99,
+              (window.scrollY + reader.layoutHeight - reader.chapterTop) /
+                reader.chapterHeight,
+            );
       window.continuousScroll.collapse();
       document.body.classList.add('page-reader');
       requestAnimationFrame(() => this.repaginate(ratio));
@@ -919,6 +1051,7 @@ window.continuousScroll = new (function () {
     const segment = reader.segments[index];
     reader.chapter = segment.chapter;
     reader.chapterElement = segment.element;
+    reader.setAdjacentChapters({ chapterId: segment.chapter.id });
     if (tts.started) {
       tts.reset();
     }
@@ -1087,12 +1220,21 @@ window.continuousScroll = new (function () {
     reader.refresh();
   };
 
+  let wasContinuous = false;
   van.derive(() => {
     // Turned on at the end of a chapter there is nothing left to scroll, which
     // is otherwise what asks for the next chapter.
     if (reader.generalSettings.val.infiniteScroll) {
       requestAnimationFrame(() => this.update());
+    } else if (wasContinuous && !reader.generalSettings.val.pageReader) {
+      // Keep the visible chapter and reading position when changing modes.
+      const offset = window.scrollY - reader.chapterTop;
+      this.collapse();
+      window.scrollTo({ top: Math.max(0, offset), behavior: 'instant' });
+      window.readerSearch?.invalidateCache();
+      if (window.tts?.started) tts.stop();
     }
+    wasContinuous = Boolean(reader.generalSettings.val.infiniteScroll);
   });
 
   // The document can be rebuilt (for example after a theme change) while a
@@ -1241,6 +1383,7 @@ function showChapter(
   { initial = false } = {},
 ) {
   const generation = ++chapterGeneration;
+  reader.cancelEdgeSwipe?.();
   cancelPendingLayoutWork();
   restoredScrollTop = null;
   positionRestored = false;
@@ -1278,6 +1421,7 @@ function showChapter(
     // Restore as soon as the chapter itself is parsed and styled. Waiting for
     // `load` means waiting for every image in the chapter, which can take
     // seconds - the reader would sit at the top of the chapter until then.
+    reader.post({ type: 'reader-ready', chapterId: chapter.id });
     restoreReadingPosition();
     return;
   }
@@ -1329,6 +1473,80 @@ reader.setChapter = payload => {
   } catch (e) {
     reportChapterSwapFailure(payload?.chapter?.id, e);
   }
+};
+
+// Replace a preview without rebuilding the reader or discarding other
+// chapters. Translation can arrive after the user has scrolled past it.
+reader.replaceTranslation = (chapterId, html) => {
+  const segment = reader.segments.find(item => item.chapter.id === chapterId);
+  if (!segment || segment.rawHTML === html) return;
+  const active = segment.element === reader.chapterElement;
+  if (active && window.tts?.started) {
+    // The speech queue holds DOM nodes. Let it finish before replacing them.
+    segment.pendingTranslation = html;
+    return;
+  }
+
+  const paged = reader.generalSettings.val.pageReader;
+  const scroll = window.scrollY;
+  const element = segment.element;
+  const before = element.getBoundingClientRect();
+  const activeTop = reader.chapterElement.getBoundingClientRect().top;
+  const paragraph =
+    active && !paged && scroll > 0
+      ? document
+          .elementFromPoint?.(innerWidth / 2, innerHeight / 3)
+          ?.closest('p,li,h1,h2,h3,h4,h5,h6,blockquote')
+      : null;
+  const text =
+    paragraph && element.contains(paragraph) && paragraph.textContent.trim();
+  const top = text && paragraph.getBoundingClientRect().top;
+
+  segment.rawHTML = html;
+  reader.renderChapterHTML(segment);
+  try {
+    window.lnApplyCustomJS?.(element, segment.chapter);
+  } catch (e) {
+    console.error(e);
+  }
+  reader.refresh();
+  if (active) {
+    window.readerSearch?.invalidateCache();
+    if (window.readerSearch?.query) {
+      readerSearch.search(readerSearch.query, readerSearch.index);
+    }
+  }
+  if (paged) {
+    pageReader.repaginate(pageReader.page.val === 0 ? 0 : undefined);
+    return;
+  }
+
+  // Prefer the paragraph under the reader's eyes. With translated-only mode
+  // its visible neighbour is the anchor. Bare text falls back to a ratio.
+  let offset = reader.chapterElement.getBoundingClientRect().top - activeTop;
+  if (active && scroll > 0 && before.height > 0) {
+    // Repeated lines have no unique anchor. Keep relative progress instead
+    // of jumping to the first occurrence, which may be many pages away.
+    const matches = text
+      ? Array.from(element.querySelectorAll('.original-text')).filter(
+          node => node.textContent.trim() === text,
+        )
+      : [];
+    let anchor = matches.length === 1 ? matches[0] : null;
+    if (anchor && !anchor.getClientRects().length) {
+      anchor = anchor.nextElementSibling;
+    }
+    const after = element.getBoundingClientRect();
+    offset =
+      anchor && anchor.getClientRects().length
+        ? anchor.getBoundingClientRect().top - top
+        : after.top - before.top * (after.height / before.height);
+  }
+  if (offset && positionRestored) {
+    window.scrollTo({ top: Math.max(0, scroll + offset), behavior: 'instant' });
+  }
+  window.dispatchEvent(new Event('reader-position-restored'));
+  window.continuousScroll.update();
 };
 
 const showInitialChapter = () =>
@@ -1455,8 +1673,135 @@ window.addEventListener('load', () => {
 (function () {
   this.initialX = null;
   this.initialY = null;
+  let pull;
+  let preview;
+  let lockedUntil = 0;
+  const swipeMode = () => {
+    const settings = reader.generalSettings.val;
+    return (
+      settings.swipeChapterAtEdge &&
+      !settings.infiniteScroll &&
+      !settings.pageReader
+    );
+  };
+  const atBottom = () =>
+    window.scrollY + window.innerHeight >=
+    Math.max(
+      reader.chapterHeight,
+      (document.scrollingElement || document.documentElement).scrollHeight,
+    ) -
+      2;
+  const cancelPull = () => {
+    pull = undefined;
+    preview?.remove();
+    preview = undefined;
+  };
+  reader.cancelEdgeSwipe = cancelPull;
+  const startPull = e => {
+    cancelPull();
+    if (
+      !swipeMode() ||
+      Date.now() < lockedUntil ||
+      e.touches.length !== 1 ||
+      !reader.selection.isCollapsed ||
+      window.visualViewport?.scale > 1 ||
+      e.target.closest(
+        'a, button, input, textarea, select, img, video, audio, [contenteditable], #TTS-Controller, [id^="scrollbar"], #text-selection-ui',
+      )
+    )
+      return;
+    const prev = window.scrollY <= 2 && reader.prevChapter;
+    const next = atBottom() && reader.nextChapter;
+    if (!prev && !next) return;
+    // A scroll that merely reaches the edge cannot turn the chapter.
+    const touch = e.touches[0];
+    pull = {
+      prev,
+      next,
+      generation: chapterGeneration,
+      x: touch.screenX,
+      y: touch.screenY,
+      threshold: Math.max(72, Math.min(116, window.innerHeight * 0.12)),
+    };
+  };
+  const updatePull = (e, touch) => {
+    if (!pull) return;
+    const dx = Math.abs(touch.screenX - pull.x);
+    const dy = touch.screenY - pull.y;
+    if (Math.max(Math.abs(dy), dx) < 8 && !preview) return;
+    const next = dy < 0;
+    const target = next ? pull.next : pull.prev;
+    if (
+      !swipeMode() ||
+      !reader.selection.isCollapsed ||
+      pull.generation !== chapterGeneration ||
+      !target ||
+      Math.abs(dy) < Math.max(8, dx * 2) ||
+      (next ? !atBottom() : window.scrollY > 2) ||
+      (next ? reader.nextChapter : reader.prevChapter)?.id !== target.id ||
+      (pull.direction && pull.direction !== (next ? 'next' : 'prev'))
+    )
+      return cancelPull();
+    if (e.cancelable) e.preventDefault();
+    pull.direction = next ? 'next' : 'prev';
+    pull.ready = Math.abs(dy) >= pull.threshold;
+    if (!preview) {
+      preview = document.createElement('div');
+      preview.className = 'chapter-swipe-preview ' + pull.direction;
+      const title = document.createElement('strong');
+      title.dir = 'auto';
+      title.textContent = target.name;
+      preview.append(
+        document.createElement('span'),
+        title,
+        document.createElement('div'),
+      );
+      document.body.append(preview);
+    }
+    preview.firstChild.textContent = pull.ready
+      ? reader.strings.releaseChapter
+      : next
+        ? reader.strings.swipeNext
+        : reader.strings.swipePrevious;
+    preview.lastChild.style.transform =
+      'scaleX(' + Math.min(1, Math.abs(dy) / pull.threshold) + ')';
+  };
+  const movePull = e => {
+    if (e.touches.length !== 1) return cancelPull();
+    updatePull(e, e.touches[0]);
+  };
+  const endPull = e => {
+    if (preview && !e.touches.length) {
+      updatePull(e, e.changedTouches[0]);
+      if (pull?.ready) {
+        lockedUntil = Date.now() + 650;
+        pageReader.ignoreClickUntil = lockedUntil;
+        reader.post({
+          type: pull.direction,
+          chapterId: reader.chapter.id,
+          targetId: (pull.direction === 'next' ? pull.next : pull.prev).id,
+        });
+      }
+    }
+    cancelPull();
+  };
+  // Listen on the body so a pull can also start in the footer or on a short
+  // chapter. Only intercept vertical motion while an edge pull is possible.
+  van.derive(() => {
+    cancelPull();
+    const method = swipeMode() ? 'addEventListener' : 'removeEventListener';
+    document.body[method]('touchstart', startPull, { passive: true });
+    document.body[method]('touchmove', movePull, { passive: false });
+    document.body[method]('touchend', endPull);
+    document.body[method]('touchcancel', cancelPull);
+  });
+  window.addEventListener('blur', cancelPull);
 
   const onTouchStart = e => {
+    if (e.touches?.length > 1) {
+      this.initialX = null;
+      return;
+    }
     this.initialX = e.changedTouches[0].screenX;
     this.initialY = e.changedTouches[0].screenY;
   };
@@ -1475,6 +1820,7 @@ window.addEventListener('load', () => {
   };
 
   const onTouchEnd = e => {
+    if (this.initialX === null) return;
     const diffX = e.changedTouches[0].screenX - this.initialX;
     const diffY = e.changedTouches[0].screenY - this.initialY;
     if (reader.generalSettings.val.pageReader) {
@@ -1499,6 +1845,7 @@ window.addEventListener('load', () => {
       return;
     }
     if (
+      !swipeMode() &&
       diffY > 80 &&
       Math.abs(diffY) > Math.abs(diffX) * 2 &&
       window.scrollY <= 0
@@ -1582,6 +1929,7 @@ var textOptions = (function () {
       return false;
     }
     segment.element.innerHTML = html;
+    reader.applyTranslationLanguage(segment.element);
     segment.appliedHTML = html;
     return true;
   };

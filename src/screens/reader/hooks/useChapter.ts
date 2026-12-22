@@ -41,6 +41,15 @@ import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
 import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 import useTimeTracking from './useTimeTracking';
 import { useEventListener } from 'expo';
+import {
+  useReaderTranslation,
+  type ChapterContent,
+  type ChapterLoad,
+} from './useReaderTranslation';
+import {
+  isOffline,
+  observeInternet,
+} from '@services/backgroundTasks/connectivity';
 import { useIsFocused } from '@react-navigation/native';
 
 type AdjacentChapters = [
@@ -83,6 +92,8 @@ export default function useChapter(
   const [documentChapter, setDocumentChapter] = useState(initialChapter);
   const [loading, setLoading] = useState(true);
   const [chapterText, setChapterText] = useState('');
+  const [offlineLoad, setOfflineLoad] = useState<number>();
+  const [retryNextPage, setRetryNextPage] = useState<() => void>();
 
   const [[nextChapter, prevChapter], setAdjacentChapter] =
     useState<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
@@ -130,7 +141,7 @@ export default function useChapter(
   const adjacentRequestIdRef = useRef(0);
   /** Every chapter in the reader document, by id. */
   const documentChaptersRef = useRef(new Map<number, ChapterInfo>());
-  const documentHtmlRef = useRef(new Map<number, string>());
+  const documentHtmlRef = useRef(new Map<number, ChapterContent>());
 
   useEffect(() => {
     // Progress saved since `chapter` was set lives only on the ref.
@@ -138,10 +149,6 @@ export default function useChapter(
       chapterRef.current = chapter;
     }
   }, [chapter]);
-
-  useEffect(() => {
-    adjacentChapterRef.current = [nextChapter, prevChapter];
-  }, [nextChapter, prevChapter]);
 
   useEffect(() => {
     excludedScanlatorsRef.current = novelSettings?.excludedScanlators;
@@ -264,22 +271,36 @@ export default function useChapter(
     [chapterTextCache, loadChapterText, novel.name, novel.pluginId],
   );
 
-  const prefetchChapter = useCallback(
-    (chap?: ChapterInfo) => {
-      if (!chap || chapterTextCache.read(chap.id)) {
+  const { translateEnabled, readAhead, translateChapter, prefetchChapter } =
+    useReaderTranslation(novel, loadChapterHtml, !!incognitoMode);
+
+  useEffect(() => {
+    if (!nextChapter || !isFocused || loading || error) return;
+    const loadId = loadIdRef.current;
+    let cancelled = false;
+    const isStale = () =>
+      cancelled ||
+      loadId !== loadIdRef.current ||
+      nextChapter !== adjacentChapterRef.current[0];
+    const cancelIdle = runWhenIdle(() => {
+      if (isStale() || (!readAhead && chapterTextCache.read(nextChapter.id))) {
         return;
       }
-      // Deliberately deferred: prefetching during the current chapter's load
-      // competes with it for the JS thread, storage and the network.
-      runWhenIdle(() => {
-        const pending = loadChapterHtml(chap);
-        if (typeof pending !== 'string') {
-          pending.catch(() => {});
-        }
-      });
-    },
-    [chapterTextCache, loadChapterHtml],
-  );
+      void prefetchChapter(nextChapter, isStale).catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, [
+    chapterTextCache,
+    error,
+    isFocused,
+    loading,
+    nextChapter,
+    prefetchChapter,
+    readAhead,
+  ]);
 
   /**
    * Materialises the first/last chapter of an adjacent source page, fetching
@@ -343,70 +364,71 @@ export default function useChapter(
         loadId !== loadIdRef.current ||
         requestId !== adjacentRequestIdRef.current;
       const publish = (adjacent: AdjacentChapters) => {
-        if (!isStale()) {
-          setAdjacentChapter(adjacent);
-        }
+        adjacentChapterRef.current = adjacent;
+        setAdjacentChapter(adjacent);
       };
+      publish(NO_ADJACENT_CHAPTERS);
+      setRetryNextPage(undefined);
 
-      try {
-        const [nextChapResult, prevChapResult] = await Promise.all([
-          getNextChapter(
-            chap.novelId,
-            chap.position!,
-            chap.page ?? '',
-            excludedScanlators,
-          ),
-          getPrevChapter(
-            chap.novelId,
-            chap.position!,
-            chap.page ?? '',
-            excludedScanlators,
-          ),
-        ]);
-        if (isStale()) {
-          return;
-        }
-
-        let nextChap = nextChapResult;
-        let prevChap = prevChapResult;
-        publish([nextChap, prevChap]);
-        prefetchChapter(nextChap);
-
-        const currentPage = Number(chap.page);
-
-        // Pull in the adjacent source pages if we are at a page boundary.
-        if (!nextChap) {
-          nextChap = await loadNextPageChapter(chap, excludedScanlators).catch(
-            () => undefined,
-          );
-          if (isStale()) {
+      // A slow or failed previous-page lookup cannot hold back Next Chapter.
+      const resolve = async (direction: 'NEXT' | 'PREV') => {
+        const forward = direction === 'NEXT';
+        const query = forward ? getNextChapter : getPrevChapter;
+        let neighbour = await query(
+          chap.novelId,
+          chap.position!,
+          chap.page ?? '',
+          excludedScanlators,
+        );
+        if (isStale()) return;
+        if (!neighbour && forward) {
+          try {
+            neighbour = await loadNextPageChapter(chap, excludedScanlators);
+          } catch {
+            if ((await isOffline()) && !isStale()) {
+              setRetryNextPage(() => () => {
+                if (!isStale()) void resolve('NEXT').catch(() => {});
+              });
+            }
             return;
           }
-          if (nextChap) {
-            publish([nextChap, prevChap]);
-            prefetchChapter(nextChap);
-          }
-        }
-        if (!prevChap && currentPage > 1) {
-          prevChap = await loadPageBoundaryChapter(
+        } else if (!neighbour && Number(chap.page) > 1) {
+          neighbour = await loadPageBoundaryChapter(
             chap,
-            String(currentPage - 1),
+            String(Number(chap.page) - 1),
             'PREV',
             excludedScanlators,
-          ).catch(() => undefined);
-          if (isStale()) {
-            return;
-          }
-          if (prevChap) {
-            publish([nextChap, prevChap]);
-          }
+          );
         }
-      } catch {
-        // Neighbouring chapters are optional; the current chapter stays usable.
-      }
+        if (isStale() || !neighbour) return;
+        const [next, prev] = adjacentChapterRef.current;
+        publish(forward ? [neighbour, prev] : [next, neighbour]);
+      };
+      // Either lookup may fail independently while the chapter remains readable.
+      await Promise.allSettled([resolve('NEXT'), resolve('PREV')]);
     },
-    [loadNextPageChapter, loadPageBoundaryChapter, prefetchChapter],
+    [loadNextPageChapter, loadPageBoundaryChapter],
   );
+
+  // A cached chapter needs no reload. Only the next page of the chapter
+  // list may be missing, so preserve the current text and previous button.
+  useEffect(() => {
+    if (
+      !isFocused ||
+      !readAhead ||
+      !retryNextPage ||
+      offlineLoad !== undefined
+    ) {
+      return;
+    }
+    let started = false;
+    return observeInternet(available => {
+      if (!available || started) return;
+      started = true;
+      setRetryNextPage(undefined);
+      retryNextPage();
+    });
+  }, [isFocused, readAhead, retryNextPage, offlineLoad]);
 
   const isChapterForNovel = useCallback(
     (row: ChapterInfo | undefined, expectedPath: string): row is ChapterInfo =>
@@ -414,21 +436,68 @@ export default function useChapter(
     [novel.id],
   );
 
+  const translationRequest = useRef<AbortController | null>(null);
+  const initialLoadRef = useRef(false);
+  useEffect(
+    () => () => {
+      initialLoadRef.current = false;
+      loadIdRef.current++;
+      translationRequest.current?.abort();
+    },
+    [],
+  );
+
+  // The reader can navigate, trim a chapter or rebuild the document while
+  // the provider is working. Only replace the exact preview we published.
+  const finishTranslation = useCallback(
+    async (
+      id: number,
+      preview: ChapterContent,
+      pending: Promise<ChapterContent>,
+      loadId: number,
+      root: boolean,
+    ) => {
+      const result = await pending;
+      if (
+        loadIdRef.current !== loadId ||
+        documentHtmlRef.current.get(id) !== preview
+      ) {
+        return;
+      }
+      documentHtmlRef.current.set(id, result);
+      const active = chapterRef.current.id === id;
+      if (result.offlineOriginal && active) {
+        setOfflineLoad(loadId);
+        showToast(getString('translation.retryReading'));
+      }
+      if (result.html === preview.html) return;
+      if (root) setChapterText(result.html);
+      return result.html;
+    },
+    [],
+  );
+
   const getChapter = useCallback(
     async (navChapter?: ChapterInfo, canCommit?: () => boolean) => {
       const loadId = ++loadIdRef.current;
+      translationRequest.current?.abort();
+      const controller = translateEnabled ? new AbortController() : null;
+      translationRequest.current = controller;
       const isStale = () => loadId !== loadIdRef.current;
       const requested = navChapter ?? chapterRef.current;
+      const refreshingActive = navChapter === chapterRef.current;
       markChapterRequest();
 
       try {
-        // Start the text load first: it is the only thing needed to paint,
-        // but resolve DB identity before awaiting it so a stale route ID
+        // Start original-only reads immediately. For translation, resolve the
+        // database identity before looking up either text so a stale route ID
         // failing offline never masks a downloaded chapter under its new ID.
         const hadCachedRequested =
           chapterTextCache.read(requested.id) !== undefined;
-        const htmlPromise = loadChapterHtml(requested);
-        if (typeof htmlPromise !== 'string') {
+        const htmlPromise = translateEnabled
+          ? undefined
+          : loadChapterHtml(requested);
+        if (htmlPromise && typeof htmlPromise !== 'string') {
           htmlPromise.catch(() => {});
         }
         const dbChapterById = navChapter
@@ -458,24 +527,43 @@ export default function useChapter(
           chapterTextCache.remove(requested.id);
         }
 
-        const chap = dbChapter ?? requested;
-        const html = identityChanged
-          ? await loadChapterHtml(dbChapter!)
-          : await htmlPromise;
-        if (isStale() || canCommit?.() === false) {
-          return;
-        }
+        let chap = dbChapter ?? requested;
+        const content: ChapterLoad = translateEnabled
+          ? await translateChapter(chap, controller?.signal, !canCommit)
+          : {
+              html: identityChanged
+                ? await loadChapterHtml(chap)
+                : await htmlPromise!,
+            };
+        if (isStale() || canCommit?.() === false) return;
 
+        // A reconnect can take several seconds. Keep any reading progress
+        // made while the translation request was in flight.
+        if (refreshingActive && chap.id === chapterRef.current.id) {
+          chap = chapterRef.current;
+        }
         documentChaptersRef.current = new Map([[chap.id, chap]]);
-        documentHtmlRef.current = new Map([[chap.id, html]]);
+        documentHtmlRef.current = new Map([[chap.id, content]]);
+        const { html, offlineOriginal } = content;
+        if (offlineOriginal) showToast(getString('translation.retryReading'));
+        setOfflineLoad(offlineOriginal ? loadId : undefined);
         chapterRef.current = chap;
         setChapter(chap);
         setDocumentChapter(chap);
         setChapterText(html);
-        setAdjacentChapter(NO_ADJACENT_CHAPTERS);
+
         setLoading(false);
 
         void resolveAdjacentChapters(chap);
+        if (content.pending) {
+          void finishTranslation(
+            chap.id,
+            content,
+            content.pending,
+            loadId,
+            true,
+          );
+        }
         return { chapter: chap, html };
       } catch (e: any) {
         if (isStale() || canCommit?.() === false) {
@@ -489,10 +577,13 @@ export default function useChapter(
     },
     [
       chapterTextCache,
+      finishTranslation,
       isChapterForNovel,
       loadChapterHtml,
       novel.id,
       resolveAdjacentChapters,
+      translateChapter,
+      translateEnabled,
     ],
   );
 
@@ -599,6 +690,11 @@ export default function useChapter(
         return;
       }
       chapterRef.current = chap;
+      setOfflineLoad(
+        documentHtmlRef.current.get(chap.id)?.offlineOriginal
+          ? loadIdRef.current
+          : undefined,
+      );
       setChapter(chap);
       void resolveAdjacentChapters(chap);
     },
@@ -612,6 +708,7 @@ export default function useChapter(
   const loadChapterAfter = useCallback(
     async (chapterId: number) => {
       const documentChapters = documentChaptersRef.current;
+      const signal = translationRequest.current?.signal;
       const after = documentChapters.get(chapterId);
       if (!after) {
         throw new Error(`Chapter ${chapterId} is not in the reader`);
@@ -627,12 +724,24 @@ export default function useChapter(
       if (!next) {
         return null;
       }
-      const html = await loadChapterHtml(next);
+      const content = await translateChapter(next, signal, true);
+      if (signal?.aborted || documentChapters !== documentChaptersRef.current) {
+        return null;
+      }
       documentChapters.set(next.id, next);
-      documentHtmlRef.current.set(next.id, html);
-      return { chapter: next, html };
+      documentHtmlRef.current.set(next.id, content);
+      const translation =
+        content.pending &&
+        finishTranslation(
+          next.id,
+          content,
+          content.pending,
+          loadIdRef.current,
+          false,
+        );
+      return { chapter: next, html: content.html, translation };
     },
-    [loadChapterHtml, loadNextPageChapter],
+    [finishTranslation, loadNextPageChapter, translateChapter],
   );
 
   /**
@@ -642,7 +751,7 @@ export default function useChapter(
    */
   const getRebuildTarget = useCallback(() => {
     const active = chapterRef.current;
-    const html = documentHtmlRef.current.get(active.id);
+    const html = documentHtmlRef.current.get(active.id)?.html;
     return html === undefined ? undefined : { chapter: active, html };
   }, []);
 
@@ -730,7 +839,6 @@ export default function useChapter(
     };
   }, [chapter.id, chapter.path, incognitoMode, isChapterForNovel, setLastRead]);
 
-  const initialLoadRef = useRef(false);
   useEffect(() => {
     if (initialLoadRef.current) {
       return;
@@ -739,12 +847,41 @@ export default function useChapter(
     getChapter();
   }, [getChapter]);
 
+  // Appearance changes are handled by the WebView. Only reload chapter content when translation inputs change.
+  const previousTranslation = useRef(translateChapter);
+  useEffect(() => {
+    if (previousTranslation.current !== translateChapter) {
+      previousTranslation.current = translateChapter;
+      void getChapter();
+    }
+  }, [getChapter, translateChapter]);
+
   const refetch = useCallback(() => {
     chapterTextCache.remove(chapterRef.current.id);
     setLoading(true);
     setError('');
     getChapter();
   }, [chapterTextCache, getChapter]);
+
+  // Only retry the chapter still being read. Use its live progress, including
+  // when infinite scrolling has moved into a different chapter.
+  useEffect(() => {
+    if (!isFocused || !translateEnabled || offlineLoad === undefined) {
+      return;
+    }
+    return observeInternet(available => {
+      if (
+        available &&
+        offlineLoad === loadIdRef.current &&
+        chapter.id === chapterRef.current.id
+      ) {
+        void getChapter(
+          chapterRef.current,
+          () => chapterRef.current.id === chapter.id,
+        );
+      }
+    });
+  }, [chapter.id, offlineLoad, isFocused, translateEnabled, getChapter]);
 
   /**
    * Everything except `hidden`, which toggles on every tap on the page. Keeping
@@ -755,6 +892,7 @@ export default function useChapter(
     () => ({
       chapter,
       nextChapter,
+      readAhead,
       prevChapter,
       error,
       loading,
@@ -782,6 +920,7 @@ export default function useChapter(
     [
       chapter,
       nextChapter,
+      readAhead,
       prevChapter,
       error,
       loading,

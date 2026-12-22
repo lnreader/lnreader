@@ -33,6 +33,9 @@ export const DEFAULT_CHAPTER_DOWNLOAD_COOLDOWN_MS = 1000;
  */
 export const getChapterDownloadCooldownMs = (): number => {
   const settings = getMMKVObject<AppSettings>(APP_SETTINGS);
+  if (settings?.fastDownload) {
+    return 0;
+  }
   const ms = settings?.chapterDownloadCooldownMs;
   return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0
     ? ms
@@ -117,6 +120,10 @@ export interface AppSettings {
 
   /** Cooldown between sequential chapter downloads in milliseconds. */
   chapterDownloadCooldownMs?: number;
+
+  /** When true, skips the per-chapter cooldown for maximum download speed. */
+  fastDownload: boolean;
+  showPaginatedChaptersAsOneList?: boolean;
 
   /**
    * Novel settings
@@ -252,6 +259,7 @@ export interface ChapterGeneralSettings {
   invertVolumeButtons: boolean;
   pageReaderDisableAnimation: boolean;
   infiniteScroll: boolean;
+  swipeChapterAtEdge?: boolean;
 }
 
 export interface ReaderTheme {
@@ -347,6 +355,8 @@ const initialAppSettings: AppSettings = {
   updateLibraryOnLaunch: false,
   downloadNewChapters: false,
   refreshNovelMetadata: false,
+  fastDownload: false,
+  showPaginatedChaptersAsOneList: false,
 
   /**
    * Novel settings
@@ -395,6 +405,7 @@ export const initialChapterGeneralSettings: ChapterGeneralSettings = {
   invertVolumeButtons: false,
   pageReaderDisableAnimation: false,
   infiniteScroll: false,
+  swipeChapterAtEdge: false,
 };
 
 export const initialChapterReaderSettings: ChapterReaderSettings = {

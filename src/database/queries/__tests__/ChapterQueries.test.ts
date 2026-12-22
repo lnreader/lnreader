@@ -1278,6 +1278,41 @@ describe('ChapterQueries', () => {
   });
 
   describe('getPageChapters', () => {
+    it('keeps numeric page order and filters when pagination is disabled', async () => {
+      const db = getTestDb();
+      const novelId = await insertTestNovel(db);
+      const last = await insertTestChapter(db, novelId, {
+        page: '10',
+        position: 0,
+      });
+      const middle = await insertTestChapter(db, novelId, {
+        page: '2',
+        position: 1,
+      });
+      const first = await insertTestChapter(db, novelId, {
+        page: '1',
+        position: 2,
+        unread: false,
+      });
+
+      const chapters = await getPageChapters(novelId, 'positionAsc', [], '');
+      expect(chapters.map(ch => ch.id)).toEqual([first, middle, last]);
+      const reversed = await getPageChaptersBatched(
+        novelId,
+        'positionDesc',
+        [],
+        '',
+      );
+      expect(reversed.map(ch => ch.id)).toEqual([last, middle, first]);
+      expect(await getChapterCount(novelId, '')).toBe(3);
+      expect(getChapterCountSync(novelId, '', ['not-read'])).toBe(2);
+      expect(getFirstUnreadChapter(novelId, [], '')?.id).toBe(middle);
+      expect(await getPageChapterIds(novelId, ['not-read'], '')).toEqual(
+        expect.arrayContaining([middle, last]),
+      );
+      expect(await getPageChapterIds(novelId)).toEqual([first]);
+    });
+
     it('should return chapters for a specific page', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });

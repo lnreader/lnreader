@@ -26,3 +26,21 @@ describe('download checkpoint', () => {
     },
   );
 });
+
+it('bounds the translation cursor by saved originals and ignores invalid source skips', () => {
+  expect(
+    parseDownloadCheckpoint(
+      JSON.stringify({
+        nextIndex: 7,
+        translationIndex: 22,
+        skipped: [0, 4, -1, 8, '3'],
+      }),
+      10,
+    ),
+  ).toEqual({
+    nextIndex: 7,
+    translationIndex: 7,
+    skipped: [0, 4],
+    failures: [],
+  });
+});

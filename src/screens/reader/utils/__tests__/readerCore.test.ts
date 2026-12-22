@@ -43,6 +43,9 @@ const makeChapter = (id: number, progress: number) => ({
 
 const strings = {
   finished: 'Finished',
+  swipeNext: 'Swipe up',
+  swipePrevious: 'Swipe down',
+  releaseChapter: 'Release to open',
   noNextChapter: 'No next chapter',
   removeText: 'Remove',
   replaceText: 'Replace',
@@ -53,10 +56,14 @@ const settle = (window: ReaderWindow, ms = 40) =>
 
 const loadReader = async ({
   pageReader = false,
+  initialHTML = '<p>First chapter</p>',
+  translationLanguage = '',
   customJS = '',
   bionicReading = false,
 }: {
   pageReader?: boolean;
+  initialHTML?: string;
+  translationLanguage?: string;
   customJS?: string;
   bionicReading?: boolean;
 } = {}) => {
@@ -72,14 +79,16 @@ const loadReader = async ({
   const dom = new JSDOM(
     `<!DOCTYPE html><html><head>
       <meta name="viewport" content="width=device-width">
+      <style id="ln-translation-css"></style>
     </head><body>
       <div class="transition-chapter">${chapter.name}</div>
-      <div id="LNReader-chapter"><p>First chapter</p></div>
+      <div id="LNReader-chapter">${initialHTML}</div>
       <div id="reader-ui"></div>
       <script>
         var initialPageReaderConfig = { nextChapterScreenVisible: false };
         var initialReaderConfig = ${JSON.stringify({
           readerSettings: { theme: '#000', fontFamily: '', tts: {} },
+          translationLanguage,
           chapterGeneralSettings: {
             pageReader,
             bionicReading,
@@ -201,6 +210,156 @@ const loadReader = async ({
 const restoredTop = (progress: number) =>
   (CHAPTER_HEIGHT * progress) / 100 - VIEWPORT.height;
 
+const touchEdge = (
+  el: HTMLElement,
+  type: string,
+  y: number,
+  x = 180,
+  count = 1,
+) => {
+  const event = el.ownerDocument.createEvent('Event');
+  event.initEvent('touch' + type, true, true);
+  const touch = { screenX: x, screenY: y };
+  Object.assign(event, {
+    touches:
+      type === 'end' || type === 'cancel' ? [] : Array(count).fill(touch),
+    changedTouches: [touch],
+  });
+  el.dispatchEvent(event);
+};
+
+it.each(['next', 'prev'])(
+  'previews %s only from the edge and waits for release',
+  async direction => {
+    const page = await loadReader({
+      translationLanguage: 'ar',
+      initialHTML: '<p class="translated-text">مرحبا</p>',
+    });
+    const { reader, document } = page.window;
+    const next = direction === 'next';
+    const sign = next ? -1 : 1;
+    const send = (type: string, distance: number, x?: number, count?: number) =>
+      touchEdge(page.chapterElement(), type, 400 + sign * distance, x, count);
+    const preview = () => document.querySelector('.chapter-swipe-preview');
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      swipeChapterAtEdge: true,
+    };
+    reader.setAdjacentChapters({
+      chapterId: 1,
+      nextChapter: makeChapter(2, 0),
+      prevChapter: makeChapter(0, 100),
+    });
+    await settle(page.window);
+    expect(document.querySelector('.next-button')).toBeNull();
+    send('start', 0);
+    page.window.scrollTo({ top: next ? restoredTop(100) : 0 });
+    send('move', 140);
+    send('end', 140);
+    expect(preview()).toBeNull();
+    send('start', 0);
+    send('move', 40);
+    expect(preview()?.textContent).toContain(next ? 'Chapter 2' : 'Chapter 0');
+    send('end', 40);
+    expect(preview()).toBeNull();
+    send('start', 0);
+    send('move', 128);
+    send('end', 20);
+    send('start', 0);
+    send('move', 135, 320);
+    send('end', 135, 320);
+    send('start', 0);
+    send('move', 130, 180, 2);
+    send('end', 130);
+    send('start', 0);
+    send('move', 130);
+    send('cancel', 130);
+    send('start', 0);
+    send('move', 130);
+    expect(preview()?.textContent).toContain('Release to open');
+    const turns = () =>
+      page.posted.filter(p => ['next', 'prev', 'refresh'].includes(p.type));
+    expect(turns()).toEqual([]);
+    send('end', 130);
+    send('start', 0);
+    send('move', 130);
+    send('end', 130);
+    expect(turns()).toEqual([
+      { type: direction, chapterId: 1, targetId: next ? 2 : 0 },
+    ]);
+    expect(preview()).toBeNull();
+    page.close();
+  },
+);
+
+it('cancels a swipe when neighbours change and restores pull-to-refresh in button mode', async () => {
+  const page = await loadReader();
+  const { reader, document } = page.window;
+  const send = (type: string, y: number) =>
+    touchEdge(page.chapterElement(), type, y);
+  reader.generalSettings.val = {
+    ...reader.generalSettings.val,
+    swipeChapterAtEdge: true,
+  };
+  await settle(page.window);
+  page.window.scrollTo({ top: 0 });
+  send('start', 100);
+  send('move', 245);
+  expect(document.querySelector('.chapter-swipe-preview')).toBeNull();
+  send('end', 245);
+  reader.setAdjacentChapters({ prevChapter: makeChapter(5, 30) });
+  send('start', 100);
+  send('move', 245);
+  reader.setAdjacentChapters({ prevChapter: makeChapter(4, 0) });
+  send('end', 245);
+  expect(page.posted.some(e => e.type === 'prev' || e.type === 'refresh')).toBe(
+    false,
+  );
+  reader.generalSettings.val = {
+    ...reader.generalSettings.val,
+    swipeChapterAtEdge: false,
+  };
+  await settle(page.window);
+  send('start', 100);
+  send('move', 245);
+  send('end', 245);
+  expect(page.posted).toContainEqual({ type: 'refresh' });
+  page.close();
+});
+
+it('separates both sides in search and speech, including mode changes and inline pairs', async () => {
+  const page = await loadReader({
+    initialHTML:
+      '<p><span class="original-text">Hello <em>world</em></span><span class="translated-text">مرحبا</span></p>',
+    translationLanguage: 'ar',
+  });
+  const { reader, readerSearch, tts } = page.window;
+  const segments = () =>
+    readerSearch
+      .buildTextSegments()
+      .map((segment: { text: string }) => segment.text);
+  const speech = () => {
+    tts.initializeQueueFromChapter();
+    return tts.textQueue;
+  };
+  expect(speech()).toEqual(['Hello world', 'مرحبا']);
+  expect(segments()).toHaveLength(2);
+  reader.setTranslationStyle('', 'ar', 'original', 'translation');
+  expect(speech()).toEqual(['مرحبا']);
+  expect(segments()).toHaveLength(1);
+  readerSearch.search('Hello');
+  await settle(page.window);
+  expect(readerSearch.total).toBe(1);
+  reader.setTranslationStyle('.original-text {display:none!important}', 'ar');
+  await settle(page.window);
+  expect(readerSearch.total).toBe(0);
+  expect(speech()).toEqual(['مرحبا']);
+  readerSearch.search('مرحبا');
+  await settle(page.window);
+  expect(readerSearch.total).toBe(1);
+  page.close();
+});
+
 it('accepts a shorter horizontal swipe without treating diagonal scrolling as navigation', async () => {
   const page = await loadReader();
   const { reader, document } = page.window;
@@ -275,6 +434,195 @@ describe('reader seekbar', () => {
 });
 
 describe('reader.setChapter', () => {
+  it('keeps exactly one clickable Next button through early, late and stale updates, then removes it at the end', async () => {
+    const page = await loadReader();
+    const { reader, document } = page.window;
+    expect(page.posted).toContainEqual({ type: 'reader-ready', chapterId: 1 });
+    const publish = (id: number) =>
+      reader.setAdjacentChapters({
+        chapterId: id,
+        nextChapter: makeChapter(id + 1, 0),
+        strings: { nextChapter: 'Next ' + (id + 1) },
+      });
+    publish(1);
+    await settle(page.window);
+    expect(document.querySelector('.next-button')?.textContent).toBe('Next 2');
+    const swap = page.setChapter(2, 0, '<p>Second</p>');
+    publish(2);
+    await swap;
+    reader.setAdjacentChapters({ chapterId: 1 });
+    await settle(page.window);
+    expect(document.querySelectorAll('.next-button')).toHaveLength(1);
+    const next = document.querySelector<HTMLButtonElement>('.next-button')!;
+    expect(next.textContent).toBe('Next 3');
+    next.click();
+    expect(page.posted.filter(event => event.type === 'next')).toHaveLength(1);
+    await page.setChapter(3, 0, '<p>Third</p>');
+    publish(2);
+    await settle(page.window);
+    expect(document.querySelector('.next-button')).toBeNull();
+    publish(3);
+    await settle(page.window);
+    expect(document.querySelector('.next-button')?.textContent).toBe('Next 4');
+    await page.setChapter(4, 0, '<p>Last</p>');
+    expect(document.querySelector('.next-button')).toBeNull();
+    expect(document.getElementById('reader-ui')?.textContent).toContain(
+      'No next chapter',
+    );
+    page.close();
+  });
+
+  it('updates just the visible preview and keeps adjacent and appended chapters', async () => {
+    const page = await loadReader({
+      initialHTML: '<p>One</p>',
+      translationLanguage: 'ar',
+    });
+    const { reader, continuousScroll, document } = page.window;
+    // jsdom otherwise reports a zero-height document and activates chapter 2.
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      value: CHAPTER_HEIGHT * 2,
+    });
+    const next = makeChapter(2, 0);
+    reader.setAdjacentChapters({ chapterId: 1, nextChapter: next });
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: next,
+      html: '<p>Two</p>',
+    });
+    const html =
+      '<p class="original-text">One</p><p class="translated-text">واحد</p>';
+    reader.replaceTranslation(1, html);
+    expect(
+      page
+        .chapterElement()
+        .querySelector('.translated-text')
+        ?.getAttribute('dir'),
+    ).toBe('rtl');
+    expect(reader.nextChapter.id).toBe(2);
+    expect(reader.segments).toHaveLength(2);
+    expect(
+      document.querySelector('.LNReader-chapter-continued')?.textContent,
+    ).toBe('Two');
+    await page.setChapter(3, 0, '<p>Three</p>');
+    reader.replaceTranslation(1, html);
+    expect(page.chapterElement().textContent).toBe('Three');
+    page.close();
+  });
+
+  it('keeps the original speech queue alive until it stops', async () => {
+    const page = await loadReader({ initialHTML: '<p>First paragraph</p>' });
+    const { reader, tts } = page.window;
+    tts.initializeQueueFromChapter();
+    reader.replaceTranslation(1, '<p>Translated</p>');
+    expect(page.chapterElement().textContent).toBe('First paragraph');
+    tts.reset();
+    await settle(page.window);
+    expect(page.chapterElement().textContent).toBe('Translated');
+    page.close();
+  });
+
+  it('isolates cached Arabic translations on open, swap, infinite scroll and text re-render', async () => {
+    const html =
+      '<p class="original-text" dir="ltr">Alex arrived.</p><p class="translated-text" dir="auto">Alex وصل 123!</p>';
+    const page = await loadReader({
+      initialHTML: html,
+      translationLanguage: 'ar',
+      customJS: "html = html.replace('arrived', 'returned');",
+    });
+    const { reader, continuousScroll, document } = page.window;
+    const expectArabic = (host: Element) => {
+      expect(host.querySelector('.translated-text')?.getAttribute('dir')).toBe(
+        'rtl',
+      );
+      expect(host.querySelector('.translated-text')?.getAttribute('lang')).toBe(
+        'ar',
+      );
+      expect(host.querySelector('.original-text')?.getAttribute('dir')).toBe(
+        'ltr',
+      );
+    };
+    expectArabic(page.chapterElement());
+    expect(page.chapterElement().textContent).toContain('returned');
+    await page.setChapter(2, 0, html);
+    expectArabic(page.chapterElement());
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html,
+    });
+    const appended = document.querySelector('.LNReader-chapter-continued')!;
+    expectArabic(appended);
+    expect(appended.textContent).toContain('returned');
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      bionicReading: true,
+    };
+    await settle(page.window);
+    expectArabic(page.chapterElement());
+    expectArabic(appended);
+    reader.setTranslationStyle('.translated-text {color: red}', 'en');
+    expect(
+      document.querySelectorAll('.translated-text[dir="ltr"][lang="en"]'),
+    ).toHaveLength(2);
+    expect(document.documentElement.dir).toBe('');
+    page.close();
+  });
+
+  it('applies reader typography to a cached translation without reloading or changing the original', async () => {
+    const page = await loadReader({
+      initialHTML:
+        '<p class="original-text">First</p><p class="translated-text">الأول</p>',
+      translationLanguage: 'ar-DZ',
+    });
+    const { reader, document } = page.window;
+    const translated = document.querySelector('.translated-text');
+    const css = document.documentElement.style;
+    Object.defineProperty(page.chapterElement(), 'scrollHeight', {
+      value: CHAPTER_HEIGHT * 2,
+    });
+    for (const [alignment, expected] of [
+      ['left', 'right'],
+      ['justify', 'justify'],
+      ['center', 'center'],
+    ]) {
+      reader.readerSettings.val = {
+        ...reader.readerSettings.val,
+        textSize: 26,
+        lineHeight: 2,
+        fontFamily: 'Serif',
+        padding: 24,
+        textColor: '#abc123',
+        textAlign: alignment,
+      };
+      await settle(page.window);
+      expect(css.getPropertyValue('--readerSettings-rtlTextAlign')).toBe(
+        expected,
+      );
+      expect(css.getPropertyValue('--readerSettings-textAlign')).toBe(
+        alignment,
+      );
+    }
+    expect(css.getPropertyValue('--readerSettings-fontFamily')).toBe('Serif');
+    expect(reader.chapterHeight).toBe(CHAPTER_HEIGHT * 2);
+    expect(css.getPropertyValue('--readerSettings-lineHeight')).toBe('2');
+    expect(css.getPropertyValue('--readerSettings-textSize')).toBe('26px');
+    expect(css.getPropertyValue('--readerSettings-padding')).toBe('24px');
+    expect(css.getPropertyValue('--readerSettings-textColor')).toBe('#abc123');
+    reader.setTranslationStyle(
+      '.original-text { display: none !important; }',
+      'ar-DZ',
+    );
+    expect(document.querySelector('.translated-text')).toBe(translated);
+    expect(translated?.getAttribute('dir')).toBe('rtl');
+    expect(
+      page.window.getComputedStyle(document.querySelector('.original-text')!)
+        .display,
+    ).toBe('none');
+    page.close();
+  });
+
   it('bolds word prefixes without changing HTML tags, attributes, comments, or entities', async () => {
     const page = await loadReader({ bionicReading: true });
 
@@ -374,6 +722,24 @@ describe('reader.setChapter', () => {
     expect(page.posted).toContainEqual(
       expect.objectContaining({ type: 'save', chapterId: 2 }),
     );
+    page.close();
+  });
+
+  it('stays on the first page when a translation expands the preview during a mode change', async () => {
+    const page = await loadReader();
+    await page.setChapter(2, 0, '<p>Preview</p>');
+    const { reader, pageReader } = page.window;
+    Object.defineProperty(page.chapterElement(), 'scrollWidth', {
+      value: VIEWPORT.width * 30,
+    });
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      pageReader: true,
+    };
+    reader.replaceTranslation(2, '<p class="translated-text">نص</p>');
+    await settle(page.window);
+    expect(pageReader.totalPages.val).toBe(30);
+    expect(pageReader.page.val).toBe(0);
     page.close();
   });
 
