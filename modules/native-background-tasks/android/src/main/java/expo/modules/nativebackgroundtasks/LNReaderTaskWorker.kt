@@ -1,5 +1,6 @@
 package expo.modules.nativebackgroundtasks
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -59,7 +60,21 @@ class LNReaderTaskWorker(
                 return Result.success()
             }
 
-            setForeground(createForegroundInfo(runningTask))
+            try {
+                setForeground(createForegroundInfo(runningTask))
+            } catch (error: IllegalStateException) {
+                if (
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    error !is ForegroundServiceStartNotAllowedException
+                ) {
+                    throw error
+                }
+                return if (dao.finishRunning(taskId, BackgroundTaskState.QUEUED, System.currentTimeMillis()) > 0) {
+                    Result.retry()
+                } else {
+                    resultAfterLostOwnership(taskId, dao)
+                }
+            }
             val execution = TaskExecutionRegistry.register(taskId)
             applicationContext.startService(
                 Intent(applicationContext, LNReaderHeadlessTaskService::class.java).apply {
