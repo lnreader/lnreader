@@ -25,7 +25,7 @@ export interface NativeProps extends ViewProps {
     deleteA11yLabel: string;
     downloadingA11yLabel: string;
   }>;
-  downloadingIds?: ReadonlyArray<string>;
+  downloadingIds?: readonly string[];
   refreshEnabled?: CodegenTypes.WithDefault<boolean, false>;
   onRefresh?: CodegenTypes.DirectEventHandler<Readonly<{}>>;
   onRowPress?: CodegenTypes.DirectEventHandler<GroupedRowEvent>;
@@ -34,6 +34,8 @@ export interface NativeProps extends ViewProps {
   onDeletePress?: CodegenTypes.DirectEventHandler<GroupedRowEvent>;
 }
 
-export default codegenNativeComponent<NativeProps>(
-  'LNGroupedChapterListView',
-) as HostComponent<NativeProps>;
+export default codegenNativeComponent<NativeProps>('LNGroupedChapterListView', {
+  // The shadow node is custom (android/src/main/jni): it offsets the header by
+  // the native scroll position.
+  interfaceOnly: true,
+}) as HostComponent<NativeProps>;
