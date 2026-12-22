@@ -29,7 +29,7 @@ import {
   type RestoredNovelMapping,
 } from '../types';
 import { SourceNovel } from '@plugins/types';
-import { NOVEL_STORAGE } from '@utils/Storages';
+import { NOVEL_STORAGE, ROOT_STORAGE } from '@utils/Storages';
 import { downloadFile } from '@plugins/helpers/fetch';
 import { getPlugin } from '@plugins/pluginManager';
 import { dbManager } from '@database/db';
@@ -520,6 +520,13 @@ const toDriverValue = (column: SQLiteColumn, value: unknown): Scalar => {
     : (column.mapToDriverValue(resolved) as Scalar);
 };
 
+// Counters the restore computes itself, whatever the backup says.
+const RESTORED_NOVEL_COUNTERS = {
+  totalChapters: 0,
+  chaptersDownloaded: 0,
+  chaptersUnread: 0,
+};
+
 const NOVEL_UPSERT_PREFIX = `INSERT INTO Novel (${quoteColumns(
   novelRestoreColumns,
 )}) VALUES ${rowPlaceholders(
@@ -569,6 +576,68 @@ const NOVEL_STATS_AFTER_INSERT_WITH_DATES = `${NOVEL_STATS_AFTER_INSERT},
         ORDER BY id ASC LIMIT 1) AS firstDated)
   END`;
 
+const NOVEL_STATS_LAST_READ =
+  ', lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id)';
+// The state the chapter delete trigger leaves behind once a novel has no
+// chapters.
+const RESET_NOVEL_STATS =
+  'UPDATE Novel SET chaptersDownloaded = 0, chaptersUnread = 0, totalChapters = 0, lastReadAt = NULL, lastUpdatedAt = NULL WHERE id = ?';
+
+// How the native restore encodes each kind of Drizzle column. It must store
+// what toDriverValue stores; a kind that is not listed cannot be restored
+// natively.
+const NATIVE_COLUMN_ENCODINGS: Record<string, string> = {
+  SQLiteBoolean: 'boolean',
+  SQLiteInteger: 'plain',
+  SQLiteReal: 'plain',
+  SQLiteText: 'plain',
+};
+
+const getNativeRestoreColumns = (
+  { keys, columns }: RestoreColumns,
+  fixed: Record<string, unknown> = {},
+) =>
+  columns.map((column, i) => {
+    const encoding = NATIVE_COLUMN_ENCODINGS[column.columnType];
+    if (!encoding) {
+      throw new Error(`Native restore cannot encode column "${keys[i]}"`);
+    }
+    return {
+      key: keys[i],
+      name: column.name,
+      encoding,
+      default: toDriverValue(column, undefined),
+      ...(keys[i] in fixed ? { fixed: fixed[keys[i]] } : {}),
+    };
+  });
+
+/**
+ * Describes to the native restore what `_restoreNovelsAndChapters` writes. It
+ * is derived from the Drizzle schema, so the native code names no column that
+ * it only copies.
+ */
+export const getNativeRestorePlan = () => ({
+  novelColumns: getNativeRestoreColumns(
+    novelRestoreColumns,
+    RESTORED_NOVEL_COUNTERS,
+  ),
+  chapterColumns: getNativeRestoreColumns(chapterRestoreColumns),
+  appStorageUri: `file://${ROOT_STORAGE}`,
+  novelStorageUri: `file://${NOVEL_STORAGE}`,
+  resetStatsSql: RESET_NOVEL_STATS,
+  statsSql: NOVEL_STATS_AFTER_INSERT,
+  statsWithDatesSql: NOVEL_STATS_AFTER_INSERT_WITH_DATES,
+  statsLastReadSql: NOVEL_STATS_LAST_READ,
+});
+
+/** Makes live queries see novels the native restore wrote on its own connection. */
+export const notifyNovelsRestored = () =>
+  dbManager.write(async tx => {
+    await tx.run(
+      sql`UPDATE Novel SET name = name WHERE id = (SELECT MAX(id) FROM Novel)`,
+    );
+  });
+
 const restoreNovelAndChapters = async (
   tx: Transaction,
   backupNovel: BackupNovel,
@@ -577,9 +646,7 @@ const restoreNovelAndChapters = async (
   const { chapters, id: backupNovelId, ...novel } = backupNovel;
   const novelValues: Record<string, unknown> = {
     ...novel,
-    totalChapters: 0,
-    chaptersDownloaded: 0,
-    chaptersUnread: 0,
+    ...RESTORED_NOVEL_COUNTERS,
   };
 
   // Match novels by their stable source identity, not the database-local ID.
@@ -615,12 +682,8 @@ const restoreNovelAndChapters = async (
     [restoredNovel.id],
   );
   if (rowsAffected > 0) {
-    // The chapter delete trigger is suspended during restore; this is the
-    // state it leaves behind once a novel has no chapters.
-    await tx.execute(
-      'UPDATE Novel SET chaptersDownloaded = 0, chaptersUnread = 0, totalChapters = 0, lastReadAt = NULL, lastUpdatedAt = NULL WHERE id = ?',
-      [restoredNovel.id],
-    );
+    // The chapter delete trigger is suspended during restore.
+    await tx.execute(RESET_NOVEL_STATS, [restoredNovel.id]);
   }
 
   const { keys, columns } = chapterRestoreColumns;
@@ -689,9 +752,7 @@ const restoreNovelAndChapters = async (
     const baseStats = hasUpdatedTime
       ? NOVEL_STATS_AFTER_INSERT_WITH_DATES
       : NOVEL_STATS_AFTER_INSERT;
-    const lastReadClause = hasReadTime
-      ? ', lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id)'
-      : '';
+    const lastReadClause = hasReadTime ? NOVEL_STATS_LAST_READ : '';
     await tx.execute(`${baseStats}${lastReadClause} WHERE id = ?`, [
       chapters.length,
       downloadedCount,

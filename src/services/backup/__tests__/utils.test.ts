@@ -1,6 +1,7 @@
 import {
   _restoreNovelsAndChapters,
   getAllNovels,
+  notifyNovelsRestored,
 } from '@database/queries/NovelQueries';
 import {
   getAllNovelChapters,
@@ -13,7 +14,7 @@ import {
   getCategoriesFromDb,
 } from '@database/queries/CategoryQueries';
 import NativeFile from '@modules/native-file';
-import { MMKVStorage } from '@utils/mmkv/mmkv';
+import { MMKVStorage, setMMKVValuesQuietly } from '@utils/mmkv/mmkv';
 import NativeZipArchive from '@modules/native-zip-archive';
 import {
   assertSupportedBackupArchive,
@@ -26,9 +27,27 @@ import {
 import { createArchiveBackupSource } from '../backupSource';
 import type { BackupOptions } from '../options';
 
+// Null, as where there is no native restore, unless a test provides one.
+const mockNativeRestore: { current: null | Record<string, jest.Mock> } = {
+  current: null,
+};
+jest.mock('@modules/native-backup-restore', () => ({
+  __esModule: true,
+  get default() {
+    return mockNativeRestore.current;
+  },
+}));
+
+jest.mock('@database/db', () => ({
+  db: { getDbPath: () => '/data/lnreader.db' },
+  dbManager: { runExclusive: jest.fn((run: () => unknown) => run()) },
+}));
+
 jest.mock('@database/queries/NovelQueries', () => ({
   _restoreNovelsAndChapters: jest.fn(),
   getAllNovels: jest.fn(),
+  getNativeRestorePlan: jest.fn(() => ({ novelColumns: [] })),
+  notifyNovelsRestored: jest.fn(async () => undefined),
 }));
 
 jest.mock('@database/queries/ChapterQueries', () => ({
@@ -57,6 +76,7 @@ jest.mock('@hooks/persisted/useS3Backup', () => ({
 
 jest.mock('@hooks/persisted/migrations/trackerMigration', () => ({
   OLD_TRACKED_NOVEL_PREFIX: 'OLD_TRACKED_NOVEL_PREFIX',
+  TRACKED_NOVEL_MIGRATION: 'TRACKED_NOVEL_MIGRATION_V1',
 }));
 
 jest.mock('@hooks/persisted/useUpdates', () => ({
@@ -64,6 +84,7 @@ jest.mock('@hooks/persisted/useUpdates', () => ({
 }));
 
 jest.mock('@utils/mmkv/mmkv', () => ({
+  setMMKVValuesQuietly: jest.fn(),
   MMKVStorage: {
     getAllKeys: jest.fn(() => []),
     getBoolean: jest.fn(),
@@ -214,6 +235,42 @@ describe('selective backup data', () => {
       'SELF_HOST_BACKUP',
       expect.anything(),
     );
+  });
+
+  it('sets per-novel flags quietly and everything a screen follows normally', async () => {
+    jest.mocked(MMKVStorage.set).mockClear();
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.endsWith('/Setting.json'));
+    jest.mocked(NativeFile.readFile).mockImplementation(async path =>
+      path.endsWith('/Setting.json')
+        ? JSON.stringify({
+            TRACKED_NOVEL_MIGRATION_V1_5: 'true',
+            TRACKED_NOVEL_PREFIX_5_MyAnimeList: '{"id":1}',
+            THEME_MODE: 'dark',
+          })
+        : JSON.stringify({
+            appVersion: '2.1.4',
+            formatVersion: 2,
+            sections: {
+              library: false,
+              settings: true,
+              plugins: false,
+              downloadedFiles: false,
+            },
+          }),
+    );
+
+    const result = await restoreData('/cache');
+
+    expect(result.settingsRestored).toBe(true);
+    expect(setMMKVValuesQuietly).toHaveBeenCalledWith({
+      TRACKED_NOVEL_MIGRATION_V1_5: 'true',
+    });
+    expect(jest.mocked(MMKVStorage.set).mock.calls).toEqual([
+      ['TRACKED_NOVEL_PREFIX_5_MyAnimeList', '{"id":1}'],
+      ['THEME_MODE', 'dark'],
+    ]);
   });
 
   it('does not warn about sections intentionally omitted by the manifest', async () => {
@@ -1265,6 +1322,248 @@ describe('restoring from an archive read in place', () => {
     expect(NativeFile.readFile).not.toHaveBeenCalled();
     expect(NativeFile.copyFile).not.toHaveBeenCalled();
     expect(NativeFile.moveFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoring novels natively', () => {
+  const sections: BackupOptions = {
+    library: true,
+    settings: false,
+    plugins: false,
+    downloadedFiles: false,
+  };
+  const backupNovel = (id: number, data: object = {}) => ({
+    id,
+    name: `Novel ${id}`,
+    path: `/novel-${id}`,
+    pluginId: 'source',
+    cover: null,
+    chapters: [{ id: id * 10, path: `/novel-${id}/chapter-1` }],
+    ...data,
+  });
+  const restoredFile = (id: number, data: object = {}) => ({
+    pluginId: 'source',
+    path: `/novel-${id}`,
+    backupNovelId: id,
+    restoredNovelId: id + 100,
+    hasStoredCover: false,
+    hasReadTime: false,
+    backupChapterIds: null,
+    restoredChapterIds: null,
+    ...data,
+  });
+  const unreadableFile = restoredFile(0, {
+    pluginId: null,
+    path: null,
+    backupNovelId: null,
+    restoredNovelId: null,
+  });
+
+  const mockBackup = (
+    novels: (object | string)[],
+    backupSections: BackupOptions = sections,
+  ) => {
+    jest.mocked(NativeFile.readFile).mockImplementation(async path => {
+      if (path.endsWith('/Version.json')) {
+        return JSON.stringify({
+          appVersion: '2.1.4',
+          formatVersion: 2,
+          sections: backupSections,
+        });
+      }
+      if (path.endsWith('/Category.json')) {
+        return JSON.stringify([
+          { id: 7, name: 'Favourites', sort: 1, novelIds: [1, 2, 3, 4] },
+        ]);
+      }
+      const novel = novels[Number(path.match(/(\d+)\.json$/)![1]) - 1];
+      return typeof novel === 'string' ? novel : JSON.stringify(novel);
+    });
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path =>
+        [
+          '/cache/NovelAndChapters',
+          '/cache/Category.json',
+          '/cache/Covers/1',
+        ].includes(path),
+      );
+    jest.mocked(NativeFile.readDir).mockResolvedValue(
+      novels.map((_, i) => ({
+        name: `${i + 1}.json`,
+        path: `/cache/NovelAndChapters/${i + 1}.json`,
+        isDirectory: false,
+      })),
+    );
+  };
+
+  const mockNativeBatches = (...batches: object[][]) => {
+    const restoreNext = jest.fn().mockResolvedValue([]);
+    batches.forEach(batch => restoreNext.mockResolvedValueOnce(batch));
+    mockNativeRestore.current = {
+      openFromArchive: jest.fn().mockResolvedValue(5),
+      openFromFolder: jest.fn().mockResolvedValue(5),
+      restoreNext,
+      takeCovers: jest.fn().mockResolvedValue([]),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    return mockNativeRestore.current;
+  };
+
+  beforeEach(() => {
+    jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.moveFile).mockReset();
+    jest.mocked(_restoreCategory).mockReset();
+    jest.mocked(_restoreCategory).mockResolvedValue(1);
+    jest.mocked(notifyNovelsRestored).mockClear();
+    jest.mocked(_restoreNovelsAndChapters).mockReset();
+    jest.mocked(_restoreNovelsAndChapters).mockImplementation(async novels =>
+      novels.map(novel =>
+        novel.id === 3
+          ? { error: new Error('constraint failed') }
+          : {
+              mapping: {
+                pluginId: novel.pluginId,
+                backupNovelId: novel.id,
+                restoredNovelId: novel.id + 100,
+                chapters: [],
+              },
+            },
+      ),
+    );
+  });
+
+  afterEach(() => {
+    mockNativeRestore.current = null;
+  });
+
+  it('gives the same result, covers and categories as restoring in JavaScript', async () => {
+    const coverPaths: [string[], string[]] = [
+      ['Covers/1'],
+      ['/storage/Novels/source/101/cover.png'],
+    ];
+    mockBackup([
+      backupNovel(1, { cover: '/Novels/source/1/cover.png' }),
+      '{"id": 2, "chapt',
+      backupNovel(3),
+      backupNovel(4, { chapters: [{ id: 40, readTime: '2026-01-01' }] }),
+    ]);
+    const restore = async () => {
+      const progress: string[] = [];
+      const result = await restoreData('/cache', transformer => {
+        progress.push(transformer({} as never).progressText ?? '');
+      });
+      const calls = {
+        covers: jest.mocked(NativeFile.moveFile).mock.calls.slice(),
+        categories: jest.mocked(_restoreCategory).mock.calls.slice(),
+      };
+      jest.mocked(NativeFile.moveFile).mockClear();
+      jest.mocked(_restoreCategory).mockClear();
+      return { result, progress, ...calls };
+    };
+    const expected = await restore();
+    expect(expected.result).toMatchObject({
+      novelCount: 2,
+      failedNovelCount: 2,
+    });
+    expect(expected.covers).toEqual([
+      [`/cache/${coverPaths[0][0]}`, coverPaths[1][0]],
+    ]);
+    jest.mocked(_restoreNovelsAndChapters).mockClear();
+
+    const native = mockNativeBatches([
+      restoredFile(1, { hasStoredCover: true }),
+      unreadableFile,
+      restoredFile(3, { restoredNovelId: null }),
+      restoredFile(4, { hasReadTime: true }),
+    ]);
+
+    expect(await restore()).toEqual({ ...expected, covers: [] });
+    expect(native.takeCovers.mock.calls).toEqual([[5, ...coverPaths]]);
+    expect(native.openFromFolder).toHaveBeenCalledWith(
+      '/cache',
+      [1, 2, 3, 4].map(id => `NovelAndChapters/${id}.json`),
+      '/data/lnreader.db',
+      '{"novelColumns":[]}',
+      false,
+    );
+    expect(_restoreNovelsAndChapters).not.toHaveBeenCalled();
+    expect(native.close).toHaveBeenCalledWith(5);
+    expect(notifyNovelsRestored).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps chapter ids when downloaded files will be restored', async () => {
+    mockBackup([backupNovel(1)], { ...sections, downloadedFiles: true });
+    const native = mockNativeBatches([
+      restoredFile(1, {
+        backupChapterIds: [10, 11],
+        restoredChapterIds: [900, 901],
+      }),
+    ]);
+
+    const result = await restoreData('/cache');
+
+    expect(native.openFromFolder.mock.calls[0][4]).toBe(true);
+    expect(result.novelMappings[0].chapters).toEqual([
+      { backupChapterId: 10, restoredChapterId: 900 },
+      { backupChapterId: 11, restoredChapterId: 901 },
+    ]);
+  });
+
+  it('counts a novel whose cover could not be written as failed', async () => {
+    mockBackup([1, 2].map(id => backupNovel(id, { cover: '/c.png' })));
+    const native = mockNativeBatches([
+      restoredFile(1, { hasStoredCover: true }),
+      restoredFile(2, { hasStoredCover: true }),
+    ]);
+    native.takeCovers.mockResolvedValue([1]);
+
+    expect(await restoreData('/cache')).toMatchObject({
+      novelCount: 1,
+      failedNovelCount: 1,
+    });
+  });
+
+  it('counts what is left as failed when the native restore breaks off', async () => {
+    mockBackup([1, 2, 3].map(id => backupNovel(id)));
+    const native = mockNativeBatches([restoredFile(1)]);
+    native.restoreNext.mockReset();
+    native.restoreNext
+      .mockResolvedValueOnce([restoredFile(1)])
+      .mockRejectedValueOnce(new Error('disk I/O error'));
+
+    expect(await restoreData('/cache')).toMatchObject({
+      novelCount: 1,
+      failedNovelCount: 2,
+    });
+    expect(native.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops after the batch in progress when the restore is cancelled', async () => {
+    mockBackup([1, 2, 3].map(id => backupNovel(id)));
+    const native = mockNativeBatches([restoredFile(1)], [restoredFile(2)]);
+
+    // A cancelled task's updater throws from then on.
+    let cancelled = false;
+    await expect(
+      restoreData('/cache', transformer => {
+        const { progressText } = transformer({} as never);
+        cancelled ||= Boolean(progressText?.includes('"current":1'));
+        if (cancelled) throw new Error('cancelled');
+      }),
+    ).rejects.toThrow('cancelled');
+
+    expect(native.restoreNext).toHaveBeenCalledTimes(1);
+    expect(native.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores in JavaScript when the native restore cannot start', async () => {
+    mockBackup([backupNovel(1)]);
+    const native = mockNativeBatches();
+    native.openFromFolder.mockRejectedValue(new Error('unsupported'));
+
+    expect(await restoreData('/cache')).toMatchObject({ novelCount: 1 });
+    expect(_restoreNovelsAndChapters).toHaveBeenCalledTimes(1);
   });
 });
 

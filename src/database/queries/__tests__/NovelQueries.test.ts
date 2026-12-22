@@ -22,7 +22,8 @@ import {
   novelCategorySchema,
   novelSchema,
 } from '@database/schema';
-import { eq } from 'drizzle-orm';
+import { eq, getColumns } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { BUILT_IN_CATEGORY_IDS } from '@database/constants';
 import type { BackupNovel } from '@database/types';
 import {
@@ -34,6 +35,7 @@ import { setNovelFetchInterval } from '@services/updates/novelSchedule';
 
 import {
   getAllNovels,
+  getNativeRestorePlan,
   getNovelById,
   getNovelByPath,
   getNovelByPathPrefix,
@@ -547,6 +549,91 @@ describe('NovelQueries', () => {
       expect(cached).toHaveLength(0);
       const all = await getAllNovels();
       expect(all.length).toBe(1); // Only library novel remains
+    });
+  });
+
+  describe('getNativeRestorePlan', () => {
+    // What each encoding stores, as implemented by NovelRestoreWriter in
+    // modules/native-backup-restore. Update both together.
+    const nativeEncodings: Record<string, (value: any) => unknown> = {
+      plain: value => value,
+      boolean: value => (value ? 1 : 0),
+    };
+    const outcome = (encode: () => unknown) => {
+      try {
+        return { stored: encode() };
+      } catch {
+        return 'fails';
+      }
+    };
+    const tables = [
+      ['Novel', novelSchema, 'novelColumns'],
+      ['Chapter', chapterSchema, 'chapterColumns'],
+    ] as const;
+
+    it.each(tables)(
+      'covers every %s column and stores what Drizzle stores',
+      (_, table, columnsKey) => {
+        const plan = getNativeRestorePlan()[columnsKey];
+        const { id: _id, ...columns } = getColumns(table);
+
+        expect(plan.map(({ key }) => key)).toEqual(Object.keys(columns));
+        for (const { key, name, encoding } of plan) {
+          const column = columns[key as keyof typeof columns] as SQLiteColumn;
+          expect(name).toBe(column.name);
+          for (const value of [true, false, 0, 1, -7, 2.5, '', '0', 'text']) {
+            expect({
+              key,
+              value,
+              result: outcome(() => nativeEncodings[encoding](value)),
+            }).toEqual({
+              key,
+              value,
+              result: outcome(() => column.mapToDriverValue(value)),
+            });
+          }
+        }
+      },
+    );
+
+    it.each(tables)(
+      'fills in the defaults the %s table itself has',
+      async (table, _, columnsKey) => {
+        const { sqlite } = getTestDb();
+        const { rows } = await sqlite.execute(
+          `SELECT name, dflt_value FROM pragma_table_info('${table}') WHERE name <> 'id'`,
+        );
+        const defaults: Record<string, unknown> = {};
+        for (const { name, dflt_value } of rows) {
+          const literal = await sqlite.execute(
+            `SELECT ${dflt_value ?? 'NULL'} AS value`,
+          );
+          defaults[name as string] = literal.rows[0].value;
+        }
+
+        expect(
+          Object.fromEntries(
+            getNativeRestorePlan()[columnsKey].map(column => [
+              column.name,
+              column.default,
+            ]),
+          ),
+        ).toEqual(defaults);
+      },
+    );
+
+    it('names the columns the native writer looks up itself', () => {
+      const plan = getNativeRestorePlan();
+      expect(plan.novelColumns.map(({ key }) => key)).toContain('cover');
+      expect(plan.chapterColumns.map(({ key }) => key)).toEqual(
+        expect.arrayContaining([
+          'novelId',
+          'isDownloaded',
+          'unread',
+          'readTime',
+          'updatedTime',
+        ]),
+      );
     });
   });
 
