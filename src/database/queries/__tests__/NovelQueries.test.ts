@@ -40,6 +40,7 @@ import {
   getNovelByPath,
   getNovelByPathPrefix,
   insertNovelAndChapters,
+  notifyNovelsRestored,
   switchNovelToLibraryQuery,
   removeNovelsFromLibrary,
   getCachedNovels,
@@ -549,6 +550,40 @@ describe('NovelQueries', () => {
       expect(cached).toHaveLength(0);
       const all = await getAllNovels();
       expect(all.length).toBe(1); // Only library novel remains
+    });
+  });
+
+  describe('notifyNovelsRestored', () => {
+    it('writes a Novel and a Chapter row without changing them', async () => {
+      const testDb = getTestDb();
+      const { sqlite } = testDb;
+      const novelId = await insertTestNovel(testDb);
+      await insertTestChapter(testDb, novelId);
+      sqlite.executeSync('CREATE TABLE Written (tableName text)');
+      for (const table of ['Novel', 'Chapter']) {
+        sqlite.executeSync(
+          `CREATE TRIGGER written_${table} AFTER UPDATE ON ${table}
+           BEGIN INSERT INTO Written VALUES ('${table}'); END`,
+        );
+      }
+      const rows = () =>
+        ['Novel', 'Chapter'].map(
+          table => sqlite.executeSync(`SELECT * FROM ${table}`).rows,
+        );
+      const before = rows();
+
+      await notifyNovelsRestored();
+
+      expect(
+        sqlite.executeSync('SELECT tableName FROM Written').rows,
+      ).toEqual([{ tableName: 'Novel' }, { tableName: 'Chapter' }]);
+      expect(rows()).toEqual(before);
+    });
+
+    it('succeeds when there are no chapters', async () => {
+      await insertTestNovel(getTestDb());
+
+      await expect(notifyNovelsRestored()).resolves.toBeUndefined();
     });
   });
 

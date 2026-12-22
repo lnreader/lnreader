@@ -1557,6 +1557,23 @@ describe('restoring novels natively', () => {
     expect(native.close).toHaveBeenCalledTimes(1);
   });
 
+  it('closes the native restore when cancelled at the first progress report', async () => {
+    mockBackup([backupNovel(1)]);
+    const native = mockNativeBatches([restoredFile(1)]);
+
+    let cancelled = false;
+    await expect(
+      restoreData('/cache', transformer => {
+        const { progressText } = transformer({} as never);
+        cancelled ||= Boolean(progressText?.includes('"current":0'));
+        if (cancelled) throw new Error('cancelled');
+      }),
+    ).rejects.toThrow('cancelled');
+
+    expect(native.restoreNext).not.toHaveBeenCalled();
+    expect(native.close).toHaveBeenCalledWith(5);
+  });
+
   it('restores in JavaScript when the native restore cannot start', async () => {
     mockBackup([backupNovel(1)]);
     const native = mockNativeBatches();

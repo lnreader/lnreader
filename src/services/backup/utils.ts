@@ -863,9 +863,6 @@ export const restoreData = async (
         );
       };
 
-      if (items.length > 0) {
-        reportProgress(0);
-      }
       const loadNovel = async (item: {
         name: string;
       }): Promise<LoadedRestoreNovel> => {
@@ -897,6 +894,9 @@ export const restoreData = async (
       if (nativeRestore) {
         let completed = 0;
         try {
+          if (items.length > 0) {
+            reportProgress(0);
+          }
           for (;;) {
             let files: RestoredNovelFile[];
             try {
@@ -929,6 +929,9 @@ export const restoreData = async (
           await nativeRestore.close();
         }
       } else {
+        if (items.length > 0) {
+          reportProgress(0);
+        }
         const readAhead = createReadAhead(
           items,
           loadNovel,

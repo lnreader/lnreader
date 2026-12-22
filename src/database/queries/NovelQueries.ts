@@ -636,6 +636,9 @@ export const notifyNovelsRestored = () =>
     await tx.run(
       sql`UPDATE Novel SET name = name WHERE id = (SELECT MAX(id) FROM Novel)`,
     );
+    await tx.run(
+      sql`UPDATE Chapter SET name = name WHERE id = (SELECT MAX(id) FROM Chapter)`,
+    );
   });
 
 const restoreNovelAndChapters = async (
