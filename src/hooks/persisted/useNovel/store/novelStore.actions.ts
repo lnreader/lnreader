@@ -19,13 +19,23 @@ interface CreateNovelStoreActionsParams {
   defaultChapterSort: ChapterOrderKey;
 }
 
+const getFailureReason = (error: unknown): string | undefined => {
+  const message =
+    typeof error === 'string'
+      ? error
+      : (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' ? message.trim() : undefined;
+};
+
 const resolveBootstrapError = (result: BootstrapFailureResult): string => {
   if (result.reason === 'missing-chapters') {
     return getString('updatesScreen.unableToGetNovel');
   }
   if (result.reason === 'error') {
     // A real fetch/parse failure — don't claim the novel is missing.
-    return getString('novelScreen.loadFailed');
+    return (
+      getFailureReason(result.error) || getString('novelScreen.loadFailed')
+    );
   }
   return getString('novelScreen.notFound');
 };

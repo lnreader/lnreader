@@ -26,7 +26,6 @@ import {
   fetchNovel as defaultFetchNovel,
   fetchPage as defaultFetchPage,
 } from '@services/plugin/fetch';
-import { getString as defaultGetString } from '@i18n/translations';
 import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
@@ -102,7 +101,6 @@ const defaultBootstrapServiceDependencies = {
   getChapterByPathSync: defaultGetChapterByPathSync,
   getLastReadChapterSync: defaultGetLastReadChapterSync,
   getNovelScanlatorsSync: defaultGetNovelScanlatorsSync,
-  getString: defaultGetString,
 } as const;
 export type BootstrapServiceDependencies =
   typeof defaultBootstrapServiceDependencies;
@@ -187,11 +185,7 @@ export const createBootstrapService = (
   ): Promise<NovelInfo | undefined> => {
     let tmpNovel = deps.getNovelByPath(novelPath, pluginId);
     if (!tmpNovel) {
-      const sourceNovel = await deps
-        .fetchNovel(pluginId, novelPath)
-        .catch(() => {
-          throw new Error(deps.getString('updatesScreen.unableToGetNovel'));
-        });
+      const sourceNovel = await deps.fetchNovel(pluginId, novelPath);
       await deps.insertNovelAndChapters(pluginId, sourceNovel);
       tmpNovel = deps.getNovelByPath(novelPath, pluginId);
 

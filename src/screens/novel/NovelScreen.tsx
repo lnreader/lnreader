@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, StatusBar } from 'react-native';
+import { ScrollView, StyleSheet, View, StatusBar } from 'react-native';
 import Animated, {
   SlideInUp,
   SlideOutUp,
@@ -22,6 +22,7 @@ import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
 import { EmptyView, SafeAreaView } from '@components';
 import { useNovelActions, useNovelValue } from './NovelContext';
+import { NOVEL_APPBAR_HEIGHT } from './novelLayout';
 import type { NativeChapterListRef } from '@components/NativeChapterList';
 import { useCustomNovelCover } from './hooks/useCustomNovelCover';
 import { useChapterSelection } from './hooks/useChapterSelection';
@@ -211,20 +212,28 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             </Animated.View>
           )}
         </Portal>
-        <SafeAreaView excludeTop excludeBottom>
+        <SafeAreaView
+          excludeTop={!showNovelError}
+          excludeBottom={!showNovelError}
+        >
           {showNovelError ? (
-            <EmptyView
-              icon="Σ(ಠ_ಠ)"
-              description={error}
-              theme={theme}
-              actions={[
-                {
-                  iconName: 'arrow-left',
-                  title: getString('common.back'),
-                  onPress: navigation.goBack,
-                },
-              ]}
-            />
+            <ScrollView
+              style={styles.errorScroll}
+              contentContainerStyle={styles.errorContent}
+            >
+              <EmptyView
+                icon="Σ(ಠ_ಠ)"
+                description={error}
+                theme={theme}
+                actions={[
+                  {
+                    iconName: 'arrow-left',
+                    title: getString('common.back'),
+                    onPress: navigation.goBack,
+                  },
+                ]}
+              />
+            </ScrollView>
           ) : (
             <Suspense fallback={<NovelScreenLoading theme={theme} />}>
               <NovelScreenList
@@ -308,6 +317,8 @@ function createStyles(theme: ThemeColors) {
       width: '100%',
     },
     container: { flex: 1 },
+    errorContent: { flexGrow: 1 },
+    errorScroll: { marginTop: NOVEL_APPBAR_HEIGHT },
     rowBack: {
       alignItems: 'center',
       flex: 1,
