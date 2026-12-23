@@ -2,6 +2,7 @@ import NativeFile from '@modules/native-file';
 import { epub } from '@modules/nitro-epub';
 
 import { getString } from '@i18n/translations';
+import { applyGlossary } from '@services/glossary/glossary';
 import type {
   EpubExportData,
   TaskProgressUpdater,
@@ -23,10 +24,16 @@ export const exportEpub = async (
   data: EpubExportData,
   updateProgress: TaskProgressUpdater,
 ) => {
-  const { chapters, destinationUri, fileName, metadata } = data;
+  const { destinationUri, fileName, glossary, metadata } = data;
+  let { chapters } = data;
   const tempEpubPath = `${
     NativeFile.ExternalCachesDirectoryPath
   }/epub-export-${Date.now()}.epub`;
+  // Glossary-applied copies of the chapters; the originals stay untouched.
+  const glossaryDir = `${
+    NativeFile.ExternalCachesDirectoryPath
+  }/epub-glossary-${Date.now()}`;
+  const hasGlossary = Boolean(glossary && Object.keys(glossary).length);
   let lastProgressUpdateAt = 0;
 
   try {
@@ -36,6 +43,20 @@ export const exportEpub = async (
       progress: 0,
       progressText: getString('novelScreen.epub.preparingExport'),
     }));
+
+    if (glossary && hasGlossary) {
+      await NativeFile.mkdir(glossaryDir);
+      // One chapter at a time: a long novel would otherwise hold every
+      // chapter's text in memory at once.
+      const copies = [];
+      for (const chapter of chapters) {
+        const htmlPath = `${glossaryDir}/${chapter.chapterId}.html`;
+        const html = await NativeFile.readFile(chapter.htmlPath);
+        await NativeFile.writeFile(htmlPath, applyGlossary(html, glossary));
+        copies.push({ ...chapter, htmlPath });
+      }
+      chapters = copies;
+    }
 
     const result = await epub.exportEpub(
       metadata,
@@ -103,12 +124,20 @@ export const exportEpub = async (
     }));
     throw error;
   } finally {
-    try {
-      if (await NativeFile.exists(tempEpubPath)) {
-        await NativeFile.unlink(tempEpubPath);
+    // Export cleanup must not replace the original result or error, and one
+    // failed removal must not leave the other file behind.
+    const removeIfPresent = async (path: string) => {
+      try {
+        if (await NativeFile.exists(path)) {
+          await NativeFile.unlink(path);
+        }
+      } catch {
+        // Ignored, see above.
       }
-    } catch {
-      // Export cleanup must not replace the original result or error.
+    };
+    await removeIfPresent(tempEpubPath);
+    if (hasGlossary) {
+      await removeIfPresent(glossaryDir);
     }
   }
 };

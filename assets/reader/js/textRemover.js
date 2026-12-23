@@ -36,6 +36,18 @@ window.textRemover = new (function () {
         },
         reader.strings.replaceText,
       ),
+      button(
+        {
+          type: 'button',
+          onclick: e => {
+            if (reader.hidden.val) {
+              e.stopPropagation();
+            }
+            addSelectionToGlossary();
+          },
+        },
+        reader.strings.glossaryText,
+      ),
     );
 
     document.body.appendChild(selectionUI);
@@ -125,12 +137,43 @@ window.textRemover = new (function () {
     isUIActive = false;
   }
 
+  /**
+   * The selected text as it is written in the chapter source: glossary
+   * replacements are shown in place of their terms, but Remove, Replace and
+   * the glossary itself work on the source, so whole replacements are mapped
+   * back to the terms they stand for.
+   */
   function getSelectedText() {
     const selection = window.getSelection();
-    if (selection.rangeCount > 0) {
+    if (selection.rangeCount === 0) {
+      return '';
+    }
+    const range = selection.getRangeAt(0);
+    const ancestor = range.commonAncestorContainer;
+    const enclosing = (
+      ancestor.nodeType === Node.ELEMENT_NODE
+        ? ancestor
+        : ancestor.parentElement
+    )?.closest('[data-ln-term]');
+    if (enclosing) {
+      return range.toString().trim() === enclosing.textContent.trim()
+        ? enclosing.dataset.lnTerm
+        : selection.toString().trim();
+    }
+    const fragment = range.cloneContents();
+    const marks = fragment.querySelectorAll('[data-ln-term]');
+    if (!marks.length) {
       return selection.toString().trim();
     }
-    return '';
+    const shown = [...document.querySelectorAll('[data-ln-term]')];
+    for (const mark of marks) {
+      const term = mark.dataset.lnTerm;
+      const whole = shown.find(element => element.dataset.lnTerm === term);
+      if (whole && mark.textContent === whole.textContent) {
+        mark.replaceWith(term);
+      }
+    }
+    return fragment.textContent.trim();
   }
 
   function removeSelectedText() {
@@ -139,6 +182,18 @@ window.textRemover = new (function () {
       reader.post({
         type: 'text-action',
         data: { remove: selectedText },
+      });
+    }
+    hideSelectionUI();
+    window.getSelection().removeAllRanges();
+  }
+
+  function addSelectionToGlossary() {
+    const selectedText = getSelectedText();
+    if (selectedText) {
+      reader.post({
+        type: 'text-action',
+        data: { glossary: selectedText },
       });
     }
     hideSelectionUI();
@@ -201,9 +256,11 @@ window.textRemover = new (function () {
 
 /**
  * Directly replace text in every chapter in the DOM without reloading the
- * WebView. Also updates each chapter's raw HTML so the text-options deriver
- * (bionic reading, paragraph spacing) doesn't re-introduce the old text on its
- * next run.
+ * WebView. Edits each chapter's raw HTML and re-renders it, so the text
+ * options (bionic reading, paragraph spacing, glossary) are applied on top of
+ * the change instead of being baked into the source. Text that is not in the
+ * source was produced by custom JS, so it is edited in the rendered chapter
+ * instead, and again after every later re-render.
  */
 window.textRemover.replaceInChapters = function (from, to) {
   const m = from.match(/^\/(.*)\/([gmiyuvsd]*)$/);
@@ -215,14 +272,25 @@ window.textRemover.replaceInChapters = function (from, to) {
       return;
     }
   }
+  const edit = html =>
+    pattern ? html.replace(pattern, to) : html.split(from).join(to);
+  const renderedOnly = [];
   for (const segment of reader.segments) {
-    const html = segment.element.innerHTML;
-    const result = pattern
-      ? html.replace(pattern, to)
-      : html.split(from).join(to);
-    segment.element.innerHTML = result;
-    segment.rawHTML = result;
-    segment.appliedHTML = result;
+    const html = segment.rawHTML;
+    const result = edit(html);
+    if (result !== html) {
+      segment.rawHTML = result;
+    } else if (edit(segment.element.innerHTML) !== segment.element.innerHTML) {
+      segment.renderedEdits = [...(segment.renderedEdits ?? []), edit];
+      renderedOnly.push(segment);
+    }
+  }
+  reader.rerenderChapters();
+  if (renderedOnly.length && window.tts?.started) {
+    window.tts.stop();
+  }
+  for (const segment of renderedOnly) {
+    segment.element.innerHTML = edit(segment.element.innerHTML);
   }
 };
 
