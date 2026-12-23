@@ -97,19 +97,21 @@ type SourceChapterRow = {
   bookmark: number | null;
   unread: number | null;
   readTime: string | null;
+  timeSpent: number | null;
   progress: number | null;
   isDownloaded: number | null;
 };
 
 const MIGRATE_UPDATE_BATCH_SIZE = 100;
 const migrateUpdateSql = (rowCount: number) =>
-  `WITH m(id, bookmark, unread, readTime, progress) AS (VALUES ${new Array(
+  `WITH m(id, bookmark, unread, readTime, timeSpent, progress) AS (VALUES ${new Array(
     rowCount,
   )
-    .fill('(?, ?, ?, ?, ?)')
+    .fill('(?, ?, ?, ?, ?, ?)')
     .join(', ')})
    UPDATE Chapter
    SET bookmark = m.bookmark, unread = m.unread, readTime = m.readTime,
+       timeSpent = COALESCE(Chapter.timeSpent, 0) + COALESCE(m.timeSpent, 0),
        progress = m.progress
    FROM m
    WHERE Chapter.id = m.id`;
@@ -195,8 +197,8 @@ export const migrateNovel = async (
     // being fetched must not be lost when the source chapters are deleted.
     const sourceChapters = (
       await tx.execute(
-        `SELECT id, name, chapterNumber, bookmark, unread, readTime, progress,
-                isDownloaded
+        `SELECT id, name, chapterNumber, bookmark, unread, readTime, timeSpent,
+                progress, isDownloaded
          FROM Chapter WHERE novelId = ? ORDER BY id`,
         [fromNovel.id],
       )
@@ -272,6 +274,7 @@ export const migrateNovel = async (
           from.bookmark,
           from.unread,
           from.readTime,
+          from.timeSpent,
           from.progress,
         ]),
       );

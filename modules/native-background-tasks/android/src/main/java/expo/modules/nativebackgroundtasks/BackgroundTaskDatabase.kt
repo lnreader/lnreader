@@ -21,6 +21,7 @@ abstract class BackgroundTaskDatabase : RoomDatabase() {
                     BackgroundTaskDatabase::class.java,
                     "lnreader-background-tasks.db",
                 ).addMigrations(MIGRATION_1_2)
+                    .addCallback(InterruptedTaskRecovery)
                     .build()
                     .also { instance = it }
             }

@@ -12,6 +12,8 @@ export const ACTIVE_BACKGROUND_TASK_STATES = new Set([
   'paused',
 ]);
 
+// InterruptedTaskRecovery.kt repeats this list. Running tasks of other types are
+// marked failed after the app was killed; these are left as they are.
 const MULTIPLICABLE_TASKS: BackgroundTask['name'][] = [
   'DOWNLOAD_CHAPTER',
   'IMPORT_EPUB',
