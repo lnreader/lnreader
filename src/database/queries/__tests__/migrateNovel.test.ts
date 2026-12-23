@@ -60,7 +60,7 @@ const insertChapters = (
 
 const getChapterRows = (novelId: number) =>
   getTestDb().sqlite.executeSync(
-    'SELECT id, name, unread, bookmark, progress, readTime FROM Chapter WHERE novelId = ? ORDER BY position',
+    'SELECT id, name, unread, bookmark, progress, readTime, timeSpent FROM Chapter WHERE novelId = ? ORDER BY position',
     [novelId],
   ).rows as {
     id: number;
@@ -69,6 +69,7 @@ const getChapterRows = (novelId: number) =>
     bookmark: number | null;
     progress: number | null;
     readTime: string | null;
+    timeSpent: number | null;
   }[];
 
 const novelExists = (novelId: number) =>
@@ -377,6 +378,33 @@ describe('migrateNovel', () => {
     expect(second.progress).toBe(40);
     expect(second.readTime).toBe('2024-01-01 00:00:00');
   });
+
+  it.each([
+    [60000, 0, 60000],
+    [60000, 15000, 75000],
+    [60000, null, 60000],
+    [null, 15000, 15000],
+  ])(
+    'combines reading time for matched chapters (%s ms into %s ms)',
+    async (source, destination, expected) => {
+      const { fromId, toId } = await setupNovels();
+      insertChapters(fromId, 1);
+      insertChapters(toId, 1);
+      const { sqlite } = getTestDb();
+      sqlite.executeSync('UPDATE Chapter SET timeSpent = ? WHERE novelId = ?', [
+        source,
+        fromId,
+      ]);
+      sqlite.executeSync('UPDATE Chapter SET timeSpent = ? WHERE novelId = ?', [
+        destination,
+        toId,
+      ]);
+
+      await run(fromId, toId);
+
+      expect(getChapterRows(toId)[0].timeSpent).toBe(expected);
+    },
+  );
 
   it('removes the source chapters and refreshes the destination counters', async () => {
     const { fromId, toId } = await setupNovels();
