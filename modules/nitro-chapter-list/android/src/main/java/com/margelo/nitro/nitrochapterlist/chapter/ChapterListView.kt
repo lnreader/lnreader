@@ -252,7 +252,7 @@ class ChapterListView(reactContext: ThemedReactContext) :
 
   override fun onPlaceholderBound(position: Int) {
     val model = store?.model ?: return
-    requestRangeFor(position, model.count, model.generation)
+    requestRangeFor(position, model.count, model.generation) { store?.model?.generation }
   }
 
   // --- Model listener: keep scroll metrics in step with the row count ---
