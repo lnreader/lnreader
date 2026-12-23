@@ -1,4 +1,9 @@
-import React, { useCallback, useMemo, useSyncExternalStore } from 'react';
+import React, {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -15,6 +20,7 @@ import type {
   NativeProps,
 } from '../fabric/GroupedChapterListViewNativeComponent';
 import type { GroupedChapterRow } from '../specs/GroupedChapterListStore.nitro';
+import { inFlow } from './ChapterListView';
 import ChapterRowView, {
   colorFromInt,
   COMPACT_ROW_HEIGHT,
@@ -63,6 +69,7 @@ const GroupedChapterListView = ({
     store?.getVersion ?? zero,
   );
   const rows = store?.rows ?? NO_ROWS;
+  const [headerHeight, setHeaderHeight] = useState(0);
 
   const rowColors = useMemo<RowColors>(
     () => ({
@@ -175,10 +182,18 @@ const GroupedChapterListView = ({
       keyExtractor={item => item.key}
       getItemLayout={(_, index) => ({
         length: offsets[index + 1] - offsets[index],
-        offset: offsets[index],
+        offset: headerHeight + offsets[index],
         index,
       })}
-      ListHeaderComponent={<View>{children}</View>}
+      ListHeaderComponent={
+        <View
+          onLayout={({ nativeEvent }) =>
+            setHeaderHeight(nativeEvent.layout.height)
+          }
+        >
+          {inFlow(children)}
+        </View>
+      }
       refreshControl={
         refreshEnabled && onRefresh ? (
           <RefreshControl

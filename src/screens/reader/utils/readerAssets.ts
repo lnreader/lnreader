@@ -83,3 +83,15 @@ const inline = (html: string) =>
 /** Reader HTML the platform's WebView can load */
 export const inlineReaderAssets = (html: string) =>
   Platform.OS === 'ios' ? inline(html) : html;
+
+/**
+ * Script that gives an open reader page a font it is about to switch to
+ * Android pages load fonts by URL, so they need none
+ */
+export const readerFontScript = (fontFamily: string) => {
+  if (Platform.OS !== 'ios' || !fontFamily) return '';
+  const uri = dataUri(`file:///android_asset/fonts/${fontFamily}.ttf`);
+  return uri
+    ? `reader.fontUrls[${JSON.stringify(fontFamily)}] = ${JSON.stringify(uri)};`
+    : '';
+};
