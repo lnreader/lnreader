@@ -23,7 +23,7 @@
     "deleteReadChapters": "حذف الفصول المقروءة",
     "deleteReadChaptersDialogTitle": "حذف جميع الفصول التي تم قراءتها",
     "diagnostics": "Diagnostics",
-    "disabled": "Disabled",
+    "disabled": "معطّل",
     "dnsOverHttps": "DNS over HTTPS (DoH)",
     "dnsOverHttpsDescription": "Uses the selected resolver for app requests and downloads. WebView traffic is not affected.",
     "importEpub": "استيراد EPUB",
