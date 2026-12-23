@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import androidx.work.impl.foreground.SystemForegroundService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -18,12 +19,21 @@ class LNReaderTaskWorker(
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(BackgroundTaskScheduler.TASK_ID) ?: return Result.failure()
         val dao = BackgroundTaskDatabase.get(applicationContext).tasks()
-        val task = dao.get(taskId) ?: return Result.success()
+        val task = dao.get(taskId)
+        // Reading the row has opened the database, so recovery has run.
+        stopRestartedForegroundService(applicationContext)
+        if (task == null) return Result.success()
         if (task.state == BackgroundTaskState.CANCELLED) {
             consumeCancellation(dao, taskId)
             return Result.success()
         }
         if (task.state == BackgroundTaskState.PAUSED) {
+            return Result.success()
+        }
+
+        if (task.state == BackgroundTaskState.FAILED) {
+            // Failed by InterruptedTaskRecovery, which cannot report it.
+            postOwnedTerminal(taskId, dao, BackgroundTaskState.FAILED)
             return Result.success()
         }
 
@@ -58,6 +68,7 @@ class LNReaderTaskWorker(
             applicationContext.startService(
                 Intent(applicationContext, LNReaderHeadlessTaskService::class.java).apply {
                     putExtra(BackgroundTaskScheduler.TASK_ID, runningTask.id)
+                    putExtra(BackgroundTaskScheduler.TASK_TYPE, runningTask.type)
                 },
             )
 
@@ -175,5 +186,19 @@ class LNReaderTaskWorker(
 
     companion object {
         private const val MAX_CONCURRENT_DOWNLOADS = 3
+        private var stoppedForegroundService = false
+
+        /**
+         * After the process is killed, Android restarts WorkManager's foreground
+         * service with the notification of work that is no longer running. That
+         * notification would stay, and a worker that then enters the foreground
+         * can crash the app. Only needed when recovery released a killed task.
+         */
+        @Synchronized
+        private fun stopRestartedForegroundService(context: Context) {
+            if (stoppedForegroundService || !InterruptedTaskRecovery.releasedTask) return
+            stoppedForegroundService = true
+            context.stopService(Intent(context, SystemForegroundService::class.java))
+        }
     }
 }
