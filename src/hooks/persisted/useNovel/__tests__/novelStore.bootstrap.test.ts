@@ -127,19 +127,44 @@ describe('novelStore.bootstrap', () => {
     expect(harness.getState().loading).toBe(false);
   });
 
-  it('maps a bootstrap error to the load-failed message, never the raw error', async () => {
+  it.each([
+    ['an Error', new Error('Daily limit reached')],
+    ['a thrown string', 'Daily limit reached'],
+    ['an error-like object', { message: ' Daily limit reached\n' }],
+  ])('shows the reason carried by %s', async (_, error) => {
     const harness = createHarness();
     harness.bootstrapService.bootstrapNovelAsync.mockResolvedValue({
       ok: false,
       reason: 'error',
-      error: new Error('boom'),
+      error,
     });
 
     const ok = await harness.actions.bootstrapNovel();
 
     expect(ok).toBe(false);
+    expect(harness.getState().error).toBe('Daily limit reached');
+    expect(harness.getState().loading).toBe(false);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['an empty string', ''],
+    ['an Error without a message', new Error()],
+    ['an Error with a blank message', new Error('  ')],
+    ['an object without a message', { status: 500 }],
+    ['an object with a non-text message', { message: { code: 1 } }],
+  ])('falls back to the load-failed message for %s', async (_, error) => {
+    const harness = createHarness();
+    harness.bootstrapService.bootstrapNovelAsync.mockResolvedValue({
+      ok: false,
+      reason: 'error',
+      error,
+    });
+
+    await harness.actions.bootstrapNovel();
+
     expect(harness.getState().error).toBe(getString('novelScreen.loadFailed'));
-    expect(harness.getState().error).not.toBe('boom');
   });
 
   it('maps a missing-chapters failure to the unable-to-get-novel message', async () => {

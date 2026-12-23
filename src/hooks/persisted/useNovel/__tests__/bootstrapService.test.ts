@@ -217,6 +217,26 @@ describe('bootstrapService', () => {
     expect(result).toEqual({ ok: false, reason: 'missing-novel' });
   });
 
+  it('keeps the error thrown by the plugin when the novel cannot be fetched', async () => {
+    const pluginError = new Error('Daily limit reached');
+    mockGetNovelByPath.mockReturnValueOnce(undefined);
+    mockFetchNovel.mockRejectedValueOnce(pluginError);
+    const service = createBootstrapService();
+
+    const result = await service.bootstrapNovelAsync({
+      novel: undefined,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+    });
+
+    expect(result).toEqual({ ok: false, reason: 'error', error: pluginError });
+    expect(!result.ok && result.error).toBe(pluginError);
+    expect(mockInsertNovelAndChapters).not.toHaveBeenCalled();
+  });
+
   it('returns error result when underlying data operation throws', async () => {
     setupDbFirstSuccess();
     mockGetChapterCount.mockRejectedValue(new Error('db failed'));
