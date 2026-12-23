@@ -291,6 +291,13 @@ export interface IDbManager {
   write<T>(fn: (tx: TransactionParameter) => Promise<T>): Promise<T>;
 
   /**
+   * Keeps the write queue's other writes waiting while `fn` runs. Use for
+   * native code that writes to the database over its own connection: SQLite
+   * allows one writer at a time, and the others would fail as busy.
+   */
+  runExclusive<T>(fn: () => Promise<T>): Promise<T>;
+
+  /**
    * Runs raw SQL in one SQLite transaction that commits only after `fn`
    * resolves, rolls back if it throws, and rejects if the COMMIT itself
    * fails. Use for hot bulk-write paths where building every statement

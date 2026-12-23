@@ -96,7 +96,7 @@ pre-push hook runs `type-check`, so failures here will also block commits/pushes
 - `src/theme` – Material3 theming
 - `src/utils` – general utilities
 - `drizzle/` – generated SQL migrations (see `pnpm run generate:db-migration`)
-- `modules/` – native modules (Nitro modules: epub, tts, file, zip-archive, etc.)
+- `modules/` – native modules (Nitro: epub, tts, etc.; Expo: file, zip-archive, etc.)
 - `test/` – Jest global mocks and the shared `test-utils.tsx` render helpers
 - `scripts/` – Node scripts for env file generation, release packaging, etc.
 

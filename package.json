@@ -163,6 +163,7 @@
           "nitro-chapter-list",
           "native-volume-button-listener",
           "native-zip-archive",
+          "native-backup-restore",
           "nitro-epub",
           "native-background-tasks",
           "@react-native-vector-icons/material-design-icons",
