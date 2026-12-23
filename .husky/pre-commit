@@ -1,4 +1,7 @@
 #!/bin/sh
 . "$(dirname "$0")/_/husky.sh"
 
-npx lint-staged
+# Skip lint-staged during merge commits so unrelated upstream files are not rewritten
+[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
+
+pnpm exec lint-staged
