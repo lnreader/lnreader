@@ -24,6 +24,7 @@ jest.mock('@services/epub/export', () => ({}));
 jest.mock('@services/epub/import', () => ({}));
 jest.mock('@services/migrate/migrateNovel', () => ({}));
 jest.mock('@services/updates', () => ({}));
+jest.mock('@services/translation/translateNovel', () => ({}));
 
 const savedOptions: BackupOptions = {
   library: true,
