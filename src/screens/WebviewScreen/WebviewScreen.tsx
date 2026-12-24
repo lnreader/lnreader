@@ -8,6 +8,7 @@ import { useBackHandler } from '@hooks';
 import { useTheme } from '@hooks/persisted';
 import { WebviewScreenProps } from '@navigators/types';
 import { getUserAgent } from '@hooks/persisted/useUserAgent';
+import { pluginWebViewSource } from '@plugins/helpers/pluginWebViewSource';
 import { resolveUrl } from '@services/plugin/fetch';
 import {
   WEBVIEW_LOCAL_STORAGE,
@@ -93,7 +94,7 @@ const WebviewScreen = ({ route, navigation }: WebviewScreenProps) => {
     'window.ReactNativeWebView.postMessage(JSON.stringify({localStorage, sessionStorage}))';
 
   // A new `source` reloads the page, so keep it stable across progress updates.
-  const source = useMemo(() => ({ uri }), [uri]);
+  const source = useMemo(() => pluginWebViewSource(uri), [uri]);
 
   return (
     <>
