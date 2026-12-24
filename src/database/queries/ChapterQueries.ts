@@ -183,20 +183,33 @@ export const markChapterRead = async (chapterId: number): Promise<void> => {
   });
 };
 
-export const markChaptersRead = async (chapterIds: number[]): Promise<void> => {
+// chaptersUnread is the only novel stat that unread feeds, so it is the only
+// one recounted here.
+const setChaptersUnread = async (
+  chapterIds: number[],
+  unread: boolean,
+): Promise<void> => {
   if (!chapterIds.length) {
     return;
   }
-  await dbManager.write(async tx => {
+  await withoutChapterUpdateTrigger(async tx => {
     for (const ids of chunkChapterIds(chapterIds)) {
-      await tx
-        .update(chapterSchema)
-        .set({ unread: false })
-        .where(inArray(chapterSchema.id, ids))
-        .run();
+      await tx.execute(
+        `UPDATE Chapter SET unread = ? WHERE id IN (${placeholders(ids)})`,
+        [unread ? 1 : 0, ...ids],
+      );
+      await tx.execute(
+        `UPDATE Novel
+         SET chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.unread = 1)
+         WHERE id IN (SELECT novelId FROM Chapter WHERE id IN (${placeholders(ids)}))`,
+        ids,
+      );
     }
   });
 };
+
+export const markChaptersRead = (chapterIds: number[]): Promise<void> =>
+  setChaptersUnread(chapterIds, false);
 
 export const markChapterUnread = async (chapterId: number): Promise<void> => {
   await dbManager.write(async tx => {
@@ -208,22 +221,8 @@ export const markChapterUnread = async (chapterId: number): Promise<void> => {
   });
 };
 
-export const markChaptersUnread = async (
-  chapterIds: number[],
-): Promise<void> => {
-  if (!chapterIds.length) {
-    return;
-  }
-  await dbManager.write(async tx => {
-    for (const ids of chunkChapterIds(chapterIds)) {
-      await tx
-        .update(chapterSchema)
-        .set({ unread: true })
-        .where(inArray(chapterSchema.id, ids))
-        .run();
-    }
-  });
-};
+export const markChaptersUnread = (chapterIds: number[]): Promise<void> =>
+  setChaptersUnread(chapterIds, true);
 
 /**
  * Runs bulk chapter updates with the per-row update trigger suspended.
