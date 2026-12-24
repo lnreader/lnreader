@@ -8,7 +8,10 @@
 #include <regex>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace margelo::nitro::nitroepub {
 namespace {
@@ -74,47 +77,389 @@ std::string extractBody(std::string html) {
   return html;
 }
 
-std::string makeVoidElementsXmlCompatible(std::string html) {
-  const std::regex voidElement(
-      R"(<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)(\b[^<>]*?)(/?)>)",
-      std::regex::icase);
-  std::string result;
-  std::size_t cursor = 0;
-  for (std::sregex_iterator iterator(html.begin(), html.end(), voidElement),
-       end;
-       iterator != end; ++iterator) {
-    const auto& match = *iterator;
-    result.append(html, cursor, static_cast<std::size_t>(match.position()) -
-                                    cursor);
-    result += "<" + match[1].str() + match[2].str() + " />";
-    cursor = static_cast<std::size_t>(match.position() + match.length());
-  }
-  result.append(html, cursor, std::string::npos);
-  return result;
+bool isHtmlSpace(char character) {
+  return character == ' ' || character == '\t' || character == '\n' ||
+         character == '\r' || character == '\f';
 }
 
-std::string escapeUnsupportedNamedEntities(const std::string& html) {
-  static const std::unordered_set<std::string> xmlEntities = {
-      "amp", "apos", "gt", "lt", "quot"};
-  const std::regex entity(R"(&([A-Za-z][A-Za-z0-9]+);)");
-  std::string result;
-  std::size_t cursor = 0;
-  for (std::sregex_iterator iterator(html.begin(), html.end(), entity), end;
-       iterator != end; ++iterator) {
-    const auto& match = *iterator;
-    result.append(html, cursor, static_cast<std::size_t>(match.position()) -
-                                    cursor);
-    const std::string name = match[1].str();
-    if (name == "nbsp") {
-      result += "&#160;";
-    } else {
-      result += xmlEntities.contains(name) ? match.str()
-                                          : "&amp;" + name + ";";
-    }
-    cursor = static_cast<std::size_t>(match.position() + match.length());
+bool isAsciiLetter(char character) {
+  return (character >= 'a' && character <= 'z') ||
+         (character >= 'A' && character <= 'Z');
+}
+
+bool isAsciiDigit(char character) {
+  return character >= '0' && character <= '9';
+}
+
+bool isNameStartChar(char character) {
+  return isAsciiLetter(character) || character == '_' ||
+         static_cast<unsigned char>(character) >= 0x80;
+}
+
+bool isNameChar(char character) {
+  return isNameStartChar(character) || isAsciiDigit(character) ||
+         character == '-' || character == '.';
+}
+
+bool isNcName(std::string_view name) {
+  return !name.empty() && isNameStartChar(name.front()) &&
+         std::all_of(name.begin() + 1, name.end(), isNameChar);
+}
+
+// HTML allows tag and attribute names that XML rejects (text such as
+// "<Skill acquired: x>" becomes an element with attributes like "x>"), and
+// the chapter is embedded in a namespace-aware XHTML document, so a prefix
+// must also be bound.
+bool isXmlName(std::string_view name,
+               const std::unordered_set<std::string>& prefixes) {
+  const std::size_t separator = name.find(':');
+  if (separator == std::string_view::npos) {
+    return isNcName(name);
   }
-  result.append(html, cursor, std::string::npos);
-  return result;
+  const std::string_view prefix = name.substr(0, separator);
+  return isNcName(prefix) && isNcName(name.substr(separator + 1)) &&
+         prefixes.contains(std::string(prefix));
+}
+
+// Element names always start with an ASCII letter, so replacing the other
+// invalid characters is enough to make them valid.
+std::string toXmlElementName(const std::string& name,
+                             const std::unordered_set<std::string>& prefixes) {
+  if (isXmlName(name, prefixes)) {
+    return name;
+  }
+  std::string sanitized = name;
+  for (char& character : sanitized) {
+    if (!isNameChar(character)) {
+      character = '-';
+    }
+  }
+  return sanitized;
+}
+
+bool startsWithAt(const std::string& value, std::size_t position,
+                  std::string_view prefix) {
+  return value.compare(position, prefix.size(), prefix) == 0;
+}
+
+std::size_t findIgnoringCase(const std::string& haystack,
+                             const std::string& lowercaseNeedle,
+                             std::size_t position) {
+  const auto match = std::search(
+      haystack.begin() + static_cast<std::ptrdiff_t>(position), haystack.end(),
+      lowercaseNeedle.begin(), lowercaseNeedle.end(),
+      [](char left, char right) {
+        return std::tolower(static_cast<unsigned char>(left)) == right;
+      });
+  return match == haystack.end()
+             ? std::string::npos
+             : static_cast<std::size_t>(match - haystack.begin());
+}
+
+std::size_t characterReferenceLength(std::string_view text) {
+  std::size_t index = 1;
+  if (index < text.size() && text[index] == '#') {
+    ++index;
+    const bool hexadecimal =
+        index < text.size() && (text[index] == 'x' || text[index] == 'X');
+    index += hexadecimal ? 1 : 0;
+    const std::size_t digitsStart = index;
+    while (index < text.size() &&
+           (hexadecimal ? hexValue(text[index]) >= 0
+                        : isAsciiDigit(text[index]))) {
+      ++index;
+    }
+    return index > digitsStart && index < text.size() && text[index] == ';'
+               ? index + 1
+               : 0;
+  }
+  while (index < text.size() &&
+         (isAsciiLetter(text[index]) || isAsciiDigit(text[index]))) {
+    ++index;
+  }
+  return index > 1 && index < text.size() && text[index] == ';' ? index + 1
+                                                                 : 0;
+}
+
+void appendEscaped(std::string& output, std::string_view text,
+                   bool inAttribute) {
+  static const std::unordered_set<std::string_view> xmlEntities = {
+      "&amp;", "&apos;", "&gt;", "&lt;", "&quot;"};
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const char character = text[index];
+    if (character == '&') {
+      const std::size_t length = characterReferenceLength(text.substr(index));
+      const std::string_view reference = text.substr(index, length);
+      if (length > 0 &&
+          (reference[1] == '#' || xmlEntities.contains(reference))) {
+        output.append(reference);
+        index += length - 1;
+      } else if (reference == "&nbsp;") {
+        output += "&#160;";
+        index += length - 1;
+      } else {
+        output += "&amp;";
+      }
+    } else if (character == '<') {
+      output += "&lt;";
+    } else if (character == '"' && inAttribute) {
+      output += "&quot;";
+    } else {
+      output += character;
+    }
+  }
+}
+
+void appendRawText(std::string& output, std::string_view text) {
+  constexpr std::string_view CDATA_START = "<![CDATA[";
+  constexpr std::string_view CDATA_END = "]]>";
+  std::size_t cursor = 0;
+  while (cursor < text.size()) {
+    const std::size_t start = text.find(CDATA_START, cursor);
+    const std::size_t end = start == std::string_view::npos
+                                ? std::string_view::npos
+                                : text.find(CDATA_END, start);
+    if (end == std::string_view::npos) {
+      break;
+    }
+    appendEscaped(output, text.substr(cursor, start - cursor), false);
+    output.append(text.substr(start, end + CDATA_END.size() - start));
+    cursor = end + CDATA_END.size();
+  }
+  appendEscaped(output, text.substr(cursor), false);
+}
+
+struct OpenElement {
+  std::string name;
+  std::string lowercaseName;
+  std::vector<std::string> declaredPrefixes;
+};
+
+struct HtmlTag {
+  std::string name;
+  bool closing = false;
+  bool selfClosing = false;
+  std::vector<std::pair<std::string, std::string>> attributes;
+};
+
+// Tokenizes one tag the way an HTML parser does. Returns false when the "<"
+// does not start a complete tag, so the caller keeps it as text.
+bool parseHtmlTag(const std::string& html, std::size_t position, HtmlTag& tag,
+                  std::size_t& next) {
+  std::size_t index = position + 1;
+  if (index < html.size() && html[index] == '/') {
+    tag.closing = true;
+    ++index;
+  }
+  if (index >= html.size() || !isAsciiLetter(html[index])) {
+    return false;
+  }
+  const std::size_t nameStart = index;
+  while (index < html.size() && !isHtmlSpace(html[index]) &&
+         html[index] != '/' && html[index] != '>') {
+    ++index;
+  }
+  tag.name = html.substr(nameStart, index - nameStart);
+
+  while (index < html.size()) {
+    const char character = html[index];
+    if (isHtmlSpace(character)) {
+      ++index;
+    } else if (character == '>') {
+      next = index + 1;
+      return true;
+    } else if (character == '/') {
+      if (index + 1 < html.size() && html[index + 1] == '>') {
+        tag.selfClosing = true;
+        next = index + 2;
+        return true;
+      }
+      ++index;
+    } else {
+      const std::size_t attributeStart = index++;
+      while (index < html.size() && !isHtmlSpace(html[index]) &&
+             html[index] != '/' && html[index] != '>' && html[index] != '=') {
+        ++index;
+      }
+      std::string name = html.substr(attributeStart, index - attributeStart);
+      while (index < html.size() && isHtmlSpace(html[index])) {
+        ++index;
+      }
+      std::string value;
+      if (index < html.size() && html[index] == '=') {
+        ++index;
+        while (index < html.size() && isHtmlSpace(html[index])) {
+          ++index;
+        }
+        if (index < html.size() &&
+            (html[index] == '"' || html[index] == '\'')) {
+          const std::size_t valueEnd = html.find(html[index], index + 1);
+          if (valueEnd == std::string::npos) {
+            return false;
+          }
+          value = html.substr(index + 1, valueEnd - index - 1);
+          index = valueEnd + 1;
+        } else {
+          const std::size_t valueStart = index;
+          while (index < html.size() && !isHtmlSpace(html[index]) &&
+                 html[index] != '>') {
+            ++index;
+          }
+          value = html.substr(valueStart, index - valueStart);
+        }
+      }
+      tag.attributes.emplace_back(std::move(name), std::move(value));
+    }
+  }
+  return false;
+}
+
+// Chapters are HTML serialized by the downloader, or XHTML from an imported
+// EPUB. Rewrite either into well-formed XML so it can be parsed and embedded
+// in the exported XHTML document.
+std::string htmlToXml(const std::string& html) {
+  static const std::unordered_set<std::string> voidElements = {
+      "area", "base", "br",   "col",   "embed",  "hr",    "img",
+      "input", "link", "meta", "param", "source", "track", "wbr"};
+  static const std::unordered_set<std::string> rawTextElements = {
+      "style", "textarea", "title"};
+  // The exported chapter template binds the epub prefix.
+  std::unordered_set<std::string> prefixes = {"xml", "xmlns", "epub"};
+  std::vector<OpenElement> openElements;
+  std::string output;
+  output.reserve(html.size() + html.size() / 8);
+
+  std::size_t index = 0;
+  std::size_t textStart = 0;
+  const auto flushText = [&](std::size_t end) {
+    appendEscaped(output,
+                  std::string_view(html).substr(textStart, end - textStart),
+                  false);
+  };
+  const auto closeElement = [&]() {
+    OpenElement& element = openElements.back();
+    output += "</" + element.name + ">";
+    for (const std::string& prefix : element.declaredPrefixes) {
+      prefixes.erase(prefix);
+    }
+    openElements.pop_back();
+  };
+  const auto skipTo = [&](std::size_t end, std::size_t terminatorLength) {
+    index = end == std::string::npos ? html.size() : end + terminatorLength;
+    textStart = index;
+  };
+
+  while (index < html.size()) {
+    if (html[index] != '<') {
+      ++index;
+      continue;
+    }
+    if (startsWithAt(html, index, "<!--")) {
+      flushText(index);
+      skipTo(html.find("-->", index + 4), 3);
+      continue;
+    }
+    if (startsWithAt(html, index, "<![CDATA[")) {
+      const std::size_t end = html.find("]]>", index);
+      if (end != std::string::npos) {
+        flushText(index);
+        output.append(html, index, end + 3 - index);
+        skipTo(end, 3);
+        continue;
+      }
+    }
+    if (startsWithAt(html, index, "<!") || startsWithAt(html, index, "<?")) {
+      flushText(index);
+      skipTo(html.find('>', index), 1);
+      continue;
+    }
+
+    HtmlTag tag;
+    std::size_t next = 0;
+    if (!parseHtmlTag(html, index, tag, next)) {
+      ++index;
+      continue;
+    }
+    flushText(index);
+    index = next;
+    textStart = index;
+    const std::string lowercaseName = lowercase(tag.name);
+
+    if (tag.closing) {
+      const std::string closingName =
+          lowercase(toXmlElementName(tag.name, prefixes));
+      const auto match =
+          std::find_if(openElements.rbegin(), openElements.rend(),
+                       [&](const OpenElement& element) {
+                         return element.lowercaseName == closingName;
+                       });
+      if (match == openElements.rend()) {
+        continue;
+      }
+      const std::size_t remaining =
+          static_cast<std::size_t>(openElements.rend() - match) - 1;
+      while (openElements.size() > remaining) {
+        closeElement();
+      }
+      continue;
+    }
+
+    if (lowercaseName == "script") {
+      const std::size_t end = findIgnoringCase(html, "</script", index);
+      skipTo(end == std::string::npos ? end : html.find('>', end), 1);
+      continue;
+    }
+
+    // Prefixes declared on this tag apply to its own name and attributes,
+    // and stay bound until the element closes.
+    std::vector<std::string> declaredPrefixes;
+    for (const auto& attribute : tag.attributes) {
+      const std::string& attributeName = attribute.first;
+      if (attributeName.rfind("xmlns:", 0) == 0 &&
+          isNcName(std::string_view(attributeName).substr(6)) &&
+          prefixes.insert(attributeName.substr(6)).second) {
+        declaredPrefixes.push_back(attributeName.substr(6));
+      }
+    }
+    const std::string name = toXmlElementName(tag.name, prefixes);
+    output += "<" + name;
+    std::unordered_set<std::string> seenAttributes;
+    for (const auto& [attributeName, value] : tag.attributes) {
+      if (!isXmlName(attributeName, prefixes) ||
+          !seenAttributes.insert(attributeName).second) {
+        continue;
+      }
+      output += " " + attributeName + "=\"";
+      appendEscaped(output, value, true);
+      output += "\"";
+    }
+    if (tag.selfClosing || voidElements.contains(lowercaseName)) {
+      output += "/>";
+      for (const std::string& prefix : declaredPrefixes) {
+        prefixes.erase(prefix);
+      }
+      continue;
+    }
+    output += ">";
+    openElements.push_back(
+        OpenElement{name, lowercase(name), std::move(declaredPrefixes)});
+
+    if (rawTextElements.contains(lowercaseName)) {
+      const std::size_t end =
+          findIgnoringCase(html, "</" + lowercaseName, index);
+      const std::size_t contentEnd =
+          end == std::string::npos ? html.size() : end;
+      appendRawText(output,
+                    std::string_view(html).substr(index, contentEnd - index));
+      index = contentEnd;
+      textStart = index;
+    }
+  }
+  flushText(html.size());
+  while (!openElements.empty()) {
+    closeElement();
+  }
+  return output;
 }
 
 void removeUnsafeContent(pugi::xml_node node) {
@@ -240,8 +585,8 @@ std::string prepareChapterBody(
     ZipWriter& zip,
     std::unordered_map<std::string, EpubAsset>& knownAssets,
     std::vector<EpubAsset>& assets) {
-  std::string body = escapeUnsupportedNamedEntities(
-      makeVoidElementsXmlCompatible(extractBody(readTextFile(chapter.htmlPath))));
+  const std::string body =
+      htmlToXml(extractBody(readTextFile(chapter.htmlPath)));
   pugi::xml_document document;
   const std::string wrapped = "<root>" + body + "</root>";
   const pugi::xml_parse_result parsed =
