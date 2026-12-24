@@ -40,6 +40,7 @@ export {
   writeTranslatedChapter,
   type ChapterLocation,
 } from './storage';
+export { listSavedTranslations } from './savedTranslations';
 export { deleteApiKey, getApiKey, hasApiKey, setApiKey } from './secureStorage';
 export {
   TRANSLATION_PROVIDER_IDS,

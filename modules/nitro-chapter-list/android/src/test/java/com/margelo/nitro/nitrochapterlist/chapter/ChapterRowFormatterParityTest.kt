@@ -12,7 +12,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Native row text must match what `ChapterItem` renders in JS. The fixture's
+ * Native row text must match what `ChapterItem` renders in JS, after the
+ * translation label that only native rows have. The fixture's
  * expectations are checked against the JS formatting by
  * chapterRowFormatParity.test.ts; this checks ChapterRowFormatter against the
  * same file. The locale's short date ('default' outside the relative range) is
@@ -51,6 +52,9 @@ class ChapterRowFormatterParityTest {
       lastWeek = base.getJSONArray("lastWeek").strings(),
       nextWeek = base.getJSONArray("nextWeek").strings(),
       monthsShort = base.getJSONArray("monthsShort").strings(),
+      translatedOffline = base.getString("translatedOffline"),
+      translatedOnline = base.getString("translatedOnline"),
+      translatedBoth = base.getString("translatedBoth"),
     )
   }
 
@@ -72,6 +76,8 @@ class ChapterRowFormatterParityTest {
       unread = row.getBoolean("unread"),
       bookmarked = row.getBoolean("bookmarked"),
       downloaded = row.getBoolean("downloaded"),
+      translatedOffline = row.getBoolean("translatedOffline"),
+      translatedOnline = row.getBoolean("translatedOnline"),
     )
   }
 

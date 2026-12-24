@@ -70,6 +70,7 @@ class IconView(context: Context, sizeSp: Float) : View(context) {
     val BOOKMARK = glyphOf(983232)
     val DOWNLOAD = glyphOf(986332) // arrow-down-circle-outline
     val DOWNLOADED = glyphOf(984544) // check-circle
+    val TRANSLATE = glyphOf(984522)
 
     private fun glyphOf(codePoint: Int) = String(Character.toChars(codePoint))
 

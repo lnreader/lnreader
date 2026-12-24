@@ -24,6 +24,7 @@ import { useNovelActions, useNovelValue } from '../NovelContext';
 import { UseBooleanReturnType } from '@hooks/index';
 import { useCustomNovelCover } from '../hooks/useCustomNovelCover';
 import { useSaveNovelCover } from '../hooks/useSaveNovelCover';
+import { useSavedTranslations } from '../hooks/useSavedTranslations';
 import { NovelScreenProps } from '@navigators/types';
 import { useDownloadReconciliation } from '../hooks/useDownloadReconciliation';
 import NovelFloatingActions from './NovelFloatingActions';
@@ -225,12 +226,15 @@ const NovelScreenList = ({
     [showChapterTitles, dateFormat, relativeTimestamps],
   );
 
+  const savedTranslations = useSavedTranslations(fetchedNovel, listChapters);
+
   const storeId = useChapterListStore({
     chapters: listChapters,
     totalChapters,
     dataKey: chapterSetKey,
     selectedIds,
     downloadingIds: hasNovel ? downloadingChapterIds : NO_IDS,
+    savedTranslations,
     onStaleRows: (_start, end) => requestUpTo(end - 1),
   });
 

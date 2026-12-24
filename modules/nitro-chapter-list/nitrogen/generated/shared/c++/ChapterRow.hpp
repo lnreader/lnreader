@@ -50,10 +50,12 @@ namespace margelo::nitro::nitrochapterlist {
     bool unread     SWIFT_PRIVATE;
     bool bookmarked     SWIFT_PRIVATE;
     bool downloaded     SWIFT_PRIVATE;
+    bool translatedOffline     SWIFT_PRIVATE;
+    bool translatedOnline     SWIFT_PRIVATE;
 
   public:
     ChapterRow() = default;
-    explicit ChapterRow(double id, std::string name, std::string numberText, std::optional<double> releaseTime, std::string releaseText, std::string scanlator, double progress, bool unread, bool bookmarked, bool downloaded): id(id), name(name), numberText(numberText), releaseTime(releaseTime), releaseText(releaseText), scanlator(scanlator), progress(progress), unread(unread), bookmarked(bookmarked), downloaded(downloaded) {}
+    explicit ChapterRow(double id, std::string name, std::string numberText, std::optional<double> releaseTime, std::string releaseText, std::string scanlator, double progress, bool unread, bool bookmarked, bool downloaded, bool translatedOffline, bool translatedOnline): id(id), name(name), numberText(numberText), releaseTime(releaseTime), releaseText(releaseText), scanlator(scanlator), progress(progress), unread(unread), bookmarked(bookmarked), downloaded(downloaded), translatedOffline(translatedOffline), translatedOnline(translatedOnline) {}
 
   public:
     friend bool operator==(const ChapterRow& lhs, const ChapterRow& rhs) = default;
@@ -78,7 +80,9 @@ namespace margelo::nitro {
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "progress"))),
         JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "unread"))),
         JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bookmarked"))),
-        JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "downloaded")))
+        JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "downloaded"))),
+        JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "translatedOffline"))),
+        JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "translatedOnline")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::nitrochapterlist::ChapterRow& arg) {
@@ -93,6 +97,8 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "unread"), JSIConverter<bool>::toJSI(runtime, arg.unread));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "bookmarked"), JSIConverter<bool>::toJSI(runtime, arg.bookmarked));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "downloaded"), JSIConverter<bool>::toJSI(runtime, arg.downloaded));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "translatedOffline"), JSIConverter<bool>::toJSI(runtime, arg.translatedOffline));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "translatedOnline"), JSIConverter<bool>::toJSI(runtime, arg.translatedOnline));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -113,6 +119,8 @@ namespace margelo::nitro {
       if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "unread")))) return false;
       if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bookmarked")))) return false;
       if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "downloaded")))) return false;
+      if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "translatedOffline")))) return false;
+      if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "translatedOnline")))) return false;
       return true;
     }
   };

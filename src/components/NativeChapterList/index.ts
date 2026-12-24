@@ -7,6 +7,7 @@ export { useChapterListStore } from './useChapterListStore';
 export { useChapterBatchRequests } from './useChapterBatchRequests';
 export {
   buildChapterRowFormat,
+  markTranslations,
   planChapterListSync,
   toChapterRow,
 } from './chapterListSync';

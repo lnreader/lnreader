@@ -884,6 +884,9 @@ export interface StringMap {
   'translation.nothingToTranslate': 'string';
   'translation.partialFailure': 'string';
   'translation.bulkFailures': 'string';
+  'translation.offline': 'string';
+  'translation.online': 'string';
+  'translation.offlineAndOnline': 'string';
   'translation.originalUnavailable': 'string';
   'translationSettings.title': 'string';
   'translationSettings.enable': 'string';

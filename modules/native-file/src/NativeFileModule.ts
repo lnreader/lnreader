@@ -39,6 +39,14 @@ type NativeFileModule = {
   mkdir(filepath: string): Promise<void>;
   unlink(filepath: string): Promise<void>;
   readDir(directory: string): Promise<ReadDirResult[]>;
+  /**
+   * Which of `fileNames` exist in each direct subdirectory of `directory`, as
+   * relative paths like `123/index.html`. A missing directory gives []. Android only.
+   */
+  findInSubdirectories(
+    directory: string,
+    fileNames: string[],
+  ): Promise<string[]>;
   downloadFile(
     url: string,
     destPath: string,

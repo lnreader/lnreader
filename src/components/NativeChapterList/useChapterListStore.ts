@@ -5,8 +5,10 @@ import {
   type ChapterRow,
 } from '@modules/nitro-chapter-list';
 import type { ChapterInfo } from '@database/types';
+import type { TranslationOrigin } from '@services/translation/types';
 import {
   type ChapterListSnapshot,
+  markTranslations,
   planChapterListSync,
   sameIdSet,
   toChapterRow,
@@ -23,6 +25,8 @@ interface UseChapterListStoreOptions {
   downloadingIds: ReadonlySet<number>;
   /** The highlighted chapter (the reader drawer's current one); none when undefined. */
   highlightedId?: number;
+  /** Saved translations by chapter id, marked on their rows; none when undefined. */
+  savedTranslations?: ReadonlyMap<number, readonly TranslationOrigin[]>;
   /**
    * Native kept showing rows `start..end-1` after JS reloaded a shorter prefix
    * of the same list; load them again so they're current.
@@ -42,6 +46,7 @@ export const useChapterListStore = ({
   selectedIds,
   downloadingIds,
   highlightedId,
+  savedTranslations,
   onStaleRows,
 }: UseChapterListStoreOptions): string => {
   const [store] = useState<ChapterListStore>(createChapterListStore);
@@ -66,9 +71,12 @@ export const useChapterListStore = ({
     let built = 0;
     const cache = rowCache.current;
     const rows = chapters.map(chapter => {
-      let row = cache.get(chapter);
-      if (!row) {
-        row = toChapterRow(chapter);
+      const cached = cache.get(chapter);
+      const row = markTranslations(
+        cached ?? toChapterRow(chapter),
+        savedTranslations?.get(chapter.id),
+      );
+      if (row !== cached) {
         built++;
         cache.set(chapter, row);
       }
@@ -104,7 +112,7 @@ export const useChapterListStore = ({
         end: performance.now(),
       });
     }
-  }, [store, chapters, totalChapters, dataKey]);
+  }, [store, chapters, totalChapters, dataKey, savedTranslations]);
 
   useLayoutEffect(() => {
     if (!sameIdSet(synced.current.selected, selectedIds)) {

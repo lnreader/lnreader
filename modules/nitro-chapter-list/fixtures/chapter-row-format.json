@@ -41,7 +41,10 @@
       "Oct",
       "Nov",
       "Dec"
-    ]
+    ],
+    "translatedOffline": "Translated offline",
+    "translatedOnline": "Translated online",
+    "translatedBoth": "Translated offline and online"
   },
   "cases": [
     {
@@ -60,7 +63,9 @@
         "progress": 40,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-25T09:00:00",
       "title": "Chapter 12",
@@ -82,7 +87,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-24T23:30:00",
       "title": "Chapter 12",
@@ -104,7 +111,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-20T08:00:00",
       "title": "Chapter 12",
@@ -126,7 +135,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-19T00:05:00",
       "title": "Chapter 12",
@@ -148,7 +159,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-18T12:00:00",
       "title": "Chapter 12",
@@ -170,7 +183,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-26T10:00:00",
       "title": "Chapter 12",
@@ -192,7 +207,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-28T10:00:00",
       "title": "Chapter 12",
@@ -214,7 +231,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-08-01T10:00:00",
       "title": "Chapter 12",
@@ -236,7 +255,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-01-05T10:00:00",
       "title": "Chapter 12",
@@ -258,7 +279,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-01-05T10:00:00",
       "title": "Chapter 12",
@@ -280,7 +303,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-12-31T23:59:00",
       "title": "Chapter 12",
@@ -302,7 +327,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-07-25T09:00:00",
       "title": "Chapter 12",
@@ -324,7 +351,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": null,
       "title": "Chapter 12",
@@ -346,7 +375,9 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": null,
       "title": "Chapter 12",
@@ -368,7 +399,9 @@
         "progress": 40,
         "unread": false,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": "2026-03-01T10:00:00",
       "title": "Chapter 12",
@@ -390,7 +423,9 @@
         "progress": 5,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": null,
       "title": "Chapter 1669: I Love You",
@@ -412,11 +447,85 @@
         "progress": 0,
         "unread": true,
         "bookmarked": false,
-        "downloaded": false
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": false
       },
       "releaseLocal": null,
       "title": "Chapter 10.5",
       "subtitle": ""
+    },
+    {
+      "name": "translated offline, before everything else",
+      "settings": {
+        "dateFormat": "default",
+        "relativeTimestamps": true,
+        "showChapterTitles": false
+      },
+      "row": {
+        "id": 1,
+        "name": "The Beginning",
+        "numberText": "12",
+        "releaseText": "",
+        "scanlator": "Team A",
+        "progress": 40,
+        "unread": true,
+        "bookmarked": false,
+        "downloaded": false,
+        "translatedOffline": true,
+        "translatedOnline": false
+      },
+      "releaseLocal": "2026-07-25T09:00:00",
+      "title": "Chapter 12",
+      "subtitle": "Translated offline •  Today •  Team A •  Progress 40 %"
+    },
+    {
+      "name": "translated online, with nothing else to show",
+      "settings": {
+        "dateFormat": "default",
+        "relativeTimestamps": true,
+        "showChapterTitles": false
+      },
+      "row": {
+        "id": 1,
+        "name": "The Beginning",
+        "numberText": "12",
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 0,
+        "unread": true,
+        "bookmarked": false,
+        "downloaded": false,
+        "translatedOffline": false,
+        "translatedOnline": true
+      },
+      "releaseLocal": null,
+      "title": "Chapter 12",
+      "subtitle": "Translated online"
+    },
+    {
+      "name": "translated both ways",
+      "settings": {
+        "dateFormat": "YYYY-MM-DD",
+        "relativeTimestamps": false,
+        "showChapterTitles": false
+      },
+      "row": {
+        "id": 1,
+        "name": "The Beginning",
+        "numberText": "12",
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 0,
+        "unread": false,
+        "bookmarked": false,
+        "downloaded": false,
+        "translatedOffline": true,
+        "translatedOnline": true
+      },
+      "releaseLocal": "2026-03-01T10:00:00",
+      "title": "Chapter 12",
+      "subtitle": "Translated offline and online •  2026-03-01"
     }
   ]
 }

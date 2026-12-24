@@ -43,6 +43,7 @@ jest.mock('@modules/native-file', () => ({
     mkdir: jest.fn(),
     unlink: jest.fn(),
     readDir: jest.fn(() => []),
+    findInSubdirectories: jest.fn(async () => []),
     downloadFile: jest.fn().mockResolvedValue(),
   },
 }));

@@ -1045,6 +1045,9 @@
     "nothingToTranslate": "Nothing to translate in this chapter",
     "partialFailure": "%{failed} of %{total} sections failed to translate. Turn translation off and on again to retry.",
     "bulkFailures": "%{failed} of %{total} chapters failed to translate",
+    "offline": "Translated offline",
+    "online": "Translated online",
+    "offlineAndOnline": "Translated offline and online",
     "originalUnavailable": "The original text could not be loaded, so it cannot be translated again"
   },
   "translationSettings": {

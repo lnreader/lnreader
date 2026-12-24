@@ -47,7 +47,8 @@ data class ChapterListTheme(
 /**
  * One chapter row, laid out in code to mirror `ChapterItem`: 64dp tall, 16dp
  * horizontal and 8dp vertical padding; [bookmark] [unread dot + title / subtitle]
- * [download button]. Mirrors itself in RTL.
+ * [download button]. Mirrors itself in RTL. The subtitle of a chapter with a
+ * saved translation starts with a translate icon.
  *
  * [drawer] rows mirror the reader drawer's former React rows instead: the name
  * and the release date only, 12dp horizontal and 10dp vertical padding inside
@@ -76,10 +77,13 @@ class ChapterRowView(
   private val bookmarkMarginStart = dp(2f)
   private val bookmarkPadding = dp(8f)
   private val dotMarginEnd = dp(4f)
+  private val translationMarginEnd = dp(4f)
   private val subtitleMarginTop = dp(if (drawer) DRAWER_TITLE_GAP_DP else 4f)
 
   private val bookmark = IconView(context, 18f).apply { setGlyph(IconView.BOOKMARK) }
   private val unreadDot = IconView(context, 8f).apply { setGlyph(IconView.CIRCLE) }
+  private val translationIcon =
+    if (grouped || drawer) null else IconView(context, 14f).apply { setGlyph(IconView.TRANSLATE) }
   private val title = createText(14f, if (drawer) DRAWER_TITLE_LINE_SP else 0f)
   private val subtitle = createText(12f, if (drawer) DRAWER_SUBTITLE_LINE_SP else 0f)
   private val downloadIcon = IconView(context, 25f)
@@ -113,6 +117,7 @@ class ChapterRowView(
     addView(bookmark)
     addView(unreadDot)
     addView(title)
+    translationIcon?.let { addView(it) }
     addView(subtitle)
     addView(downloadButton)
     layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeight)
@@ -189,6 +194,7 @@ class ChapterRowView(
       subtitle.text = subtitleText
       subtitle.visibility = VISIBLE
     }
+    translationIcon?.visibility = if (row.isTranslated) VISIBLE else GONE
     unread = row.unread
     bookmarked = row.bookmarked
     unreadDot.visibility = if (unread) VISIBLE else GONE
@@ -229,6 +235,7 @@ class ChapterRowView(
   fun bindPlaceholder() {
     title.text = null
     subtitle.visibility = GONE
+    translationIcon?.visibility = GONE
     unreadDot.visibility = GONE
     bookmark.visibility = GONE
     bindSelected(false)
@@ -304,13 +311,14 @@ class ChapterRowView(
         else -> theme.onSurface
       },
     )
-    subtitle.setTextColor(
+    val subtitleColor =
       when {
         !unread -> theme.outline
         bookmarked -> theme.primary
         else -> theme.onSurfaceVariant
-      },
-    )
+      }
+    subtitle.setTextColor(subtitleColor)
+    translationIcon?.setColor(subtitleColor)
   }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -339,7 +347,12 @@ class ChapterRowView(
     }
     title.measure(exactly((end - titleStart).coerceAtLeast(0)), exact)
     if (subtitle.visibility != GONE) {
-      subtitle.measure(exactly((end - start).coerceAtLeast(0)), exact)
+      var subtitleStart = start
+      translationIcon?.takeIf { it.visibility != GONE }?.let {
+        it.measure(exact, exact)
+        subtitleStart += it.measuredWidth + translationMarginEnd
+      }
+      subtitle.measure(exactly((end - subtitleStart).coerceAtLeast(0)), exact)
     }
     setMeasuredDimension(width, rowHeight)
   }
@@ -381,7 +394,13 @@ class ChapterRowView(
     }
     place(title, titleStart, chapterTop, width, rtl)
     if (subtitle.visibility != GONE) {
-      place(subtitle, start, top + titleHeight + subtitleMarginTop, width, rtl)
+      val subtitleTop = top + titleHeight + subtitleMarginTop
+      var subtitleStart = start
+      translationIcon?.takeIf { it.visibility != GONE }?.let {
+        place(it, start, subtitleTop + (subtitle.measuredHeight - it.measuredHeight) / 2, width, rtl)
+        subtitleStart += it.measuredWidth + translationMarginEnd
+      }
+      place(subtitle, subtitleStart, subtitleTop, width, rtl)
     }
   }
 

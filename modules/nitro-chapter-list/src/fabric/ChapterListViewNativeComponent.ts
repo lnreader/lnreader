@@ -34,7 +34,9 @@ export type ChapterListStrings = Readonly<{
  * How native formats row text. JS supplies everything that needs translating
  * or locale data, so native only picks and fills strings:
  * - title: `name`, or `chapterTitleTemplate` with `%{num}` filled in;
- * - subtitle: release date, scanlator and progress, joined with " •  ".
+ * - subtitle: translation label, release date, scanlator and progress, joined
+ *   with " •  ". The label is one of `translatedOffline`, `translatedOnline`
+ *   and `translatedBoth`; chapters without a saved translation have none.
  *
  * Release dates within six days of today use `sameDay` / `lastDay` / `nextDay`
  * or the per-weekday `lastWeek` / `nextWeek` labels (index 0 is Sunday), when
@@ -55,6 +57,9 @@ export type ChapterRowFormat = Readonly<{
   lastWeek: ReadonlyArray<string>;
   nextWeek: ReadonlyArray<string>;
   monthsShort: ReadonlyArray<string>;
+  translatedOffline: string;
+  translatedOnline: string;
+  translatedBoth: string;
 }>;
 
 /** Shaped like ScrollView's scroll event so Reanimated can handle it. */

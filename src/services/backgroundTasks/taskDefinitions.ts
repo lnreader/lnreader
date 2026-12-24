@@ -26,19 +26,8 @@ const MAX_CONCURRENT_DOWNLOADS = 3;
 export const allowsDuplicateTask = (task: BackgroundTask) =>
   MULTIPLICABLE_TASKS.includes(task.name);
 
-export const getDownloadProgressKey = (
-  tasks: (QueuedBackgroundTask | BackgroundTask)[] | undefined,
-  novelId?: number,
-) =>
-  (tasks ?? [])
-    .filter((task): task is QueuedBackgroundTask => 'task' in task)
-    .filter(
-      task =>
-        task.task.name === 'DOWNLOAD_CHAPTER' &&
-        (novelId === undefined ||
-          task.task.data.novelId === novelId ||
-          task.task.data.chapters.some(chapter => chapter.novelId === novelId)),
-    )
+const toProgressKey = (tasks: QueuedBackgroundTask[]) =>
+  tasks
     .map(
       task =>
         `${task.id}:${task.state ?? 'queued'}:${
@@ -46,6 +35,36 @@ export const getDownloadProgressKey = (
         }`,
     )
     .join('|');
+
+export const getDownloadProgressKey = (
+  tasks: (QueuedBackgroundTask | BackgroundTask)[] | undefined,
+  novelId?: number,
+) =>
+  toProgressKey(
+    (tasks ?? [])
+      .filter((task): task is QueuedBackgroundTask => 'task' in task)
+      .filter(
+        task =>
+          task.task.name === 'DOWNLOAD_CHAPTER' &&
+          (novelId === undefined ||
+            task.task.data.novelId === novelId ||
+            task.task.data.chapters.some(
+              chapter => chapter.novelId === novelId,
+            )),
+      ),
+  );
+
+/** Changes as a novel's translation tasks progress, and when one ends. */
+export const getTranslationProgressKey = (
+  tasks: QueuedBackgroundTask[],
+  novelId: number,
+) =>
+  toProgressKey(
+    tasks.filter(
+      ({ task }) =>
+        task.name === 'TRANSLATE_NOVEL' && task.data.novelId === novelId,
+    ),
+  );
 
 export type DownloadIndex = {
   chapterIds: Set<number>;
