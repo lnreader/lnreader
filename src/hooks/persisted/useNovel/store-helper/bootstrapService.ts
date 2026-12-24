@@ -26,6 +26,7 @@ import {
   fetchNovel as defaultFetchNovel,
   fetchPage as defaultFetchPage,
 } from '@services/plugin/fetch';
+import { markNovelRefreshed as defaultMarkNovelRefreshed } from '@services/updates/novelRefreshCooldown';
 import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
@@ -61,6 +62,7 @@ const getBootstrapKey = ({
   settingsSort,
   settingsFilter,
   excludedScanlators,
+  loadedBatch,
 }: {
   pluginId: string;
   novelPath: string;
@@ -68,6 +70,7 @@ const getBootstrapKey = ({
   settingsSort: ChapterOrderKey;
   settingsFilter: ChapterFilterKey[];
   excludedScanlators?: string[];
+  loadedBatch?: number;
 }) =>
   JSON.stringify([
     pluginId,
@@ -76,6 +79,7 @@ const getBootstrapKey = ({
     settingsSort,
     settingsFilter,
     excludedScanlators ?? [],
+    loadedBatch ?? 0,
   ]);
 
 const getLastBatchIndex = (chapterCount: number) =>
@@ -101,6 +105,7 @@ const defaultBootstrapServiceDependencies = {
   getChapterByPathSync: defaultGetChapterByPathSync,
   getLastReadChapterSync: defaultGetLastReadChapterSync,
   getNovelScanlatorsSync: defaultGetNovelScanlatorsSync,
+  markNovelRefreshed: defaultMarkNovelRefreshed,
 } as const;
 export type BootstrapServiceDependencies =
   typeof defaultBootstrapServiceDependencies;
@@ -187,6 +192,7 @@ export const createBootstrapService = (
     if (!tmpNovel) {
       const sourceNovel = await deps.fetchNovel(pluginId, novelPath);
       await deps.insertNovelAndChapters(pluginId, sourceNovel);
+      deps.markNovelRefreshed(pluginId, novelPath);
       tmpNovel = deps.getNovelByPath(novelPath, pluginId);
 
       if (!tmpNovel) {
@@ -206,6 +212,7 @@ export const createBootstrapService = (
     settingsSort,
     settingsFilter,
     excludedScanlators,
+    loadedBatch,
   }: {
     novel: NovelInfo;
     novelPath: string;
@@ -215,6 +222,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     excludedScanlators?: string[];
+    loadedBatch?: number;
   }): Promise<ChapterLoadResult> => {
     const page = pages[pageIndex] ?? pages[0] ?? '1';
     let newChapters: ChapterInfo[] = [];
@@ -225,16 +233,33 @@ export const createBootstrapService = (
       settingsFilter,
       excludedScanlators,
     );
+    let resolvedBatch = 0;
     if (chapterCount) {
-      newChapters =
-        (await deps.getPageChaptersBatched(
+      const lastBatch = getLastBatchIndex(chapterCount);
+      resolvedBatch = loadedBatch
+        ? Math.min(Math.max(loadedBatch, 0), lastBatch)
+        : 0;
+      if (resolvedBatch > 0) {
+        newChapters = await deps.getPageChapters(
           novel.id,
           settingsSort,
           settingsFilter,
           page,
-          0,
+          undefined,
+          (resolvedBatch + 1) * CHAPTER_BATCH_SIZE,
           excludedScanlators,
-        )) || [];
+        );
+      } else {
+        newChapters =
+          (await deps.getPageChaptersBatched(
+            novel.id,
+            settingsSort,
+            settingsFilter,
+            page,
+            0,
+            excludedScanlators,
+          )) || [];
+      }
     } else if (settingsFilter.length === 0) {
       const sourcePage = await deps.fetchPage(pluginId, novelPath, page);
       const sourceChapters = sourcePage.chapters.map(ch => {
@@ -262,7 +287,7 @@ export const createBootstrapService = (
     }
 
     const batchInformation: BatchInfo = {
-      batch: 0,
+      batch: resolvedBatch,
       total: getLastBatchIndex(chapterCount),
       totalChapters: chapterCount,
     };
@@ -419,6 +444,7 @@ export const createBootstrapService = (
     settingsFilter,
     excludedScanlators,
     lastRead,
+    loadedBatch,
   }: {
     novel: NovelInfo | undefined;
     novelPath: string;
@@ -428,6 +454,7 @@ export const createBootstrapService = (
     settingsFilter: ChapterFilterKey[];
     excludedScanlators?: string[];
     lastRead?: ChapterInfo;
+    loadedBatch?: number;
   }): Promise<BootstrapResult> => {
     const key = getBootstrapKey({
       pluginId,
@@ -436,6 +463,7 @@ export const createBootstrapService = (
       settingsSort,
       settingsFilter,
       excludedScanlators,
+      loadedBatch,
     });
     const existing = inflightBootstraps.get(key);
     if (existing) {
@@ -464,6 +492,7 @@ export const createBootstrapService = (
           settingsSort,
           settingsFilter,
           excludedScanlators,
+          loadedBatch,
         });
 
         const scanlators = deps.getNovelScanlatorsSync(resolvedNovel.id);

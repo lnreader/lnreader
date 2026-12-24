@@ -10,6 +10,8 @@ import { eq, and, inArray } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
 import { insertChapters } from '@database/queries/ChapterQueries';
 import { updateNovelSchedule } from './novelSchedule';
+import { markNovelRefreshed } from './novelRefreshCooldown';
+import { suppressSiteCheckForPlugin } from '@plugins/helpers/challengeVerification';
 
 /**
  * Update novel metadata in the database including cover image.
@@ -168,6 +170,8 @@ export interface UpdateNovelOptions {
   enqueue?: BackgroundTaskEnqueuer;
   /** The user refreshed this novel, so its release schedule is always worked out again. */
   manual?: boolean;
+  /** Suppresses interactive site checks (e.g. Cloudflare modals) for silent background fetches. */
+  skipSiteCheck?: boolean;
 }
 
 const getStoredNovelCounts = async (novelId: number) => {
@@ -198,77 +202,106 @@ const updateNovel = async (
   if (pluginId === LOCAL_PLUGIN_ID) {
     return;
   }
-  const { downloadNewChapters, refreshNovelMetadata, enqueue, manual } =
+  const { downloadNewChapters, refreshNovelMetadata, enqueue, skipSiteCheck } =
     options;
 
-  const { totalPages: oldTotalPages, totalChapters: oldTotalChapters } =
-    await getStoredNovelCounts(novelId);
-  let newChapters = 0;
+  const releaseSiteCheck = skipSiteCheck
+    ? suppressSiteCheckForPlugin(pluginId)
+    : undefined;
 
-  const novel = await fetchNovel(pluginId, novelPath);
+  try {
+    const { totalPages: oldTotalPages, totalChapters: oldTotalChapters } =
+      await getStoredNovelCounts(novelId);
+    let newChapters = 0;
 
-  if (refreshNovelMetadata) {
-    await updateNovelMetadata(pluginId, novelId, novel);
-  } else if (novel.totalPages) {
-    await updateNovelTotalPages(novelId, novel.totalPages);
-  }
-  newChapters += await updateNovelChapters(
-    pluginId,
-    novel.name,
-    novelId,
-    novel.chapters || [],
-    downloadNewChapters,
-    undefined,
-    enqueue,
-  );
+    const novel = await fetchNovel(
+      pluginId,
+      novelPath,
+      skipSiteCheck ? { skipSiteCheck: true } : undefined,
+    );
 
-  // For paged novels: re-fetch the last known page and fetch any new pages
-  if (novel.totalPages && novel.totalPages > 1) {
-    const plugin = getPlugin(pluginId);
-    if (plugin?.parsePage) {
-      // Re-fetch the last known page to check for new chapters
-      if (oldTotalPages > 1) {
-        try {
-          const sourcePage = await fetchPage(
-            pluginId,
-            novelPath,
-            String(oldTotalPages),
-          );
-          newChapters += await updateNovelChapters(
-            pluginId,
-            novel.name,
-            novelId,
-            sourcePage.chapters || [],
-            downloadNewChapters,
-            String(oldTotalPages),
-            enqueue,
-          );
-        } catch {}
-      }
+    if (refreshNovelMetadata) {
+      await updateNovelMetadata(pluginId, novelId, novel);
+    } else if (novel.totalPages) {
+      await updateNovelTotalPages(novelId, novel.totalPages);
+    }
+    newChapters += await updateNovelChapters(
+      pluginId,
+      novel.name,
+      novelId,
+      novel.chapters || [],
+      downloadNewChapters,
+      undefined,
+      enqueue,
+    );
 
-      // Fetch any new pages that were added
-      for (let page = oldTotalPages + 1; page <= novel.totalPages; page++) {
-        try {
-          const sourcePage = await fetchPage(pluginId, novelPath, String(page));
-          newChapters += await updateNovelChapters(
-            pluginId,
-            novel.name,
-            novelId,
-            sourcePage.chapters || [],
-            downloadNewChapters,
-            String(page),
-            enqueue,
-          );
-        } catch {}
+    // For paged novels: re-fetch the last known page and fetch any new pages
+    if (novel.totalPages && novel.totalPages > 1) {
+      const plugin = getPlugin(pluginId);
+      if (plugin?.parsePage) {
+        // Re-fetch the last known page to check for new chapters
+        if (oldTotalPages > 1) {
+          try {
+            const sourcePage = await fetchPage(
+              pluginId,
+              novelPath,
+              String(oldTotalPages),
+              skipSiteCheck ? { skipSiteCheck: true } : undefined,
+            );
+            newChapters += await updateNovelChapters(
+              pluginId,
+              novel.name,
+              novelId,
+              sourcePage.chapters || [],
+              downloadNewChapters,
+              String(oldTotalPages),
+              enqueue,
+            );
+          } catch {}
+        }
+
+        // Fetch any new pages that were added
+        for (let page = oldTotalPages + 1; page <= novel.totalPages; page++) {
+          try {
+            const sourcePage = await fetchPage(
+              pluginId,
+              novelPath,
+              String(page),
+              skipSiteCheck ? { skipSiteCheck: true } : undefined,
+            );
+            newChapters += await updateNovelChapters(
+              pluginId,
+              novel.name,
+              novelId,
+              sourcePage.chapters || [],
+              downloadNewChapters,
+              String(page),
+              enqueue,
+            );
+          } catch {}
+        }
       }
     }
-  }
 
-  // A novel's first fetch is its back catalogue, not a release
-  await updateNovelSchedule(novelId, {
-    foundRelease: oldTotalChapters > 0 && newChapters > 0,
-    manual,
-  });
+    // A novel's first fetch is its back catalogue, not a release.
+    // Read options.manual at schedule time and re-check if a manual refresh
+    // coalesced while updateNovelSchedule was awaiting with foundRelease: false.
+    const foundRelease = oldTotalChapters > 0 && newChapters > 0;
+    const manualAtSchedule = Boolean(options.manual);
+    await updateNovelSchedule(novelId, {
+      foundRelease,
+      manual: manualAtSchedule,
+    });
+    if (!manualAtSchedule && !foundRelease && options.manual) {
+      await updateNovelSchedule(novelId, {
+        foundRelease: false,
+        manual: true,
+      });
+    }
+    markNovelRefreshed(pluginId, novelPath);
+  } finally {
+    releaseSiteCheck?.();
+  }
 };
 
 /**

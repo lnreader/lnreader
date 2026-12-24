@@ -7,7 +7,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Portal, Appbar, Snackbar } from 'react-native-paper';
-import { useAppSettings, useTheme } from '@hooks/persisted';
+import { useAppSettings, useLibrarySettings, useTheme } from '@hooks/persisted';
 import JumpToChapterModal from './components/JumpToChapterModal';
 import { Actionbar } from '../../components/Actionbar/Actionbar';
 import EditInfoModal from './components/EditInfoModal';
@@ -46,8 +46,13 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const { setNovel, refreshNovel } = useNovelActions();
 
   const theme = useTheme();
-  const { downloadNewChapters, refreshNovelMetadata, defaultChapterSort } =
-    useAppSettings();
+  const {
+    downloadNewChapters,
+    refreshNovelMetadata,
+    refreshNovelOnOpen = false,
+    defaultChapterSort,
+  } = useAppSettings();
+  const { downloadedOnlyMode = false } = useLibrarySettings();
 
   const showNovelError = !novel && !loading && error;
 
@@ -137,8 +142,11 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const setCustomNovelCover = useCustomNovelCover(novel, setNovel);
   const { updating, refresh: onRefresh } = useNovelRefresh({
     novel,
+    loading,
     downloadNewChapters,
     refreshNovelMetadata,
+    refreshNovelOnOpen,
+    downloadedOnlyMode,
     reloadNovel: refreshNovel,
     enqueue: backgroundTasks.enqueue,
   });

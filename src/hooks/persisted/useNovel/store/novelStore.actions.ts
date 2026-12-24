@@ -9,6 +9,7 @@ import {
   GetState,
   NovelStoreDependencies,
   NovelStoreNovelActions,
+  RefreshNovelOptions,
   SetState,
 } from './novelStore.types';
 
@@ -229,9 +230,12 @@ export const createNovelStoreActions = ({
       }
     },
 
-    refreshNovel: async () => {
+    refreshNovel: async (options?: RefreshNovelOptions) => {
+      const silent = options?.silent === true;
       const requestId = deps.chapterRequestCoordinator.invalidate();
-      set({ loading: true, fetching: true });
+      if (!silent) {
+        set({ loading: true, fetching: true });
+      }
       try {
         const state = get();
         const applyResolvedLastRead = captureLastReadGuard();
@@ -244,6 +248,7 @@ export const createNovelStoreActions = ({
           settingsFilter: getSettingsFilter(state.novelSettings),
           excludedScanlators: state.novelSettings.excludedScanlators,
           lastRead: state.lastRead,
+          ...(silent ? { loadedBatch: state.batchInformation.batch } : {}),
         });
 
         if (!refreshed.ok) {
@@ -268,7 +273,13 @@ export const createNovelStoreActions = ({
         });
       } finally {
         if (requestId === deps.chapterRequestCoordinator.current()) {
-          set({ loading: false, fetching: false });
+          if (silent) {
+            if (get().loading || get().fetching) {
+              set({ loading: false, fetching: false });
+            }
+          } else {
+            set({ loading: false, fetching: false });
+          }
         }
       }
     },
