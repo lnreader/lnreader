@@ -1000,7 +1000,7 @@ describe('ChapterQueries', () => {
       await expect(refreshChapterList(novelId, listing)).resolves.toEqual([]);
 
       const detailed = await getDetailedUpdatesFromDb(novelId);
-      const date = detailed[0].updatedTime?.slice(0, 10) ?? '';
+      const [{ updateDate: date }] = await getUpdatedOverviewFromDb();
       const grouped = await getGroupedUpdateChaptersQuery([
         [novelId, date],
       ]).all();
