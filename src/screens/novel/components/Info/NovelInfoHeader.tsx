@@ -7,7 +7,6 @@ import { IconButton } from 'react-native-paper';
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
 
 import { showToast } from '@utils/showToast';
-import { getDownloadedChapterIds } from '@database/queries/ChapterQueries';
 
 import {
   CoverImage,
@@ -40,7 +39,10 @@ import {
   VerticalBarSkeleton,
 } from '@components/Skeleton/Skeleton';
 import { ChapterFilterKey } from '@database/constants';
-import { useNovelAction } from '@screens/novel/NovelContext';
+import {
+  showNotAvailable,
+  useFollowNovel,
+} from '@screens/novel/hooks/useFollowNovel';
 import { useNavigation } from '@react-navigation/native';
 import {
   ButtonGroupSkeleton,
@@ -80,10 +82,6 @@ const STATUS_ICON_MAP = {
 const getStatusIcon = (status?: string) =>
   STATUS_ICON_MAP[status as keyof typeof STATUS_ICON_MAP] ?? 'help';
 
-const showNotAvailable = () => {
-  showToast('Not available while loading');
-};
-
 const NovelInfoHeader = ({
   deleteDownloadSnackbar,
   fetching,
@@ -102,7 +100,6 @@ const NovelInfoHeader = ({
 }: NovelInfoHeaderProps) => {
   const { hideBackdrop = false } = useAppSettings();
   const navigation = useNavigation<NovelScreenProps['navigation']>();
-  const followNovel = useNovelAction('followNovel');
 
   const pluginName = useMemo(
     () =>
@@ -139,39 +136,11 @@ const NovelInfoHeader = ({
     );
   }, [novel.name]);
 
-  const handleFollowNovel = useCallback(async () => {
-    if (isLoading) {
-      showNotAvailable();
-      return;
-    }
-    try {
-      const wasInLibrary = novel.inLibrary;
-      await followNovel();
-      // Only the first chapter batch is loaded, so ask the database.
-      if (
-        wasInLibrary &&
-        !novel.isLocal &&
-        novel.id !== 'NO_ID' &&
-        (await getDownloadedChapterIds(novel.id)).length > 0
-      ) {
-        deleteDownloadSnackbar?.setTrue();
-      } else {
-        deleteDownloadSnackbar?.setFalse();
-      }
-    } catch (error) {
-      showToast(
-        'Failed updating: ' +
-          (error instanceof Error ? error.message : String(error)),
-      );
-    }
-  }, [
+  const handleFollowNovel = useFollowNovel({
+    novel,
     isLoading,
-    followNovel,
-    novel.inLibrary,
-    novel.isLocal,
-    novel.id,
     deleteDownloadSnackbar,
-  ]);
+  });
 
   const handleTrackerSheet = useCallback(
     () => trackerSheetRef.current?.present(),

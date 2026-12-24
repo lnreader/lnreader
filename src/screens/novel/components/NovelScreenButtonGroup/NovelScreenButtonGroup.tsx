@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
 
+import { getNovelById } from '@database/queries/NovelQueries';
 import { NovelInfo } from '@database/types';
 import { useNavigation } from '@react-navigation/native';
 import { useBoolean } from '@hooks';
@@ -101,7 +102,13 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
     });
   const handleCategoriesUpdated = async () => {
     if (!novel.inLibrary && novel.id !== 'NO_ID') {
-      setNovel({ ...novel, inLibrary: true });
+      const saved = getNovelById(novel.id);
+      setNovel({
+        ...novel,
+        inLibrary: true,
+        fetchInterval: saved?.fetchInterval,
+        nextUpdate: saved?.nextUpdate,
+      });
     }
     await refetchLibrary();
   };
@@ -198,6 +205,7 @@ const NovelScreenButtonGroup: React.FC<NovelScreenButtonGroupProps> = ({
           novelIds={[novel.id]}
           closeModal={closeSetCategoryModal}
           onSuccess={handleCategoriesUpdated}
+          onRemove={inLibrary && !isLocal ? handleFollowNovel : undefined}
           visible
         />
       ) : null}

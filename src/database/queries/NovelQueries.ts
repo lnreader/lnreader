@@ -406,7 +406,8 @@ export const updateNovelCategoryById = async (
 };
 
 /**
- * Updates categories for multiple novels.
+ * Updates categories for multiple novels. Novels outside the library join it,
+ * with the same message and release schedule as `switchNovelToLibraryQuery`.
  */
 export const updateNovelCategories = async (
   novelIds: number[],
@@ -414,7 +415,18 @@ export const updateNovelCategories = async (
 ): Promise<void> => {
   if (!novelIds.length) return;
 
-  await dbManager.write(async tx => {
+  const addedNovels = await dbManager.write(async tx => {
+    const novelsOutsideLibrary = await tx
+      .select({ id: novelSchema.id })
+      .from(novelSchema)
+      .where(
+        and(
+          inArray(novelSchema.id, novelIds),
+          eq(novelSchema.inLibrary, false),
+        ),
+      )
+      .all();
+
     await tx
       .update(novelSchema)
       .set({ inLibrary: true })
@@ -472,7 +484,16 @@ export const updateNovelCategories = async (
         }
       }
     }
+
+    return novelsOutsideLibrary;
   });
+
+  if (!addedNovels.length) return;
+
+  showToast(getString('browseScreen.addedToLibrary'));
+  for (const { id } of addedNovels) {
+    await updateNovelSchedule(id);
+  }
 };
 
 type RestoreColumns = { keys: string[]; columns: SQLiteColumn[] };

@@ -1195,6 +1195,44 @@ describe('NovelQueries', () => {
       expect(associations.map(item => item.categoryId)).toEqual([categoryId]);
     });
 
+    it('announces an added novel and predicts its next release', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: false });
+      const categoryId = await insertTestCategory(testDb, { name: 'Selected' });
+      const yesterday = toLocalDay(new Date()) - 1;
+      for (const daysBack of [0, 2, 4, 6, 8]) {
+        await insertTestChapter(testDb, novelId, {
+          releaseTime: formatDay(yesterday - daysBack),
+        });
+      }
+      jest.mocked(showToast).mockClear();
+
+      await updateNovelCategories([novelId], [categoryId]);
+
+      expect(showToast).toHaveBeenCalledTimes(1);
+      expect(showToast).toHaveBeenCalledWith(
+        getString('browseScreen.addedToLibrary'),
+      );
+      expect(getNovelById(novelId)).toMatchObject({
+        fetchInterval: 2,
+        nextUpdate: startOfLocalDay(yesterday + 2).toISOString(),
+      });
+    });
+
+    it('stays silent and keeps the schedule when a library novel changes categories', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const categoryId = await insertTestCategory(testDb, { name: 'Selected' });
+      const before = getNovelById(novelId);
+      jest.mocked(showToast).mockClear();
+
+      await updateNovelCategories([novelId], [categoryId]);
+      await updateNovelCategories([novelId], []);
+
+      expect(showToast).not.toHaveBeenCalled();
+      expect(getNovelById(novelId)).toEqual(before);
+    });
+
     it('keeps the pin on a kept category and drops the link to a removed one', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });
