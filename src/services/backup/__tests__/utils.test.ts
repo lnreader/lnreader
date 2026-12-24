@@ -12,6 +12,10 @@ import {
   getAllNovelCategories,
   getCategoriesFromDb,
 } from '@database/queries/CategoryQueries';
+import {
+  _restoreRepository,
+  getRepositoriesFromDb,
+} from '@database/queries/RepositoryQueries';
 import NativeFile from '@modules/native-file';
 import { MMKVStorage } from '@utils/mmkv/mmkv';
 import NativeZipArchive from '@modules/native-zip-archive';
@@ -41,6 +45,11 @@ jest.mock('@database/queries/CategoryQueries', () => ({
   _restoreCategory: jest.fn(),
   getAllNovelCategories: jest.fn(),
   getCategoriesFromDb: jest.fn(),
+}));
+
+jest.mock('@database/queries/RepositoryQueries', () => ({
+  _restoreRepository: jest.fn(),
+  getRepositoriesFromDb: jest.fn(),
 }));
 
 jest.mock('@hooks/persisted/useSelfHost', () => ({
@@ -105,6 +114,8 @@ describe('selective backup data', () => {
     jest.mocked(getAllNovelChapters).mockResolvedValue([]);
     jest.mocked(getCategoriesFromDb).mockResolvedValue([]);
     jest.mocked(getAllNovelCategories).mockResolvedValue([]);
+    jest.mocked(getRepositoriesFromDb).mockResolvedValue([]);
+    jest.mocked(_restoreRepository).mockResolvedValue(undefined);
     jest.mocked(_restoreNovelsAndChapters).mockImplementation(async novels =>
       novels.map(novel => ({
         mapping: {
@@ -121,9 +132,13 @@ describe('selective backup data', () => {
   });
 
   it('writes the selected sections to the v2 manifest', async () => {
+    jest.mocked(getRepositoriesFromDb).mockResolvedValueOnce([
+      { id: 1, url: 'https://example.com/repo.json', enabled: true },
+    ]);
+
     await prepareBackupData('/cache', pluginOnlyOptions);
 
-    expect(NativeFile.writeFile).toHaveBeenCalledTimes(2);
+    expect(NativeFile.writeFile).toHaveBeenCalledTimes(3);
     expect(NativeFile.writeFile).toHaveBeenCalledWith(
       '/cache/Version.json',
       expect.stringContaining(
@@ -135,6 +150,10 @@ describe('selective backup data', () => {
     expect(NativeFile.writeFile).toHaveBeenCalledWith(
       '/cache/Plugins.json',
       '[]',
+    );
+    expect(NativeFile.writeFile).toHaveBeenCalledWith(
+      '/cache/Repository.json',
+      JSON.stringify([{ url: 'https://example.com/repo.json', enabled: true }]),
     );
   });
 
