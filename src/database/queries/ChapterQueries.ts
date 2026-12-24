@@ -1098,6 +1098,34 @@ export const getNovelDownloadedChapters = async (
   return query.all();
 };
 
+/**
+ * What an export of the translation can draw on, in reading order: downloaded
+ * chapters plus the given ones, which have a translation but maybe no original.
+ */
+export const getDownloadedOrTranslatedChapters = async (
+  novelId: number,
+  translatedChapterIds: readonly number[],
+): Promise<ChapterInfo[]> =>
+  dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        or(
+          eq(chapterSchema.isDownloaded, true),
+          inArray(
+            chapterSchema.id,
+            sql`(SELECT value FROM json_each(${JSON.stringify(
+              translatedChapterIds,
+            )}))`,
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(castInt(chapterSchema.page)), asc(chapterSchema.position))
+    .all();
+
 export const getUpdatedOverviewFromDb = async () =>
   dbManager
     .select({

@@ -2,17 +2,19 @@ import React, { useMemo } from 'react';
 import { Portal } from 'react-native-paper';
 import { StatusBar } from 'react-native';
 
-import { type EpubExportChapter } from '@modules/nitro-epub';
 import NativeFile from '@modules/native-file';
 
 import { NovelInfo } from '@database/types';
 import { useChapterReaderSettings, useTheme } from '@hooks/persisted';
 import { useBoolean } from '@hooks/index';
 import { showToast } from '@utils/showToast';
-import { NOVEL_STORAGE } from '@utils/Storages';
 import { getString } from '@i18n/translations';
 import { getNovelDownloadedChapters } from '@database/queries/ChapterQueries';
 import { backgroundTasks } from '@services/backgroundTasks';
+import {
+  toEpubExportChapters,
+  type SelectedChapter,
+} from '@services/epub/selectExportChapters';
 
 import ExportEpubModal, { EpubExportOptions } from './ExportEpubModal';
 
@@ -112,11 +114,12 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
     }
 
     try {
-      const chapters = await getNovelDownloadedChapters(
-        novel.id,
-        startChapter,
-        endChapter,
-      );
+      const { translation } = options;
+      const chapters: SelectedChapter[] = translation
+        ? translation.selection.chapters
+        : (
+            await getNovelDownloadedChapters(novel.id, startChapter, endChapter)
+          ).map((chapter, index) => ({ chapter, position: index + 1 }));
 
       if (chapters.length === 0) {
         showToast(getString('novelScreen.epub.noDownloadedChapters'));
@@ -129,25 +132,10 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
         resolvedDestinationUri = selectedFolder.uri;
       }
 
-      const epubChapters: EpubExportChapter[] = chapters.map(
-        (chapter, index) => {
-          const chapterNumber = chapter.chapterNumber ?? index + 1;
-          const numberedTitle = getString('novelScreen.chapterChapnum', {
-            num: chapterNumber,
-          });
-          const sourceTitle = chapter.name?.trim();
-
-          return {
-            title:
-              options.includeChapterNumber && sourceTitle
-                ? `${numberedTitle} — ${sourceTitle}`
-                : sourceTitle || numberedTitle,
-            htmlPath: `${NOVEL_STORAGE}/${novel.pluginId}/${novel.id}/${chapter.id}/index.html`,
-            novelId: novel.id.toString(),
-            chapterId: chapter.id.toString(),
-          };
-        },
-      );
+      const epubChapters = toEpubExportChapters(novel, chapters, {
+        includeChapterNumber: options.includeChapterNumber,
+        targetLang: translation?.targetLang,
+      });
 
       backgroundTasks.enqueue({
         name: 'EXPORT_EPUB',
@@ -158,16 +146,22 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
           chapters: epubChapters,
           metadata: {
             title: novel.name,
-            language: 'en',
+            language: translation?.targetLang ?? 'en',
             coverPath: novel.cover || '',
             description: novel.summary || '',
             author: novel.author || '',
-            bookId: `urn:lnreader:${novel.pluginId}:${novel.id}`,
+            // Reading apps treat two files with one identifier as the same book.
+            bookId: `urn:lnreader:${novel.pluginId}:${novel.id}${
+              translation ? `:${translation.targetLang}` : ''
+            }`,
             stylesheet:
               (options.useAppTheme ? appThemeStylesheet : '') +
               (options.useCustomCSS ? customStylesheet : ''),
             javascript: options.useCustomJS ? epubJavaScript : '',
           },
+          ...(translation
+            ? { translation: { leftOut: translation.selection.counts.leftOut } }
+            : {}),
         },
       });
     } catch (error) {
@@ -186,6 +180,7 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
         {isModalVisible ? (
           <ExportEpubModal
             isVisible
+            novel={novel}
             defaultFileName={novel?.name || 'novel'}
             hideModal={hideModal}
             onSubmit={exportNovelAsEpub}

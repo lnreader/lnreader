@@ -620,7 +620,23 @@
       "selectFolder": "Select destination folder for EPUB file",
       "startChapter": "Start Chapter",
       "startGreaterThanEnd": "Start chapter must be less than or equal to end chapter",
-      "title": "Export Novel as EPUB"
+      "title": "Export Novel as EPUB",
+      "source": "Text to export",
+      "sourceOriginal": "Original",
+      "sourceTranslation": "Translation (%{language})",
+      "sourceTranslationChecking": "Translation (%{language}): checking…",
+      "sourceTranslationNone": "Translation (%{language}): none saved for this novel",
+      "sourceTranslationFailed": "Translation (%{language}): saved translations could not be read",
+      "preferred": "When a chapter has both translations",
+      "preferOffline": "Use the offline one",
+      "preferOnline": "Use the online one",
+      "translatedCount": "Chapters with a translation: %{translated} of %{total}",
+      "translationOnlyCount": "Translated but not downloaded: %{count}. Images may be missing in these chapters.",
+      "rangeCountsTranslated": "Chapter numbers count downloaded and translated chapters together: 1 to %{total}.",
+      "missing": "Chapters without a translation: %{count}",
+      "missingKeep": "Keep the original text",
+      "missingLeaveOut": "Leave them out",
+      "noneTranslated": "None of the chosen chapters has a translation. Choose other chapters or export the original text."
     },
     "epub": {
       "exportFailed": "Failed to export EPUB: %{error}",
@@ -629,7 +645,11 @@
       "noDownloadedChapters": "No downloaded chapters found. Please download chapters before exporting.",
       "noNovelSelected": "No novel selected for export",
       "preparingExport": "Preparing EPUB",
-      "savingExport": "Saving EPUB"
+      "savingExport": "Saving EPUB",
+      "exportSuccessTranslated": "Exported as EPUB. Translated chapters: %{translated}.",
+      "exportSuccessKept": "Exported as EPUB. Translated chapters: %{translated}. In the original language: %{original}.",
+      "exportSuccessLeftOut": "Exported as EPUB. Translated chapters: %{translated}. Left out without a translation: %{leftOut}.",
+      "exportFilesMissing": "Files not found: %{count}."
     },
     "coverSaved": "Cover saved",
     "coverNotSaved": "Cover not saved",

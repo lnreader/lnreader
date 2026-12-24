@@ -93,6 +93,7 @@ export const testModules = {
       'getNextChapter',
       'getDownloadedChapters',
       'getNovelDownloadedChapters',
+      'getDownloadedOrTranslatedChapters',
       'getUpdatedOverviewFromDb',
       'getDetailedUpdatesFromDb',
       'isChapterDownloaded',

@@ -51,6 +51,11 @@ export type EpubExportData = {
   chapters: EpubExportChapter[];
   destinationUri: string;
   fileName: string;
+  /** Present only when the reader chose to export the translation. */
+  translation?: {
+    /** Chapters in the range dropped for having no translation. */
+    leftOut: number;
+  };
 };
 
 export type ChapterDownload = {

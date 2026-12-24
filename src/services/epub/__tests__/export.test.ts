@@ -13,7 +13,11 @@ jest.mock('@modules/nitro-epub', () => ({
 }));
 
 jest.mock('@i18n/translations', () => ({
-  getString: (key: string) => key,
+  getString: (key: string, options?: Record<string, unknown>) =>
+    key.startsWith('novelScreen.epub.export') &&
+    key !== 'novelScreen.epub.exportSuccess'
+      ? `${key} ${JSON.stringify(options)}`
+      : key,
 }));
 
 const data: EpubExportData = {
@@ -119,5 +123,60 @@ describe('exportEpub', () => {
     expect(NativeFile.unlink).toHaveBeenCalledWith(
       '/mock/caches/epub-export-1234.epub',
     );
+  });
+
+  describe('completion text of a translated export', () => {
+    const file = (chapterId: string, name: string) => ({
+      title: `Chapter ${chapterId}`,
+      htmlPath: `/novels/1/${chapterId}/${name}`,
+      novelId: '1',
+      chapterId,
+    });
+    const completionText = async (
+      chapters: EpubExportData['chapters'],
+      leftOut: number,
+      chapterCount = chapters.length,
+    ) => {
+      jest.mocked(epub.exportEpub).mockResolvedValue({
+        outputPath: '/mock/caches/epub-export-1234.epub',
+        chapterCount,
+      });
+      const progress = createProgressUpdater();
+      await exportEpub(
+        { ...data, chapters, translation: { leftOut } },
+        progress.updateProgress,
+      );
+      return progress.getMetadata().completionText;
+    };
+    const translated = file('1', 'index.fr.html');
+    const translatedOffline = file('2', 'index.fr.offline.html');
+    const original = file('3', 'index.html');
+
+    it('says how many chapters are in the original language', async () => {
+      expect(
+        await completionText([translated, translatedOffline, original], 0),
+      ).toBe(
+        'novelScreen.epub.exportSuccessKept {"translated":2,"original":1}',
+      );
+    });
+
+    it('says how many chapters were left out', async () => {
+      expect(await completionText([translated], 4)).toBe(
+        'novelScreen.epub.exportSuccessLeftOut {"translated":1,"leftOut":4}',
+      );
+    });
+
+    it('does not count files that were deleted before the export ran', async () => {
+      jest
+        .mocked(NativeFile.exists)
+        .mockImplementation(async path => path !== translated.htmlPath);
+
+      expect(
+        await completionText([translated, translatedOffline, original], 0, 2),
+      ).toBe(
+        'novelScreen.epub.exportSuccessKept {"translated":1,"original":1} ' +
+          'novelScreen.epub.exportFilesMissing {"count":1}',
+      );
+    });
   });
 });

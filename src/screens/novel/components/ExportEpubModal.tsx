@@ -1,17 +1,36 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { HelperText, TextInput } from 'react-native-paper';
 
-import { Dialog, SwitchItem } from '@components';
+import { Dialog, RadioButton, SwitchItem } from '@components';
 import NativeFile from '@modules/native-file';
 
 import { useBoolean } from '@hooks';
 import { getString } from '@i18n/translations';
 import { useChapterReaderSettings, useTheme } from '@hooks/persisted';
+import { useNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
+import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings';
+import type { NovelInfo } from '@database/types';
+import {
+  loadTranslatedExport,
+  type TranslatedExportSource,
+} from '@services/epub/loadTranslatedExport';
+import {
+  selectExportChapters,
+  type ExportRange,
+  type ExportSelection,
+  type MissingTranslationRule,
+} from '@services/epub/selectExportChapters';
+import {
+  languageLabel,
+  providerOrigin,
+  type TranslationOrigin,
+} from '@services/translation';
 import { showToast } from '@utils/showToast';
 
 interface ExportEpubModalProps {
   isVisible: boolean;
+  novel?: Pick<NovelInfo, 'id' | 'pluginId'>;
   defaultFileName: string;
   onSubmit: (
     uri: string,
@@ -28,10 +47,32 @@ export interface EpubExportOptions {
   useCustomCSS: boolean;
   useCustomJS: boolean;
   includeChapterNumber: boolean;
+  /** Present only when the reader chose the translation. */
+  translation?: {
+    targetLang: string;
+    selection: ExportSelection;
+  };
 }
+
+/** The outcome of looking for saved translations, for one language. */
+type TranslationScan = {
+  targetLang: string;
+  source?: TranslatedExportSource;
+};
+
+const parseRange = (start: string, end: string): ExportRange | undefined => {
+  const range = { start: Number(start), end: Number(end) };
+  return Number.isInteger(range.start) &&
+    Number.isInteger(range.end) &&
+    range.start >= 1 &&
+    range.end >= 1
+    ? range
+    : undefined;
+};
 
 const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
   isVisible,
+  novel,
   defaultFileName,
   onSubmit: onSubmitProp,
   hideModal,
@@ -47,7 +88,7 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
   } = useChapterReaderSettings();
 
   const [uri, setUri] = useState(epubLocation);
-  const [fileName, setFileName] = useState(defaultFileName);
+  const [editedFileName, setEditedFileName] = useState<string>();
   const useAppTheme = useBoolean(epubUseAppTheme);
   const useCustomCSS = useBoolean(epubUseCustomCSS);
   const useCustomJS = useBoolean(epubUseCustomJS);
@@ -59,6 +100,100 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
   const [rangeError, setRangeError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const {
+    enabled: translationEnabled,
+    targetLang: globalTargetLang,
+    config: translationConfig,
+  } = useTranslationSettings();
+  const novelId = novel?.id;
+  const pluginId = novel?.pluginId;
+  const { targetLang: novelTargetLang } = useNovelTranslationSettings(
+    novelId ?? 0,
+  );
+  const targetLang = novelTargetLang ?? globalTargetLang;
+  const [scan, setScan] = useState<TranslationScan>();
+  const [wantsTranslation, setWantsTranslation] = useState(false);
+  // Same order of preference as the reader screen, so the book matches it.
+  const [preferred, setPreferred] = useState<TranslationOrigin>(() =>
+    providerOrigin(translationConfig.provider),
+  );
+  const [missingRule, setMissingRule] =
+    useState<MissingTranslationRule>('keepOriginal');
+
+  useEffect(() => {
+    if (!translationEnabled || novelId === undefined || !pluginId) {
+      return;
+    }
+    let active = true;
+    loadTranslatedExport({ id: novelId, pluginId }, targetLang)
+      .then(source => active && setScan({ targetLang, source }))
+      .catch(() => active && setScan({ targetLang }));
+    return () => {
+      active = false;
+    };
+  }, [novelId, pluginId, targetLang, translationEnabled]);
+
+  const scanned = scan?.targetLang === targetLang ? scan : undefined;
+  const source =
+    translationEnabled && scanned?.source?.hasTranslations
+      ? scanned.source
+      : undefined;
+  const translatedSource = wantsTranslation ? source : undefined;
+
+  const selection = useMemo(() => {
+    const range = exportAll.value
+      ? undefined
+      : parseRange(startChapter, endChapter);
+    if (
+      !translatedSource ||
+      (!exportAll.value && (!range || range.start > range.end))
+    ) {
+      return undefined;
+    }
+    return selectExportChapters({
+      chapters: translatedSource.chapters,
+      translations: translatedSource.translations,
+      preferred,
+      missingRule,
+      range,
+    });
+  }, [
+    endChapter,
+    exportAll.value,
+    missingRule,
+    preferred,
+    startChapter,
+    translatedSource,
+  ]);
+
+  // Named apart from the original, because an export replaces a file of the
+  // same name without asking.
+  const fileName =
+    editedFileName ??
+    (translatedSource ? `${defaultFileName} (${targetLang})` : defaultFileName);
+
+  const language = languageLabel(targetLang);
+  let translationLabel = getString(
+    'novelScreen.exportEpubModal.sourceTranslation',
+    { language },
+  );
+  if (!scanned) {
+    translationLabel = getString(
+      'novelScreen.exportEpubModal.sourceTranslationChecking',
+      { language },
+    );
+  } else if (!scanned.source) {
+    translationLabel = getString(
+      'novelScreen.exportEpubModal.sourceTranslationFailed',
+      { language },
+    );
+  } else if (!source) {
+    translationLabel = getString(
+      'novelScreen.exportEpubModal.sourceTranslationNone',
+      { language },
+    );
+  }
+
   const onDismiss = () => {
     if (submitting) {
       return;
@@ -66,7 +201,8 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
 
     hideModal();
     setUri(epubLocation);
-    setFileName(defaultFileName);
+    setEditedFileName(undefined);
+    setWantsTranslation(false);
     setFileNameError(false);
     setRangeError('');
     exportAll.setTrue();
@@ -85,25 +221,23 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
     let end: number | undefined;
 
     if (!exportAll.value) {
-      start = Number(startChapter);
-      end = Number(endChapter);
-
-      if (
-        !Number.isInteger(start) ||
-        !Number.isInteger(end) ||
-        start < 1 ||
-        end < 1
-      ) {
+      const range = parseRange(startChapter, endChapter);
+      if (!range) {
         setRangeError(getString('novelScreen.exportEpubModal.invalidRange'));
         return;
       }
 
+      ({ start, end } = range);
       if (start > end) {
         setRangeError(
           getString('novelScreen.exportEpubModal.startGreaterThanEnd'),
         );
         return;
       }
+    }
+
+    if (selection && !selection.counts.translated) {
+      return;
     }
 
     setFileNameError(false);
@@ -126,6 +260,7 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
           useCustomCSS: useCustomCSS.value,
           useCustomJS: useCustomJS.value,
           includeChapterNumber: includeChapterNumber.value,
+          ...(selection ? { translation: { targetLang, selection } } : {}),
         },
         start,
         end,
@@ -200,7 +335,7 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
                 label={getString('novelScreen.exportEpubModal.fileName')}
                 mode="outlined"
                 onChangeText={value => {
-                  setFileName(value);
+                  setEditedFileName(value);
                   if (value.trim()) {
                     setFileNameError(false);
                   }
@@ -218,6 +353,49 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
               ) : null}
             </View>
           </View>
+          {translationEnabled && novel ? (
+            <View accessibilityRole="radiogroup">
+              <Text style={[styles.sectionTitle, { color: theme.onSurface }]}>
+                {getString('novelScreen.exportEpubModal.source')}
+              </Text>
+              <RadioButton
+                label={getString('novelScreen.exportEpubModal.sourceOriginal')}
+                status={!translatedSource}
+                onPress={() => setWantsTranslation(false)}
+                theme={theme}
+              />
+              <View
+                pointerEvents={source ? 'auto' : 'none'}
+                style={source ? undefined : styles.unavailable}
+              >
+                <RadioButton
+                  label={translationLabel}
+                  status={Boolean(translatedSource)}
+                  onPress={source ? () => setWantsTranslation(true) : undefined}
+                  theme={theme}
+                />
+              </View>
+            </View>
+          ) : null}
+          {translatedSource?.hasBothOrigins ? (
+            <View accessibilityRole="radiogroup">
+              <Text style={[styles.sectionTitle, { color: theme.onSurface }]}>
+                {getString('novelScreen.exportEpubModal.preferred')}
+              </Text>
+              <RadioButton
+                label={getString('novelScreen.exportEpubModal.preferOffline')}
+                status={preferred === 'offline'}
+                onPress={() => setPreferred('offline')}
+                theme={theme}
+              />
+              <RadioButton
+                label={getString('novelScreen.exportEpubModal.preferOnline')}
+                status={preferred === 'online'}
+                onPress={() => setPreferred('online')}
+                theme={theme}
+              />
+            </View>
+          ) : null}
           <SwitchItem
             label={getString('novelScreen.exportEpubModal.exportAll')}
             value={exportAll.value}
@@ -275,6 +453,61 @@ const ExportEpubModal: React.FC<ExportEpubModalProps> = ({
               >
                 {rangeError}
               </HelperText>
+              {translatedSource ? (
+                <Text style={[styles.note, { color: theme.onSurfaceVariant }]}>
+                  {getString(
+                    'novelScreen.exportEpubModal.rangeCountsTranslated',
+                    { total: translatedSource.chapters.length },
+                  )}
+                </Text>
+              ) : null}
+            </>
+          ) : null}
+          {selection ? (
+            <>
+              <Text style={[styles.note, { color: theme.onSurface }]}>
+                {getString('novelScreen.exportEpubModal.translatedCount', {
+                  translated: selection.counts.translated,
+                  total: selection.counts.total,
+                })}
+              </Text>
+              {selection.counts.translationOnly ? (
+                <Text style={[styles.note, { color: theme.onSurfaceVariant }]}>
+                  {getString(
+                    'novelScreen.exportEpubModal.translationOnlyCount',
+                    { count: selection.counts.translationOnly },
+                  )}
+                </Text>
+              ) : null}
+              {!selection.counts.translated ? (
+                <HelperText style={styles.rangeError} type="error">
+                  {getString('novelScreen.exportEpubModal.noneTranslated')}
+                </HelperText>
+              ) : selection.counts.missing ? (
+                <View accessibilityRole="radiogroup">
+                  <Text
+                    style={[styles.sectionTitle, { color: theme.onSurface }]}
+                  >
+                    {getString('novelScreen.exportEpubModal.missing', {
+                      count: selection.counts.missing,
+                    })}
+                  </Text>
+                  <RadioButton
+                    label={getString('novelScreen.exportEpubModal.missingKeep')}
+                    status={missingRule === 'keepOriginal'}
+                    onPress={() => setMissingRule('keepOriginal')}
+                    theme={theme}
+                  />
+                  <RadioButton
+                    label={getString(
+                      'novelScreen.exportEpubModal.missingLeaveOut',
+                    )}
+                    status={missingRule === 'leaveOut'}
+                    onPress={() => setMissingRule('leaveOut')}
+                    theme={theme}
+                  />
+                </View>
+              ) : null}
             </>
           ) : null}
           <SwitchItem
@@ -326,6 +559,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
   },
+  note: {
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+  },
   rangeInputs: {
     flexDirection: 'row',
     gap: 12,
@@ -339,5 +576,12 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 8,
+  },
+  sectionTitle: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  unavailable: {
+    opacity: 0.5,
   },
 });
