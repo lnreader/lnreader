@@ -25,14 +25,18 @@ export {
   languageLabel,
   type TranslationLanguage,
 } from './languages';
+export { translationProblem } from './readiness';
 export {
   chapterFolderPath,
   deleteAllTranslations,
   deleteTranslatedChapter,
+  hasSavedTranslation,
   hasTranslatedChapter,
   isTranslationFile,
+  readSavedTranslation,
   readTranslatedChapter,
   translatedChapterPath,
+  translationFileName,
   writeTranslatedChapter,
   type ChapterLocation,
 } from './storage';

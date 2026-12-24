@@ -247,6 +247,10 @@ jest.mock('../components/SetCategoriesModal', () => () => null);
 // Gated on useBoolean like SetCategoriesModal, which this file mocks to share
 // one visibility flag; stubbed so it can't render when an unrelated test sets it.
 jest.mock('../components/NovelTranslationModal', () => () => null);
+jest.mock('../components/TranslateChaptersModal', () => () => null);
+jest.mock('@hooks/persisted/useTranslationSettings', () => ({
+  useTranslationSettings: () => ({ enabled: false }),
+}));
 
 jest.mock('../components/JumpToChapterModal', () => {
   const React = require('react');

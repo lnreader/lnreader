@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { loadSavedTranslation } from '../utils/loadSavedTranslation';
 import { sanitizeChapterText } from '../utils/sanitizeChapterText';
 import { markChapterRequest } from '../utils/readerShell';
 import { parseChapterNumber } from '@utils/parseChapterNumber';
@@ -81,6 +82,8 @@ export default function useChapter(
   const [documentChapter, setDocumentChapter] = useState(initialChapter);
   const [loading, setLoading] = useState(true);
   const [chapterText, setChapterText] = useState('');
+  /** `chapterText` is a saved translation, because the original didn't load. */
+  const [originalMissing, setOriginalMissing] = useState(false);
 
   const [[nextChapter, prevChapter], setAdjacentChapter] =
     useState<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
@@ -257,6 +260,26 @@ export default function useChapter(
     [chapterTextCache, loadChapterText, novel.name, novel.pluginId],
   );
 
+  /**
+   * The chapter's own text or, when that can't be loaded, its saved
+   * translation. The translation is kept out of `chapterTextCache`, which
+   * holds originals: a later load has to try the original again.
+   */
+  const loadReadableHtml = useCallback(
+    async (chap: ChapterInfo) => {
+      try {
+        return { html: await loadChapterHtml(chap), originalMissing: false };
+      } catch (loadError) {
+        const html = await loadSavedTranslation(novel, chap);
+        if (!html) {
+          throw loadError;
+        }
+        return { html, originalMissing: true };
+      }
+    },
+    [loadChapterHtml, novel],
+  );
+
   const prefetchChapter = useCallback(
     (chap?: ChapterInfo) => {
       if (!chap || chapterTextCache.read(chap.id)) {
@@ -410,8 +433,8 @@ export default function useChapter(
 
       try {
         // Start the text load first: it is the only thing needed to paint.
-        const htmlPromise = loadChapterHtml(requested);
-        const [dbChapter, html] = await Promise.all([
+        const htmlPromise = loadReadableHtml(requested);
+        const [dbChapter, { html, ...loaded }] = await Promise.all([
           navChapter ? undefined : getDbChapter(requested.id),
           htmlPromise,
         ]);
@@ -426,6 +449,7 @@ export default function useChapter(
         setChapter(chap);
         setDocumentChapter(chap);
         setChapterText(html);
+        setOriginalMissing(loaded.originalMissing);
         setAdjacentChapter(NO_ADJACENT_CHAPTERS);
         setLoading(false);
 
@@ -440,7 +464,7 @@ export default function useChapter(
         return undefined;
       }
     },
-    [loadChapterHtml, resolveAdjacentChapters],
+    [loadReadableHtml, resolveAdjacentChapters],
   );
 
   const searchChapterText = useCallback(
@@ -580,12 +604,12 @@ export default function useChapter(
       if (!next) {
         return null;
       }
-      const html = await loadChapterHtml(next);
+      const { html } = await loadReadableHtml(next);
       documentChapters.set(next.id, next);
       documentHtmlRef.current.set(next.id, html);
       return { chapter: next, html };
     },
-    [loadChapterHtml, loadNextPageChapter],
+    [loadReadableHtml, loadNextPageChapter],
   );
 
   /**
@@ -700,6 +724,7 @@ export default function useChapter(
       error,
       loading,
       chapterText,
+      originalMissing,
       documentChapter,
       hiddenRef,
       setHidden,
@@ -727,6 +752,7 @@ export default function useChapter(
       error,
       loading,
       chapterText,
+      originalMissing,
       documentChapter,
       saveProgress,
       activateChapter,

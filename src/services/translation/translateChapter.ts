@@ -27,6 +27,7 @@ import { getApiKey } from './secureStorage';
 import { writeTranslatedChapter, type ChapterLocation } from './storage';
 import {
   TranslationError,
+  providerOrigin,
   type SourceLanguage,
   type TranslationConfig,
 } from './types';
@@ -266,7 +267,12 @@ export const translateChapter = async (
   const result = await translateChapterHtml(options);
 
   if (result.complete && !result.empty) {
-    await writeTranslatedChapter(location, options.targetLang, result.html);
+    await writeTranslatedChapter(
+      location,
+      options.targetLang,
+      result.html,
+      providerOrigin(options.config.provider),
+    );
   }
 
   return result;

@@ -15,6 +15,7 @@ import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 type Action = {
   icon: MaterialDesignIconName;
   onPress: () => void;
+  accessibilityLabel?: string;
 };
 
 interface ActionbarProps {
@@ -49,9 +50,10 @@ export const Actionbar: React.FC<ActionbarProps> = ({
         viewStyle,
       ]}
     >
-      {actions.map(({ icon, onPress }, id) => (
+      {actions.map(({ icon, onPress, accessibilityLabel }, id) => (
         <Pressable
           key={id}
+          accessibilityLabel={accessibilityLabel}
           android_ripple={{
             radius: 50,
             color: theme.rippleColor,

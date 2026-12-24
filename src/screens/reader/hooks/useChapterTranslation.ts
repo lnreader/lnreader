@@ -18,7 +18,9 @@ import {
   TranslationError,
   getTranslationProvider,
   hasApiKey,
-  readTranslatedChapter,
+  hasSavedTranslation,
+  providerOrigin,
+  readSavedTranslation,
   translateChapter,
   type ChunkFailure,
 } from '@services/translation';
@@ -48,6 +50,11 @@ interface UseChapterTranslationOptions {
    */
   documentChapter: ChapterInfo;
   originalHtml: string;
+  /**
+   * `originalHtml` is really the saved translation, because the original could
+   * not be loaded. It must not be translated again.
+   */
+  originalMissing?: boolean;
   /** The chapter being read, which infinite scrolling can move past the document. */
   activeChapter: ChapterInfo;
   /** Rebuilds the reader document around a chapter, as navigating to it does. */
@@ -59,6 +66,7 @@ export default function useChapterTranslation(
   {
     documentChapter,
     originalHtml,
+    originalMissing = false,
     activeChapter,
     loadChapter,
   }: UseChapterTranslationOptions,
@@ -77,6 +85,8 @@ export default function useChapterTranslation(
   const targetLang = novelTargetLang ?? globalTargetLang;
 
   const [keyPresent, setKeyPresent] = useState(false);
+  /** The chapter found to have a saved translation, if any. */
+  const [savedChapterId, setSavedChapterId] = useState<number>();
   const [showTranslation, setShowTranslation] = useState(false);
   const [translatedHtml, setTranslatedHtml] = useState<string>();
   const [translating, setTranslating] = useState(false);
@@ -163,6 +173,33 @@ export default function useChapterTranslation(
    */
   const configured = enabled && (!keyRequired || keyPresent);
 
+  // A saved translation needs no provider to be read, so the control is also
+  // shown for a chapter that has one while the provider isn't usable.
+  const lookForSaved = enabled && !configured;
+  useEffect(() => {
+    if (!lookForSaved) {
+      return undefined;
+    }
+    let cancelled = false;
+    const { id: chapterId, novelId } = documentChapter;
+    hasSavedTranslation(
+      { pluginId: novel.pluginId, novelId, chapterId },
+      targetLang,
+    )
+      .catch(() => false)
+      .then(saved => {
+        if (!cancelled) {
+          setSavedChapterId(saved ? chapterId : undefined);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [lookForSaved, documentChapter, novel.pluginId, targetLang]);
+
+  const available =
+    configured || (lookForSaved && savedChapterId === documentChapter.id);
+
   const runTranslation = useCallback(
     async (chapterId: number) => {
       abortRef.current?.abort();
@@ -191,7 +228,11 @@ export default function useChapterTranslation(
       try {
         // A cached translation makes re-toggling free, and is what makes the
         // session-restore path below cheap.
-        const cached = await readTranslatedChapter(location, targetLang);
+        const cached = await readSavedTranslation(
+          location,
+          targetLang,
+          providerOrigin(config.provider),
+        );
         if (isStale()) {
           return;
         }
@@ -202,6 +243,11 @@ export default function useChapterTranslation(
             setShowTranslation(true);
             sessionToggles.current.set(chapterId, true);
           }
+          return;
+        }
+
+        if (originalMissing) {
+          showToast(getString('translation.originalUnavailable'));
           return;
         }
 
@@ -268,6 +314,7 @@ export default function useChapterTranslation(
       novel.pluginId,
       documentChapter.novelId,
       originalHtml,
+      originalMissing,
       config,
       targetLang,
       sourceLang,
@@ -334,7 +381,8 @@ export default function useChapterTranslation(
 
   /** The control reflects the chapter being read, not the document. */
   const readingDocument = activeChapter.id === documentChapter.id;
-  const translationShown = showTranslation && readingDocument;
+  const translationShown =
+    (showTranslation || originalMissing) && readingDocument;
 
   const toggleTranslation = useCallback(() => {
     if (translating) {
@@ -347,6 +395,13 @@ export default function useChapterTranslation(
       sessionToggles.current.set(activeChapter.id, true);
       attempted.current.delete(attemptKey(activeChapter.id));
       loadChapter(activeChapter);
+      return;
+    }
+    if (originalMissing) {
+      // There is no original to go back to yet, so try to load it again.
+      sessionToggles.current.set(documentChapter.id, false);
+      setShowTranslation(false);
+      loadChapter(documentChapter);
       return;
     }
     if (showTranslation) {
@@ -368,10 +423,11 @@ export default function useChapterTranslation(
     activeChapter,
     attemptKey,
     loadChapter,
+    originalMissing,
     showTranslation,
     translatedHtml,
     translationFailures,
-    documentChapter.id,
+    documentChapter,
     runTranslation,
   ]);
 
@@ -383,14 +439,14 @@ export default function useChapterTranslation(
    */
   const translation: ChapterTranslation = useMemo(
     () => ({
-      translationAvailable: configured,
+      translationAvailable: available,
       showTranslation: translationShown,
       translating,
       translationFailures,
       toggleTranslation,
     }),
     [
-      configured,
+      available,
       translationShown,
       translating,
       translationFailures,

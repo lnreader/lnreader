@@ -30,6 +30,18 @@ export type TranslationProviderId =
   | 'customhttp';
 
 /**
+ * Where a translation was made: `offline` by an engine on the device, `online`
+ * by any other provider, self-hosted ones included, because those are reached
+ * over the network.
+ */
+export type TranslationOrigin = 'offline' | 'online';
+
+const OFFLINE_PROVIDERS: readonly TranslationProviderId[] = [];
+
+export const providerOrigin = (id: TranslationProviderId): TranslationOrigin =>
+  OFFLINE_PROVIDERS.includes(id) ? 'offline' : 'online';
+
+/**
  * `auto` asks the provider to detect the source language. Everything else is
  * an ISO-639-1 code. Kept as a plain string because the set of codes a given
  * provider accepts varies and is validated provider-side, not here.

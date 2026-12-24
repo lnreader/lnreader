@@ -884,6 +884,7 @@ export interface StringMap {
   'translation.nothingToTranslate': 'string';
   'translation.partialFailure': 'string';
   'translation.bulkFailures': 'string';
+  'translation.originalUnavailable': 'string';
   'translationSettings.title': 'string';
   'translationSettings.enable': 'string';
   'translationSettings.enableDesc': 'string';
@@ -939,4 +940,13 @@ export interface StringMap {
   'novelTranslation.translateAll': 'string';
   'novelTranslation.queued': 'string';
   'novelTranslation.noChapters': 'string';
+  'translateChapters.action': 'string';
+  'translateChapters.title': 'string';
+  'translateChapters.description.one': 'string';
+  'translateChapters.description.other': 'string';
+  'translateChapters.onlineDesc': 'string';
+  'translateChapters.skipsExisting': 'string';
+  'translateChapters.start': 'string';
+  'translateChapters.noApiKey': 'string';
+  'translateChapters.openSettings': 'string';
 }

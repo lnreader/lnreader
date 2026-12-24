@@ -63,6 +63,12 @@ jest.mock('@services/plugin/fetch', () => ({
   fetchPage: (...args: unknown[]) => mockFetchPage(...args),
 }));
 
+const mockLoadSavedTranslation = jest.fn();
+jest.mock('../../utils/loadSavedTranslation', () => ({
+  loadSavedTranslation: (...args: unknown[]) =>
+    mockLoadSavedTranslation(...args),
+}));
+
 jest.mock('../../utils/sanitizeChapterText', () => ({
   sanitizeChapterText: (...args: unknown[]) => mockSanitizeChapterText(...args),
 }));
@@ -205,6 +211,7 @@ describe('useChapter', () => {
     mockInsertChapters.mockResolvedValue(undefined);
     mockInsertHistory.mockResolvedValue(undefined);
     mockFetchChapter.mockResolvedValue('chapter body');
+    mockLoadSavedTranslation.mockResolvedValue(undefined);
     mockFetchPage.mockResolvedValue({ chapters: [] });
     mockSanitizeChapterText.mockImplementation(
       (
@@ -338,6 +345,24 @@ describe('useChapter', () => {
       initialChapter.name,
     );
     expect(updateAllTrackedNovels).toHaveBeenCalledWith({ progress: 5 });
+  });
+
+  it('opens the saved translation when the original cannot be loaded', async () => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockFetchChapter.mockRejectedValue(new Error('no network'));
+    mockLoadSavedTranslation.mockResolvedValue('<p>saved</p>');
+
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.chapterText).toBe('<p>saved</p>');
+    expect(result.current.originalMissing).toBe(true);
+    // The cache holds originals, so the next load has to try again.
+    expect(
+      store.state.chapterTextCache.read(initialChapter.id),
+    ).toBeUndefined();
   });
 
   it('sets error and drops the failed load from the cache so a retry refetches', async () => {

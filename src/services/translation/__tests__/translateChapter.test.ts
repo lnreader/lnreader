@@ -322,6 +322,7 @@ describe('translateChapter caching', () => {
       location,
       'fr',
       expect.stringContaining('SRC0'),
+      'online',
     );
   });
 

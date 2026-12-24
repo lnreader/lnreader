@@ -92,6 +92,32 @@ describe('deleteDownloadedChapters', () => {
   });
 });
 
+describe('translate selection', () => {
+  const translateButton = (translateSelection?: () => void) =>
+    renderHook(() =>
+      useNovelScreenActions({
+        getUndownloadedChapters: mockGetUndownloadedChapters,
+        clearSelection: jest.fn(),
+        novel,
+        selectedIds: [1],
+        selectedChapters: [ch(1)],
+        translateSelection,
+      }),
+    ).result.current.selectionActions.find(({ icon }) => icon === 'translate');
+
+  it('is not offered while translation is turned off', () => {
+    expect(translateButton()).toBeUndefined();
+  });
+
+  it('opens the offline or online choice', () => {
+    const translateSelection = jest.fn();
+
+    translateButton(translateSelection)?.onPress();
+
+    expect(translateSelection).toHaveBeenCalled();
+  });
+});
+
 describe('downloadAvailableChapters', () => {
   beforeEach(() => jest.clearAllMocks());
 
