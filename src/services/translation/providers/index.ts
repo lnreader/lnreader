@@ -21,6 +21,7 @@ import {
 import { microsoftProvider } from './microsoft';
 import { systranProvider } from './systran';
 import { customHttpProvider } from './customHttp';
+import { onDeviceProvider } from './onDevice';
 
 const registry = {
   libretranslate: libreTranslateProvider,
@@ -33,6 +34,7 @@ const registry = {
   microsoft: microsoftProvider,
   systran: systranProvider,
   customhttp: customHttpProvider,
+  ondevice: onDeviceProvider,
 } as const;
 
 /**
@@ -82,4 +84,5 @@ export {
   languageDisplayName,
   resolveJsonPath,
 } from './customHttp';
+export { onDeviceProvider } from './onDevice';
 export { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT_TEMPLATE } from './llm';

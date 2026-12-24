@@ -29,6 +29,10 @@ describe('provider metadata', () => {
     }
   });
 
+  it('has nothing to fill in for the on-device engine', () => {
+    expect(PROVIDER_FIELDS.ondevice).toEqual([]);
+  });
+
   it('exposes prompt fields for exactly the LLM providers', () => {
     for (const id of TRANSLATION_PROVIDER_IDS) {
       const keys = PROVIDER_FIELDS[id].map(spec => spec.key);

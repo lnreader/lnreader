@@ -1117,7 +1117,8 @@
     "clearAllDesc": "Delete cached translated chapters. Originals are kept.",
     "clearAllConfirm": "Translated chapters will be deleted for every novel. Downloaded originals are not affected.",
     "cleared": "Deleted %{count} translated chapters",
-    "method": "Request method"
+    "method": "Request method",
+    "categoryOnDevice": "Offline, on this device"
   },
   "novelTranslation": {
     "title": "Translation",
@@ -1136,10 +1137,43 @@
       "one": "Translate %{count} chapter into %{language}.",
       "other": "Translate %{count} chapters into %{language}."
     },
+    "offline": "Offline",
+    "offlineDesc": "On this device, with downloaded Google Translate models",
+    "online": "Online",
     "onlineDesc": "With %{provider}",
-    "skipsExisting": "Chapters that already have a translation are skipped.",
+    "skipsExisting": "Chapters that already have a translation of the chosen kind are skipped.",
     "start": "Translate",
+    "noOnlineProvider": "No online provider is selected. Choose one in Settings → Translation.",
     "noApiKey": "The selected provider needs an API key. Add it in Settings → Translation.",
-    "openSettings": "Open settings"
+    "noModels": "No translation models are downloaded. Add them in Settings → Translation → Offline models.",
+    "openSettings": "Open settings",
+    "startOffline": "Translate with Google"
+  },
+  "onDeviceTranslation": {
+    "languageNotRecognised": "The language of the text could not be recognised",
+    "modelsMissing": "Offline model not downloaded: %{languages}. Add it in Settings → Translation → Offline models.",
+    "languageNotSupported": "Offline translation does not support %{language}",
+    "title": "Offline models",
+    "downloadedCount": "Languages downloaded: %{count}",
+    "downloaded": "Downloaded",
+    "available": "Available to download",
+    "builtIn": "Built in",
+    "sizeOnDevice": "%{size} MB on this device",
+    "download": "Download, about 35 to 50 MB",
+    "downloading": "Downloading…",
+    "wifiOnly": "Download over Wi-Fi only",
+    "wifiOnlyDesc": "Mobile data is not used for models",
+    "deleteTitle": "Delete %{language}?",
+    "deleteMessage": "Offline translation from or into %{language} will stop working until you download it again.",
+    "noNetwork": "Download failed: no internet connection",
+    "noWifi": "Download failed: not connected to Wi-Fi",
+    "noSpace": "Download failed: not enough free space",
+    "timedOut": "Download failed: it took too long",
+    "downloadFailed": "Download failed: %{reason}",
+    "privacy": "Chapter text is translated on this device and is not sent to Google. The translation engine does send Google usage and performance data, such as the device model, app version, languages used, text length, errors and an installation identifier.",
+    "googlePrivacyPolicy": "Google privacy policy",
+    "aboutTranslation": "Offline translation is powered by Google Translate",
+    "aboutTranslationDesc": "About Google Cloud Translation",
+    "testSuccess": "Offline translation works"
   }
 }

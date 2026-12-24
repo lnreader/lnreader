@@ -12,6 +12,7 @@
  */
 import { sleep } from '@utils/sleep';
 
+import { withOfflineAttribution } from './attribution';
 import {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_MAX_PARALLEL_TRANSLATIONS,
@@ -22,6 +23,7 @@ import {
   type TranslationChunk,
 } from './chunking';
 import { segmentHtml } from './htmlSegments';
+import { identifySourceLanguage } from './onDeviceModels';
 import { getTranslationProvider } from './providers';
 import { getApiKey } from './secureStorage';
 import { writeTranslatedChapter, type ChapterLocation } from './storage';
@@ -77,12 +79,15 @@ export interface TranslateChapterResult {
  * is no longer using.
  */
 const withTimeout = async <T>(
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   externalSignal: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => controller.abort(), timeoutMs);
   const forwardAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', forwardAbort);
 
@@ -142,6 +147,11 @@ export const translateChapterHtml = async ({
   }
 
   const provider = getTranslationProvider(config.provider);
+  // The delay and the timeout are there for a server's sake. On the device
+  // there is no rate limit to respect, and a slow phone is not a dead server.
+  const onDevice = providerOrigin(config.provider) === 'offline';
+  const delayMs = onDevice ? 0 : requestDelayMs;
+  const timeoutMs = onDevice ? undefined : requestTimeoutMs;
   const apiKey = await getApiKey(config.provider);
 
   if (provider.requiresApiKey(config) && !apiKey) {
@@ -150,6 +160,18 @@ export const translateChapterHtml = async ({
       `No API key is configured for ${config.provider}.`,
     );
   }
+
+  // Detected once for the chapter: a chunk may hold only a line or two, too
+  // little to recognise. The engine looks at the first 200 characters, so the
+  // longest paragraph tells more than the chapter's opening does.
+  const source =
+    onDevice && sourceLang === 'auto'
+      ? await identifySourceLanguage(
+          segments.reduce((longest, text) =>
+            text.length > longest.length ? text : longest,
+          ),
+        )
+      : sourceLang;
 
   const chunks = splitIntoChunks(segments, chunkSize);
   const pending = onlyChunks
@@ -163,11 +185,11 @@ export const translateChapterHtml = async ({
   /** Translates one chunk, writing results in place. Never throws per-chunk. */
   const runChunk = async (chunk: TranslationChunk) => {
     try {
-      const result = await withTimeout(requestTimeoutMs, signal, chunkSignal =>
+      const result = await withTimeout(timeoutMs, signal, chunkSignal =>
         provider.translateBatch(chunk.texts, {
           config,
           apiKey,
-          sourceLang,
+          sourceLang: source,
           targetLang,
           signal: chunkSignal,
         }),
@@ -236,14 +258,19 @@ export const translateChapterHtml = async ({
 
       // Pace requests to the same provider, but never pay the delay after the
       // final chunk.
-      if (requestDelayMs > 0 && i < pending.length - 1) {
-        await sleep(requestDelayMs);
+      if (delayMs > 0 && i < pending.length - 1) {
+        await sleep(delayMs);
       }
     }
   }
 
+  const translatedHtml = rebuild(translations);
+
   return {
-    html: rebuild(translations),
+    html:
+      onDevice && source !== targetLang && failures.length < pending.length
+        ? withOfflineAttribution(translatedHtml)
+        : translatedHtml,
     totalChunks: chunks.length,
     failures,
     complete: failures.length === 0,

@@ -1,3 +1,5 @@
+import NativeTranslator from '@modules/native-translator';
+
 import { translateChapter, translateChapterHtml } from '../translateChapter';
 import { writeTranslatedChapter } from '../storage';
 import { getTranslationProvider } from '../providers';
@@ -324,6 +326,52 @@ describe('translateChapter caching', () => {
       expect.stringContaining('SRC0'),
       'online',
     );
+  });
+
+  it('saves a translation made on the device as offline, with the badge', async () => {
+    installProvider(upperBatch);
+    jest.mocked(NativeTranslator.identifyLanguage).mockResolvedValue('ko');
+
+    const result = await translateChapter(location, {
+      html: `<p>src</p><p>the longest paragraph</p>`,
+      config: { provider: 'ondevice' },
+      targetLang: 'fr',
+      chunkSize: 1,
+    });
+
+    expect(writeTranslatedChapter).toHaveBeenCalledWith(
+      location,
+      'fr',
+      expect.stringContaining('SRC'),
+      'offline',
+    );
+    expect(jest.mocked(writeTranslatedChapter).mock.calls[0][2]).toBe(
+      result.html,
+    );
+    expect(result.html.match(/class="translation-attribution"/g)).toHaveLength(
+      1,
+    );
+    // Recognised once, from the paragraph that says most.
+    expect(NativeTranslator.identifyLanguage).toHaveBeenCalledTimes(1);
+    expect(NativeTranslator.identifyLanguage).toHaveBeenCalledWith(
+      'the longest paragraph',
+    );
+    expect(upperBatch).toHaveBeenCalledWith(
+      ['src'],
+      expect.objectContaining({ sourceLang: 'ko' }),
+    );
+  });
+
+  it('adds no badge to an online translation', async () => {
+    installProvider(upperBatch);
+
+    const { html } = await translateChapterHtml({
+      html: buildHtml(1),
+      config,
+      targetLang: 'fr',
+    });
+
+    expect(html).not.toContain('translation-attribution');
   });
 
   it('does not cache a partial translation, so a later attempt can repair it', async () => {

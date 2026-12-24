@@ -711,6 +711,19 @@ describe('saved translations', () => {
     expect(mockedTranslate).not.toHaveBeenCalled();
   });
 
+  it('prefers the kind the selected provider makes', async () => {
+    setSettings({ config: { provider: 'ondevice' } });
+
+    const { result } = render();
+    await act(async () => result.current.translation.toggleTranslation());
+
+    expect(mockedReadCached).toHaveBeenCalledWith(
+      expect.objectContaining({ chapterId: 7 }),
+      'fr',
+      'offline',
+    );
+  });
+
   it('does not look for saved files when translation is disabled', () => {
     setSettings({ enabled: false });
     render();

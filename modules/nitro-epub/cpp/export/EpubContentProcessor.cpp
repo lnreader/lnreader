@@ -148,6 +148,15 @@ std::string serializeChildren(const pugi::xml_node& root) {
   return output.str();
 }
 
+// The badge that must stay next to machine-translated text. It carries its own
+// bytes, so there is no file to package.
+bool isTranslationAttribution(const pugi::xml_node& image) {
+  return std::string(image.attribute("class").value()) ==
+             "translation-attribution" &&
+         std::string(image.attribute("src").value()).rfind("data:image/", 0) ==
+             0;
+}
+
 void processImages(
     pugi::xml_node node,
     ZipWriter& zip,
@@ -157,6 +166,10 @@ void processImages(
     pugi::xml_node next = child.next_sibling();
     if (lowercase(child.name()) != "img") {
       processImages(child, zip, knownAssets, assets);
+      child = next;
+      continue;
+    }
+    if (isTranslationAttribution(child)) {
       child = next;
       continue;
     }

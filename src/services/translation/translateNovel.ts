@@ -26,10 +26,15 @@ import type {
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
 
+import { configForOrigin } from './readiness';
 import { hasTranslatedChapter } from './storage';
 import { translateChapter } from './translateChapter';
 import { parseTranslationCheckpoint } from './translationCheckpoint';
-import { TranslationError } from './types';
+import {
+  TranslationError,
+  providerOrigin,
+  type TranslationOrigin,
+} from './types';
 
 export type TranslateNovelChapter = {
   chapterId: number;
@@ -49,6 +54,12 @@ export type TranslateNovelData = {
    * checkpoint, and still report success.
    */
   targetLang: string;
+  /**
+   * Which engine to use, fixed when the job is queued for the same reason.
+   * Absent on jobs queued before the choice existed; those use the provider
+   * selected in settings.
+   */
+  origin?: TranslationOrigin;
   chapters: TranslateNovelChapter[];
 };
 
@@ -91,7 +102,14 @@ const loadChapterHtml = async (
 };
 
 export const translateNovelChapters = async (
-  { novelId, novelName, pluginId, targetLang, chapters }: TranslateNovelData,
+  {
+    novelId,
+    novelName,
+    pluginId,
+    targetLang,
+    chapters,
+    ...task
+  }: TranslateNovelData,
   setMeta: TaskProgressUpdater,
   context: BackgroundTaskExecutionContext,
 ) => {
@@ -100,6 +118,11 @@ export const translateNovelChapters = async (
   }
 
   const settings = getTranslationSettings();
+  const origin = task.origin ?? providerOrigin(settings.config.provider);
+  const config = configForOrigin(settings, origin);
+  if (!config) {
+    throw new Error(getString('translateChapters.noOnlineProvider'));
+  }
 
   const checkpoint = parseTranslationCheckpoint(
     context.checkpoint,
@@ -136,7 +159,7 @@ export const translateNovelChapters = async (
       // Skip work already done. This makes a re-run after a partial failure
       // cheap, and means a novel translated in the reader isn't paid for
       // twice.
-      if (!(await hasTranslatedChapter(location, targetLang))) {
+      if (!(await hasTranslatedChapter(location, targetLang, origin))) {
         const html = await loadChapterHtml(
           pluginId,
           novelId,
@@ -146,7 +169,7 @@ export const translateNovelChapters = async (
 
         const result = await translateChapter(location, {
           html,
-          config: settings.config,
+          config,
           targetLang,
           sourceLang: settings.sourceLang,
           chunkSize: settings.chunkSize,
@@ -163,7 +186,11 @@ export const translateNovelChapters = async (
 
         // The orchestrator paces chunks within a chapter but not across
         // chapters, so the same delay is applied between them.
-        if (settings.requestDelayMs > 0 && index < chapters.length - 1) {
+        if (
+          origin === 'online' &&
+          settings.requestDelayMs > 0 &&
+          index < chapters.length - 1
+        ) {
           await sleep(settings.requestDelayMs);
         }
       }

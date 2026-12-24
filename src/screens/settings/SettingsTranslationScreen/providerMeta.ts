@@ -20,6 +20,7 @@ export const PROVIDER_LABELS: Record<TranslationProviderId, string> = {
   microsoft: 'Microsoft Translator',
   systran: 'SYSTRAN',
   customhttp: 'Custom HTTP',
+  ondevice: 'Google ML Kit',
 };
 
 /** Grouping shown as a subheader, matching the categories in spec §6.4. */
@@ -27,7 +28,8 @@ export type ProviderCategory =
   | 'freeNoKey'
   | 'apiKey'
   | 'selfHosted'
-  | 'escapeHatch';
+  | 'escapeHatch'
+  | 'onDevice';
 
 export const PROVIDER_CATEGORY: Record<
   TranslationProviderId,
@@ -43,6 +45,7 @@ export const PROVIDER_CATEGORY: Record<
   ollama: 'selfHosted',
   nvidianim: 'selfHosted',
   customhttp: 'escapeHatch',
+  ondevice: 'onDevice',
 };
 
 export type ProviderFieldKey =
@@ -144,6 +147,7 @@ export const PROVIDER_FIELDS: Record<
     'bodyTemplate',
     'responsePath',
   ),
+  ondevice: [],
 };
 
 /**

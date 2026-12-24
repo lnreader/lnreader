@@ -97,6 +97,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTranslationSettings).mockReturnValue({
     enabled: true,
+    config: { provider: 'libretranslate' },
     targetLang: 'fr',
   } as unknown as ReturnType<typeof useTranslationSettings>);
   setNovelLanguage(undefined);

@@ -140,3 +140,16 @@ jest.mock('@expo/ui/jetpack-compose', () => {
       }),
   };
 });
+
+jest.mock('@modules/native-translator', () => ({
+  __esModule: true,
+  default: {
+    getSupportedLanguages: jest.fn(() => ['en', 'es', 'ko', 'ja', 'zh']),
+    getDownloadedModels: jest.fn(async () => ['en']),
+    getModelSize: jest.fn(async () => 0),
+    downloadModel: jest.fn(async () => undefined),
+    deleteModel: jest.fn(async () => undefined),
+    identifyLanguage: jest.fn(async () => 'und'),
+    translate: jest.fn(async texts => texts),
+  },
+}));

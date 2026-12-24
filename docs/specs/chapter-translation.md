@@ -53,9 +53,11 @@ back-and-forth. See [§4](#4-prior-art--inputs) for its current state.
 
 ## 3. Non-Goals (v1)
 
-- We are not building or shipping a bundled offline translation model. Local/offline
-  translation is supported only via the user's own local server (Ollama,
-  LibreTranslate self-host, etc.), not a model embedded in the APK.
+- We are not shipping translation models inside the APK. _Changed after Phase 3:_
+  the first version of this spec also ruled out on-device translation as a whole
+  and pointed at the user's own local server instead. The app now has an
+  on-device engine whose models the reader downloads one language at a time, see
+  [§6.9](#69-on-device-engine). An own server is still supported.
 - We are not doing translation quality evaluation, glossary/terminology management,
   or translation memory (TM) tooling. That's a possible v2+ direction if there's
   demand.
@@ -222,8 +224,10 @@ respecting the rate-limiting settings in [§6.5](#65-rate-limiting--batching-con
 > (catching up on a backlog), which is phrased per-novel anyway.
 
 **Selected chapters.** The chapter list's selection mode has a translate action.
-It opens a dialog that names the provider and says what is missing if it can't be
-used yet, such as an API key. The run is the same
+It opens a dialog where the reader chooses offline or online for this run, which
+does not change the provider set in settings. A kind that isn't set up can't be
+started, and the dialog says what is missing: no provider, no API key, or the
+languages whose model still has to be downloaded. The run is the same
 `TRANSLATE_NOVEL` task, limited to the chosen chapters. Like the rest of the
 translation controls, the action exists only while translation is on.
 
@@ -310,6 +314,31 @@ chapter has both kinds, the reader says which to prefer. The dialog counts the
 chapters without a translation and asks whether to keep their original text (the
 default) or to leave them out. The finished task repeats the numbers.
 
+### 6.9 On-device engine
+
+`ondevice` is a provider like the others, with these differences:
+
+- **Models.** Settings → Translation → Offline models lists the languages,
+  downloads a model (over Wi-Fi only, unless the reader allows mobile data),
+  shows how much space it takes, and deletes it. English is built in. Any other
+  pair of languages goes through English and needs both models.
+- **Pacing.** There is no server to protect, so the delay and the timeout do not
+  apply.
+- **Source language.** It is recognised on the device, once per chapter, from
+  the longest paragraph.
+- **Engine.** Google ML Kit, wrapped by `modules/native-translator`. It is under
+  Google's own terms, not an open source licence. The terms require a badge next
+  to translated text, a "Translate with Google" label and a disclaimer, and they
+  don't allow use in cars, TVs, appliances or speakers without permission.
+  Chapter text stays on the device, but the engine sends Google usage data
+  (device and app information, an installation identifier, languages, text sizes,
+  timings and errors). The models screen says so. The engine starts on first
+  use, not with the app.
+
+The badge is part of the saved translation, at the top of the document, so the
+reader and an exported book show it alike. Only `attribution.ts`, the provider
+and the native module know about Google, so another engine can replace it.
+
 ## 7. Non-Functional Requirements
 
 - **Zero cost to LNReader.** No default provider ships with a maintainer-supplied
@@ -354,7 +383,9 @@ default) or to leave them out. The finished task repeats the numbers.
   `src/i18n/languages/` and are managed via Crowdin (`crowdin.yml`) — don't
   hand-edit them.
 - **No telemetry on translation content.** We don't log or transmit chapter text
-  anywhere except directly to the user's configured provider.
+  anywhere except directly to the user's configured provider. The on-device
+  engine sends its maker usage data, but no chapter text (see
+  [§6.9](#69-on-device-engine)).
 
 ## 8. Explicitly Open Questions
 
@@ -495,12 +526,12 @@ so the `useChapter` loading pipeline is untouched.
 
 **Phase 2 — landed.**
 
-| Area                     | What shipped                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Provider breadth         | Ten providers. OpenAI, DeepSeek, NVIDIA NIM and HuggingFace share one `openaiCompatible.ts` implementation (same `/chat/completions` contract, different defaults) but stay distinct ids so each gets its own key in the encrypted store. Microsoft and SYSTRAN are literal MT engines with their own response shapes. `customHttp.ts` is the templated escape hatch. |
-| Per-novel auto-translate | `useNovelTranslationSettings`, reachable from the novel overflow menu — offered for local novels too.                                                                                                                                                                                                                                                                 |
-| Configurable pacing      | Chunk size, inter-request delay and request timeout are editable in settings.                                                                                                                                                                                                                                                                                         |
-| Test action              | `testProvider.ts` sends one sample string through the _same_ `translateBatch` path a real translation uses, so a passing test cannot mask a broken translation path.                                                                                                                                                                                                  |
+| Area                     | What shipped                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider breadth         | Ten providers (the on-device engine came later as the eleventh). OpenAI, DeepSeek, NVIDIA NIM and HuggingFace share one `openaiCompatible.ts` implementation (same `/chat/completions` contract, different defaults) but stay distinct ids so each gets its own key in the encrypted store. Microsoft and SYSTRAN are literal MT engines with their own response shapes. `customHttp.ts` is the templated escape hatch. |
+| Per-novel auto-translate | `useNovelTranslationSettings`, reachable from the novel overflow menu — offered for local novels too.                                                                                                                                                                                                                                                                                                                   |
+| Configurable pacing      | Chunk size, inter-request delay and request timeout are editable in settings.                                                                                                                                                                                                                                                                                                                                           |
+| Test action              | `testProvider.ts` sends one sample string through the _same_ `translateBatch` path a real translation uses, so a passing test cannot mask a broken translation path.                                                                                                                                                                                                                                                    |
 
 Two Phase 2 decisions worth recording:
 
@@ -619,19 +650,22 @@ seven were confirmed against the code and fixed, each with a regression test:
   fixed on the job when it is queued.
 - **Custom HTTP's method could not be changed.** It now has a picker.
 
-**Chapter selection, marks and EPUB export
+**Offline translation, chapter selection, marks and EPUB export
 ([#2449](https://github.com/lnreader/lnreader/issues/2449)).** This goes beyond
-the three phases above. The behaviour is described in §6.3, §6.7 and §6.8.
+the three phases above. The behaviour is described in §6.3 and §6.7 to §6.9.
 
-| Module                                            | Responsibility                                                  |
-| ------------------------------------------------- | --------------------------------------------------------------- |
-| `readiness.ts`                                    | What is missing before a run can start                          |
-| `savedTranslations.ts`, `useSavedTranslations.ts` | Which chapters of a novel have a translation, and of which kind |
-| `src/services/epub/selectExportChapters.ts`       | Which file each chapter of an exported book comes from          |
+| Module                                            | Responsibility                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| `modules/native-translator`                       | Wraps ML Kit: models, language recognition, translation                 |
+| `providers/onDevice.ts`, `onDeviceModels.ts`      | The provider, and which models a translation still needs                |
+| `attribution.ts`                                  | Google's badge and disclaimer                                           |
+| `readiness.ts`                                    | Which configuration a run uses, and what is missing before it can start |
+| `savedTranslations.ts`, `useSavedTranslations.ts` | Which chapters of a novel have a translation, and of which kind         |
+| `src/services/epub/selectExportChapters.ts`       | Which file each chapter of an exported book comes from                  |
 
 - **Offline and online are told apart by file name**, not by a database column
-  or a setting, so files written before this change count as online. An own
-  server counts as online too, because its text leaves the device.
+  or a setting, so files written before this change count as online. A reader's
+  own server counts as online too, because its text leaves the device.
 - **A saved translation can be read without the original.** When a chapter that
   isn't downloaded can't be fetched, the reader opens its saved translation, so
   chapters translated ahead can be read without a connection.

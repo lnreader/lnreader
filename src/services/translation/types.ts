@@ -27,16 +27,18 @@ export type TranslationProviderId =
   | 'huggingface'
   | 'microsoft'
   | 'systran'
-  | 'customhttp';
+  | 'customhttp'
+  // Runs on the phone itself
+  | 'ondevice';
 
 /**
- * Where a translation was made: `offline` by an engine on the device, `online`
- * by any other provider, self-hosted ones included, because those are reached
+ * Where a translation was made: `offline` by the on-device engine, `online` by
+ * any other provider, self-hosted ones included, because those are reached
  * over the network.
  */
 export type TranslationOrigin = 'offline' | 'online';
 
-const OFFLINE_PROVIDERS: readonly TranslationProviderId[] = [];
+const OFFLINE_PROVIDERS: readonly TranslationProviderId[] = ['ondevice'];
 
 export const providerOrigin = (id: TranslationProviderId): TranslationOrigin =>
   OFFLINE_PROVIDERS.includes(id) ? 'offline' : 'online';
@@ -127,6 +129,14 @@ export interface CustomHttpConfig {
   responsePath: string;
 }
 
+/**
+ * Translation models stored on the phone. Which ones are present is asked of
+ * the engine rather than kept here, so there is nothing to configure.
+ */
+export interface OnDeviceConfig {
+  provider: 'ondevice';
+}
+
 export type TranslationConfig =
   | LibreTranslateConfig
   | GeminiConfig
@@ -134,7 +144,8 @@ export type TranslationConfig =
   | OpenAICompatibleConfig
   | MicrosoftConfig
   | SystranConfig
-  | CustomHttpConfig;
+  | CustomHttpConfig
+  | OnDeviceConfig;
 
 /** Narrows the union to the member matching a given provider id. */
 export type ConfigFor<Id extends TranslationProviderId> = Extract<

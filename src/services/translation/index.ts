@@ -25,7 +25,12 @@ export {
   languageLabel,
   type TranslationLanguage,
 } from './languages';
-export { translationProblem } from './readiness';
+export {
+  identifySourceLanguage,
+  missingModels,
+  missingModelsMessage,
+} from './onDeviceModels';
+export { configForOrigin, translationProblem } from './readiness';
 export {
   chapterFolderPath,
   deleteAllTranslations,

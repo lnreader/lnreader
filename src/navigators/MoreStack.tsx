@@ -6,6 +6,7 @@ import Settings from '../screens/settings/SettingsScreen';
 import TrackerSettings from '../screens/settings/SettingsTrackerScreen';
 import ReaderSettings from '../screens/settings/SettingsReaderScreen/SettingsReaderScreen';
 import TranslationSettings from '../screens/settings/SettingsTranslationScreen/SettingsTranslationScreen';
+import TranslationModels from '@screens/settings/SettingsTranslationModelsScreen/SettingsTranslationModelsScreen';
 import BackupSettings from '../screens/settings/SettingsBackupScreen';
 import AdvancedSettings from '../screens/settings/SettingsAdvancedScreen';
 import GeneralSettings from '../screens/settings/SettingsGeneralScreen/SettingsGeneralScreen';
@@ -45,6 +46,7 @@ const SettingsStack = () => {
         name="TranslationSettings"
         component={TranslationSettings}
       />
+      <Stack.Screen name="TranslationModels" component={TranslationModels} />
       <Stack.Screen name="TrackerSettings" component={TrackerSettings} />
       <Stack.Screen name="BackupSettings" component={BackupSettings} />
       <Stack.Screen name="AppearanceSettings" component={AppearanceSettings} />

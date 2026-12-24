@@ -158,6 +158,7 @@ describe('translateNovelChapters', () => {
     expect(mockedHasTranslated).toHaveBeenCalledWith(
       expect.objectContaining({ chapterId: 11 }),
       'ja',
+      'online',
     );
   });
 
@@ -173,6 +174,43 @@ describe('translateNovelChapters', () => {
       expect(mockedTranslate).toHaveBeenCalledTimes(data.chapters.length - 1);
     },
   );
+
+  it('uses the engine chosen for the job, whatever the settings say', async () => {
+    await translateNovelChapters({ ...data, origin: 'offline' }, setMeta, {
+      updateCheckpoint,
+      postWarning,
+    });
+
+    // An online translation of the chapter must not make the offline job skip it.
+    expect(mockedHasTranslated).toHaveBeenCalledWith(
+      expect.objectContaining({ chapterId: 10 }),
+      'ja',
+      'offline',
+    );
+    expect(mockedTranslate.mock.calls[0][1].config).toEqual({
+      provider: 'ondevice',
+    });
+  });
+
+  it('uses the last online provider when the on-device engine is the default', async () => {
+    const online = {
+      provider: 'libretranslate',
+      endpoint: 'https://mine.test',
+      requiresApiKey: false,
+    } as const;
+    mockedSettings.mockReturnValue({
+      ...mockedSettings(),
+      config: { provider: 'ondevice' },
+      onlineConfig: online,
+    });
+
+    await translateNovelChapters({ ...data, origin: 'online' }, setMeta, {
+      updateCheckpoint,
+      postWarning,
+    });
+
+    expect(mockedTranslate.mock.calls[0][1].config).toEqual(online);
+  });
 
   it('checkpoints after every chapter so a killed run resumes', async () => {
     await run();

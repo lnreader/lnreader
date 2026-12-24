@@ -4,6 +4,8 @@ import { getChaptersByIds } from '@database/queries/ChapterQueries';
 import type { ChapterInfo, NovelInfo } from '@database/types';
 import { useNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
 import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings';
+import NativeFile from '@modules/native-file';
+import NativeTranslator from '@modules/native-translator';
 import { backgroundTasks } from '@services/backgroundTasks';
 
 import TranslateChaptersModal from '../TranslateChaptersModal';
@@ -98,8 +100,13 @@ const open = () =>
 
 const queuedTask = () =>
   jest.mocked(backgroundTasks.enqueue).mock.calls[0]?.[0] as unknown as {
-    data: { chapters: { chapterId: number }[] };
+    data: { origin: string; chapters: { chapterId: number }[] };
   };
+
+const downloadedModels = (...languages: string[]) =>
+  jest
+    .mocked(NativeTranslator.getDownloadedModels)
+    .mockResolvedValue(['en', ...languages]);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -112,10 +119,11 @@ beforeEach(() => {
   jest
     .mocked(getChaptersByIds)
     .mockResolvedValue([chapter(2, 1), chapter(1, 0)]);
+  downloadedModels();
 });
 
 describe('TranslateChaptersModal', () => {
-  it('queues the selection in reading order with the selected provider', async () => {
+  it('queues the selection in reading order with the online provider', async () => {
     open();
     await waitFor(() =>
       expect(screen.getByText('Translate')).not.toBeDisabled(),
@@ -123,27 +131,43 @@ describe('TranslateChaptersModal', () => {
     fireEvent.press(screen.getByText('Translate'));
 
     await waitFor(() => expect(onQueued).toHaveBeenCalled());
+    expect(queuedTask().data.origin).toBe('online');
     expect(queuedTask().data.chapters.map(c => c.chapterId)).toEqual([1, 2]);
   });
 
-  it('says what is missing and leads to the settings instead of queueing', async () => {
-    setSettings({
-      config: {
-        provider: 'gemini',
-        model: 'm',
-        systemPrompt: '',
-        userPromptTemplate: '{TEXT}',
-      },
-    });
+  it('queues an offline job although an online provider is selected', async () => {
+    downloadedModels('ja');
     open();
+    fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
+    fireEvent.press(await screen.findByText('Translate with Google'));
 
-    await screen.findByText(/needs an API key/);
+    await waitFor(() => expect(onQueued).toHaveBeenCalled());
+    expect(queuedTask().data.origin).toBe('offline');
+  });
+
+  it('says what is missing and leads to the settings instead of queueing', async () => {
+    open();
+    fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
+
+    await screen.findByText(/No translation models are downloaded/);
     fireEvent.press(screen.getByText('Open settings'));
 
     expect(mockNavigate).toHaveBeenCalledWith('MoreStack', {
       screen: 'SettingsStack',
-      params: { screen: 'TranslationSettings' },
+      params: { screen: 'TranslationModels' },
     });
     expect(backgroundTasks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("names the model a downloaded chapter's own language needs", async () => {
+    downloadedModels('ko');
+    jest.mocked(getChaptersByIds).mockResolvedValue([chapter(1, 0, true)]);
+    jest.mocked(NativeFile.readFile).mockResolvedValue('<p>吾輩は猫である</p>');
+    jest.mocked(NativeTranslator.identifyLanguage).mockResolvedValue('ja');
+
+    open();
+    fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
+
+    await screen.findByText(/not downloaded: 日本語/);
   });
 });

@@ -23,11 +23,16 @@ import {
   languageLabel,
   setApiKey,
   testProvider,
+  providerOrigin,
   type TranslationProviderId,
 } from '@services/translation';
 import { showToast } from '@utils/showToast';
 
 import SettingSwitch from '../components/SettingSwitch';
+import {
+  refreshOfflineModels,
+  useOfflineModels,
+} from '../SettingsTranslationModelsScreen/offlineModels';
 import ChoiceModal, { type Choice } from './ChoiceModal';
 import NumberFieldModal from './NumberFieldModal';
 import TextFieldModal from './TextFieldModal';
@@ -48,6 +53,7 @@ const CATEGORY_LABEL_KEYS = {
   apiKey: 'translationSettings.categoryApiKey',
   selfHosted: 'translationSettings.categorySelfHosted',
   escapeHatch: 'translationSettings.categoryEscapeHatch',
+  onDevice: 'translationSettings.categoryOnDevice',
 } as const;
 
 /** Bounds for the pacing controls, kept in one place for the modals. */
@@ -129,9 +135,12 @@ const SettingsTranslationScreen = ({
       const result = await testProvider(config, targetLang);
       showToast(
         result.ok
-          ? getString('translationSettings.testSuccess', {
-              text: result.translated,
-            })
+          ? // A toast can't carry the badge that Google's translations need.
+            providerOrigin(config.provider) === 'offline'
+            ? getString('onDeviceTranslation.testSuccess')
+            : getString('translationSettings.testSuccess', {
+                text: result.translated,
+              })
           : getString('translationSettings.testFailed', {
               reason: result.message,
             }),
@@ -143,7 +152,13 @@ const SettingsTranslationScreen = ({
 
   /** Grouped so the picker reads like the provider table in the spec. */
   const providerChoices = useMemo<Choice<TranslationProviderId>[]>(() => {
-    const order = ['freeNoKey', 'apiKey', 'selfHosted', 'escapeHatch'] as const;
+    const order = [
+      'onDevice',
+      'freeNoKey',
+      'apiKey',
+      'selfHosted',
+      'escapeHatch',
+    ] as const;
     return TRANSLATION_PROVIDER_IDS.slice()
       .sort(
         (a, b) =>
@@ -171,6 +186,13 @@ const SettingsTranslationScreen = ({
   const activeFields = PROVIDER_FIELDS[config.provider];
   /** Parallelism only applies to local engines, so the row is hidden otherwise. */
   const showParallel = isLocalProvider(config.provider);
+  const online = providerOrigin(config.provider) === 'online';
+
+  const downloadedModels = useOfflineModels(state => state.downloaded);
+  useEffect(() => {
+    // The row still opens the models screen, which reports the failure.
+    refreshOfflineModels().catch(() => {});
+  }, []);
 
   const clearTranslations = useCallback(async () => {
     const removed = await deleteAllTranslations();
@@ -224,18 +246,20 @@ const SettingsTranslationScreen = ({
               theme={theme}
             />
           ))}
-          <List.Item
-            title={getString('translationSettings.apiKey')}
-            description={getString(
-              keyStored
-                ? 'translationSettings.apiKeySet'
-                : keyRequired
-                  ? 'translationSettings.apiKeyRequired'
-                  : 'translationSettings.apiKeyOptional',
-            )}
-            onPress={apiKeyModal.setTrue}
-            theme={theme}
-          />
+          {online ? (
+            <List.Item
+              title={getString('translationSettings.apiKey')}
+              description={getString(
+                keyStored
+                  ? 'translationSettings.apiKeySet'
+                  : keyRequired
+                    ? 'translationSettings.apiKeyRequired'
+                    : 'translationSettings.apiKeyOptional',
+              )}
+              onPress={apiKeyModal.setTrue}
+              theme={theme}
+            />
+          ) : null}
           <List.Item
             title={getString('translationSettings.test')}
             description={getString(
@@ -244,6 +268,19 @@ const SettingsTranslationScreen = ({
                 : 'translationSettings.testDesc',
             )}
             onPress={testing ? undefined : () => void runTest()}
+            theme={theme}
+          />
+          {/* Shown for every provider: chapters can be translated offline
+              while an online one is selected. */}
+          <List.Item
+            title={getString('onDeviceTranslation.title')}
+            description={
+              downloadedModels &&
+              getString('onDeviceTranslation.downloadedCount', {
+                count: downloadedModels.length,
+              })
+            }
+            onPress={() => navigation.navigate('TranslationModels')}
             theme={theme}
           />
 
@@ -258,22 +295,27 @@ const SettingsTranslationScreen = ({
             onPress={chunkSizeModal.setTrue}
             theme={theme}
           />
-          <List.Item
-            title={getString('translationSettings.requestDelay')}
-            description={getString('translationSettings.requestDelayDesc', {
-              ms: requestDelayMs,
-            })}
-            onPress={delayModal.setTrue}
-            theme={theme}
-          />
-          <List.Item
-            title={getString('translationSettings.requestTimeout')}
-            description={getString('translationSettings.requestTimeoutDesc', {
-              seconds: Math.round(requestTimeoutMs / 1000),
-            })}
-            onPress={timeoutModal.setTrue}
-            theme={theme}
-          />
+          {online ? (
+            <>
+              <List.Item
+                title={getString('translationSettings.requestDelay')}
+                description={getString('translationSettings.requestDelayDesc', {
+                  ms: requestDelayMs,
+                })}
+                onPress={delayModal.setTrue}
+                theme={theme}
+              />
+              <List.Item
+                title={getString('translationSettings.requestTimeout')}
+                description={getString(
+                  'translationSettings.requestTimeoutDesc',
+                  { seconds: Math.round(requestTimeoutMs / 1000) },
+                )}
+                onPress={timeoutModal.setTrue}
+                theme={theme}
+              />
+            </>
+          ) : null}
           {showParallel ? (
             <List.Item
               title={getString('translationSettings.maxParallel')}
