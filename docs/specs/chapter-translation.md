@@ -221,6 +221,12 @@ respecting the rate-limiting settings in [§6.5](#65-rate-limiting--batching-con
 > the size of. Per-novel bulk translation covers the actual ask in story #5
 > (catching up on a backlog), which is phrased per-novel anyway.
 
+**Selected chapters.** The chapter list's selection mode has a translate action.
+It opens a dialog that names the provider and says what is missing if it can't be
+used yet, such as an API key. The run is the same
+`TRANSLATE_NOVEL` task, limited to the chosen chapters. Like the rest of the
+translation controls, the action exists only while translation is on.
+
 ### 6.4 Provider selection & configuration
 
 A dedicated **Translation** settings screen (not buried in reader-accessibility
@@ -288,6 +294,22 @@ see [Appendix B](#appendix-b-codebase-anchors).
 A "Clear all translations" action in settings removes cached translated content
 (frees storage, useful after changing providers or target language).
 
+### 6.7 Marks in the chapter list
+
+A chapter with a saved translation into the novel's target language says so in
+its row: translated offline, online, or both. The files are the only record.
+One native call looks up the whole novel off the main thread, when the list gains
+focus and when a translation task progresses. Drawing a row never touches the
+disk. With translation off nothing is looked up and the rows are as before.
+
+### 6.8 EPUB export
+
+While translation is on, the export dialog asks for the original text or the
+translation. The translation can be chosen once at least one is saved. If a
+chapter has both kinds, the reader says which to prefer. The dialog counts the
+chapters without a translation and asks whether to keep their original text (the
+default) or to leave them out. The finished task repeats the numbers.
+
 ## 7. Non-Functional Requirements
 
 - **Zero cost to LNReader.** No default provider ships with a maintainer-supplied
@@ -300,7 +322,9 @@ A "Clear all translations" action in settings removes cached translated content
   `NativeFile.writeFile`, where `NOVEL_STORAGE` is
   `NativeFile.ExternalDirectoryPath + '/Novels'`. Translated content should sit
   alongside as a sibling file in the same chapter folder (e.g.
-  `index.<targetLang>.html`), which keeps one chapter's assets — including the
+  `index.<targetLang>.html`, or `index.<targetLang>.offline.html` when it was
+  made on the device, so a chapter can hold one of each), which keeps one
+  chapter's assets — including the
   already-downloaded images the original HTML references via `file://` — in a
   single directory, and makes "clear all translations" a glob-and-delete.
 - **Security:** provider API keys are stored in an encrypted store with a
@@ -594,6 +618,23 @@ seven were confirmed against the code and fixed, each with a regression test:
 - **Resuming a bulk job could switch language.** The target language is now
   fixed on the job when it is queued.
 - **Custom HTTP's method could not be changed.** It now has a picker.
+
+**Chapter selection, marks and EPUB export
+([#2449](https://github.com/lnreader/lnreader/issues/2449)).** This goes beyond
+the three phases above. The behaviour is described in §6.3, §6.7 and §6.8.
+
+| Module                                            | Responsibility                                                  |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| `readiness.ts`                                    | What is missing before a run can start                          |
+| `savedTranslations.ts`, `useSavedTranslations.ts` | Which chapters of a novel have a translation, and of which kind |
+| `src/services/epub/selectExportChapters.ts`       | Which file each chapter of an exported book comes from          |
+
+- **Offline and online are told apart by file name**, not by a database column
+  or a setting, so files written before this change count as online. An own
+  server counts as online too, because its text leaves the device.
+- **A saved translation can be read without the original.** When a chapter that
+  isn't downloaded can't be fetched, the reader opens its saved translation, so
+  chapters translated ahead can be read without a connection.
 
 A note for whoever picks this up: `clearMocks`/`restoreMocks` are set at the top
 level of `jest.config.js`, but the repo uses `projects`, and Jest ignores those
