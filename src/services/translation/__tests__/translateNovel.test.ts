@@ -161,6 +161,19 @@ describe('translateNovelChapters', () => {
     );
   });
 
+  it.each([
+    ['<a href="lnreader://refresh-chapter">Refresh</a>', /No readable content/],
+    ['Unknown plugin: local', /Unknown plugin: local/],
+  ])(
+    'reports a chapter without text instead of saving %s',
+    async (page, error) => {
+      jest.mocked(sanitizeChapterText).mockReturnValueOnce(page);
+
+      await expect(run()).rejects.toThrow(error);
+      expect(mockedTranslate).toHaveBeenCalledTimes(data.chapters.length - 1);
+    },
+  );
+
   it('checkpoints after every chapter so a killed run resumes', async () => {
     await run();
 

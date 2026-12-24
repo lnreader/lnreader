@@ -27,6 +27,8 @@ import {
 import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings';
 import { useNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
 
+import { isEmptyChapterHtml } from '../utils/emptyChapter';
+
 /** Stable identity so resetting failures never triggers a render loop. */
 const NO_FAILURES: ChunkFailure[] = [];
 
@@ -251,6 +253,11 @@ export default function useChapterTranslation(
           return;
         }
 
+        if (isEmptyChapterHtml(originalHtml)) {
+          showToast(getString('translation.nothingToTranslate'));
+          return;
+        }
+
         const result = await translateChapter(location, {
           html: originalHtml,
           config,
@@ -354,6 +361,10 @@ export default function useChapterTranslation(
    */
   useEffect(() => {
     if (!configured || !originalHtml || translatedHtml || translating) {
+      return;
+    }
+    // Not an attempt: the reader can still refresh the chapter.
+    if (isEmptyChapterHtml(originalHtml)) {
       return;
     }
     const chapterId = documentChapter.id;

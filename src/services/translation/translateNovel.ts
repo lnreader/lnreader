@@ -12,6 +12,11 @@
 import NativeFile from '@modules/native-file';
 import { getString } from '@i18n/translations';
 import { fetchChapter } from '@services/plugin/fetch';
+import { PluginError } from '@plugins/types';
+import {
+  isEmptyChapterHtml,
+  isUnknownPluginText,
+} from '@screens/reader/utils/emptyChapter';
 import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { NOVEL_STORAGE } from '@utils/Storages';
 import { sleep } from '@utils/sleep';
@@ -70,7 +75,19 @@ const loadChapterHtml = async (
     raw = await fetchChapter(pluginId, chapter.chapterPath);
   }
 
-  return sanitizeChapterText(pluginId, novelName, chapter.chapterName, raw);
+  const html = sanitizeChapterText(
+    pluginId,
+    novelName,
+    chapter.chapterName,
+    raw,
+  );
+  // Translating the "couldn't be loaded" page would save it as the chapter.
+  if (isEmptyChapterHtml(html)) {
+    throw new Error(
+      isUnknownPluginText(html) ? html : PluginError.EmptyContent,
+    );
+  }
+  return html;
 };
 
 export const translateNovelChapters = async (

@@ -719,6 +719,21 @@ describe('saved translations', () => {
   });
 });
 
+describe('a chapter without text', () => {
+  it('is never translated, neither automatically nor on a tap', async () => {
+    setNovelSettings({ autoTranslate: true });
+    const { result } = renderWith({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: '<a href="lnreader://refresh-chapter">Refresh</a>',
+    });
+    await act(async () => result.current.translation.toggleTranslation());
+
+    expect(mockedTranslate).not.toHaveBeenCalled();
+    expect(result.current.translation.showTranslation).toBe(false);
+  });
+});
+
 describe('when the original could not be loaded', () => {
   const renderSavedOnly = () =>
     renderWith({

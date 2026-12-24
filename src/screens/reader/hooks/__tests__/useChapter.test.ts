@@ -365,6 +365,28 @@ describe('useChapter', () => {
     ).toBeUndefined();
   });
 
+  it.each([
+    '<a href="lnreader://refresh-chapter">Refresh</a>',
+    'Unknown plugin: local',
+  ])('opens the saved translation when the source returns %s', async page => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockSanitizeChapterText.mockReturnValue(page);
+    mockLoadSavedTranslation.mockResolvedValueOnce('<p>saved</p>');
+
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.chapterText).toBe('<p>saved</p>');
+    expect(result.current.originalMissing).toBe(true);
+
+    // Without one, the page that offers to refresh the chapter stays.
+    await act(async () => {
+      await result.current.getChapter(initialChapter);
+    });
+    expect(result.current.chapterText).toBe(page);
+    expect(result.current.originalMissing).toBe(false);
+  });
+
   it('sets error and drops the failed load from the cache so a retry refetches', async () => {
     const store = createStore();
     mockUseNovelActions.mockReturnValue(store.state);

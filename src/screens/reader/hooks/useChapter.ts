@@ -25,6 +25,7 @@ import {
   useState,
 } from 'react';
 import { loadSavedTranslation } from '../utils/loadSavedTranslation';
+import { isEmptyChapterHtml } from '../utils/emptyChapter';
 import { sanitizeChapterText } from '../utils/sanitizeChapterText';
 import { markChapterRequest } from '../utils/readerShell';
 import { parseChapterNumber } from '@utils/parseChapterNumber';
@@ -263,19 +264,30 @@ export default function useChapter(
   /**
    * The chapter's own text or, when that can't be loaded, its saved
    * translation. The translation is kept out of `chapterTextCache`, which
-   * holds originals: a later load has to try the original again.
+   * holds originals: a later load has to try the original again. Some sources
+   * return no text instead of failing, which counts as not loaded too.
    */
   const loadReadableHtml = useCallback(
     async (chap: ChapterInfo) => {
+      let original: string | undefined;
+      let loadError: unknown;
       try {
-        return { html: await loadChapterHtml(chap), originalMissing: false };
-      } catch (loadError) {
-        const html = await loadSavedTranslation(novel, chap);
-        if (!html) {
-          throw loadError;
+        original = await loadChapterHtml(chap);
+        if (!isEmptyChapterHtml(original)) {
+          return { html: original, originalMissing: false };
         }
+      } catch (error) {
+        loadError = error;
+      }
+
+      const html = await loadSavedTranslation(novel, chap);
+      if (html) {
         return { html, originalMissing: true };
       }
+      if (original === undefined) {
+        throw loadError;
+      }
+      return { html: original, originalMissing: false };
     },
     [loadChapterHtml, novel],
   );
