@@ -18,12 +18,19 @@ export type LocalBackupDestination =
       destinationUri?: undefined;
     };
 
+export type ProtectedAutomaticBackup = {
+  uri?: string;
+  fileName?: string;
+};
+
 const AUTOMATIC_BACKUP_FILENAME_PATTERN = /^lnreader_backup_(\d+)\.zip$/;
+
+const normalizeUri = (value: string) => value.replace(/^file:\/\//, '');
 
 export const pruneAutomaticBackups = async (
   directoryUri: string,
   maxCount: number,
-  protectedFileName?: string,
+  protectedTarget?: ProtectedAutomaticBackup,
 ) => {
   if (!Number.isInteger(maxCount) || maxCount <= 0) {
     return;
@@ -57,9 +64,27 @@ export const pruneAutomaticBackups = async (
     return;
   }
 
+  const normalizedProtectedUri = protectedTarget?.uri
+    ? normalizeUri(protectedTarget.uri)
+    : undefined;
+  const hasExactUriMatch = Boolean(
+    normalizedProtectedUri &&
+    automaticBackups.some(
+      entry => normalizeUri(entry.path) === normalizedProtectedUri,
+    ),
+  );
+  const isProtected = (entry: { name: string; path: string }) => {
+    if (hasExactUriMatch) {
+      return normalizeUri(entry.path) === normalizedProtectedUri;
+    }
+    return Boolean(
+      protectedTarget?.fileName && entry.name === protectedTarget.fileName,
+    );
+  };
+
   automaticBackups.sort((a, b) => {
-    const aProtected = a.name === protectedFileName;
-    const bProtected = b.name === protectedFileName;
+    const aProtected = isProtected(a);
+    const bProtected = isProtected(b);
     if (aProtected !== bProtected) {
       return aProtected ? -1 : 1;
     }
@@ -67,6 +92,9 @@ export const pruneAutomaticBackups = async (
   });
 
   for (const backup of automaticBackups.slice(maxCount)) {
+    if (isProtected(backup)) {
+      continue;
+    }
     try {
       await NativeFile.unlink(backup.path);
     } catch {
@@ -98,19 +126,22 @@ export const createBackup = async (
       progressText: getString('backupScreen.savingBackup'),
     }));
 
+    let savedUri: string;
     if (directoryUri) {
       if (!directoryUri.startsWith('content://')) {
         await NativeFile.mkdir(directoryUri);
       }
-      await NativeFile.copyFileToDirectory(
+      const copyResult = await NativeFile.copyFileToDirectory(
         archivePath,
         directoryUri,
         fileName ?? `lnreader_backup_${Date.now()}.zip`,
         'application/zip',
         true,
       );
+      savedUri = copyResult.uri;
     } else if (destinationUri) {
       await NativeFile.copyFile(archivePath, destinationUri);
+      savedUri = destinationUri;
     } else {
       throw new Error('Missing local backup destination');
     }
@@ -123,6 +154,8 @@ export const createBackup = async (
       progressText: completionText,
       completionText,
     }));
+
+    return { uri: savedUri, backupResult };
   } catch (error: any) {
     setMeta?.(meta => ({
       ...meta,

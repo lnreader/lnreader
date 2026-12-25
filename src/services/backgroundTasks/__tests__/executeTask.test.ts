@@ -50,6 +50,10 @@ describe('local backup task execution', () => {
     setMMKVObject(APP_SETTINGS, { automaticBackupOptions: savedOptions });
     jest.mocked(createBackup).mockImplementationOnce(async () => {
       setMMKVObject(APP_SETTINGS, { automaticBackupOptions: newerOptions });
+      return {
+        uri: destinationUri,
+        backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
+      };
     });
 
     const data = { automatic: true, destinationUri };
@@ -110,11 +114,10 @@ describe('local backup task execution', () => {
       { ...data, options: fullOptions },
       updateProgress,
     );
-    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
-      '/storage/Backups',
-      5,
-      'lnreader_backup_1000.zip',
-    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith('/storage/Backups', 5, {
+      uri: undefined,
+      fileName: 'lnreader_backup_1000.zip',
+    });
   });
 
   it('respects configured automaticBackupMaxCount and skips pruning when unlimited', async () => {
@@ -130,11 +133,10 @@ describe('local backup task execution', () => {
       jest.fn(),
       context,
     );
-    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
-      '/storage/Backups',
-      3,
-      'lnreader_backup_2000.zip',
-    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith('/storage/Backups', 3, {
+      uri: undefined,
+      fileName: 'lnreader_backup_2000.zip',
+    });
 
     jest.mocked(pruneAutomaticBackups).mockClear();
     setMMKVObject(APP_SETTINGS, { automaticBackupMaxCount: 0 });
@@ -147,7 +149,7 @@ describe('local backup task execution', () => {
     expect(pruneAutomaticBackups).not.toHaveBeenCalled();
   });
 
-  it('does not prune old backups when createBackup fails', async () => {
+  it('does not prune old backups when createBackup fails or finishes with warnings', async () => {
     jest.mocked(createBackup).mockRejectedValueOnce(new Error('disk full'));
     const data = {
       automatic: true,
@@ -164,6 +166,30 @@ describe('local backup task execution', () => {
       ),
     ).rejects.toThrow('disk full');
     expect(pruneAutomaticBackups).not.toHaveBeenCalled();
+
+    jest.mocked(createBackup).mockResolvedValueOnce({
+      uri: '/storage/Backups/lnreader_backup_3000.zip',
+      backupResult: { failedNovelCount: 1, failedSectionCount: 0 },
+    });
+    await executeBackgroundTask(
+      { name: 'LOCAL_BACKUP', data },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
+
+    jest.mocked(createBackup).mockResolvedValueOnce({
+      uri: '/storage/Backups/lnreader_backup_3000.zip',
+      backupResult: { failedNovelCount: 0, failedSectionCount: 1 },
+    });
+    await executeBackgroundTask(
+      { name: 'LOCAL_BACKUP', data },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
   });
 
   it('derives directory and file name for legacy automatic backup payloads', async () => {
@@ -179,11 +205,10 @@ describe('local backup task execution', () => {
       jest.fn(),
       context,
     );
-    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
-      '/storage/Backups',
-      5,
-      'lnreader_backup_1000.zip',
-    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith('/storage/Backups', 5, {
+      uri: '/storage/Backups/lnreader_backup_1000.zip',
+      fileName: 'lnreader_backup_1000.zip',
+    });
 
     jest.mocked(pruneAutomaticBackups).mockClear();
     setMMKVObject(APP_SETTINGS, {
@@ -204,7 +229,32 @@ describe('local backup task execution', () => {
     expect(pruneAutomaticBackups).toHaveBeenCalledWith(
       'content://tree/backups',
       5,
-      'backup.zip',
+      {
+        uri: 'content://tree/backups/document/backup.zip',
+        fileName: 'backup.zip',
+      },
+    );
+
+    jest.mocked(pruneAutomaticBackups).mockClear();
+    await executeBackgroundTask(
+      {
+        name: 'LOCAL_BACKUP',
+        data: {
+          automatic: true,
+          destinationUri: 'content://tree/backups/document/12345',
+        },
+      },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      'content://tree/backups',
+      5,
+      {
+        uri: 'content://tree/backups/document/12345',
+        fileName: '12345',
+      },
     );
 
     jest.mocked(pruneAutomaticBackups).mockClear();
@@ -223,11 +273,18 @@ describe('local backup task execution', () => {
     expect(pruneAutomaticBackups).toHaveBeenCalledWith(
       'content://tree/other',
       5,
-      undefined,
+      {
+        uri: 'content://legacy-provider/opaque-id',
+        fileName: undefined,
+      },
     );
   });
 
   it('passes the same generated file name to createBackup and pruneAutomaticBackups when omitted', async () => {
+    jest.mocked(createBackup).mockResolvedValueOnce({
+      uri: '/storage/Backups/returned-name.zip',
+      backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
+    });
     await executeBackgroundTask(
       {
         name: 'LOCAL_BACKUP',
@@ -243,11 +300,10 @@ describe('local backup task execution', () => {
 
     const createdData = jest.mocked(createBackup).mock.calls[0][0];
     expect(createdData.fileName).toMatch(/^lnreader_backup_\d+\.zip$/);
-    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
-      '/storage/Backups',
-      5,
-      createdData.fileName,
-    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith('/storage/Backups', 5, {
+      uri: '/storage/Backups/returned-name.zip',
+      fileName: createdData.fileName,
+    });
   });
 
   it('uses the manual backup selection independently of the saved options', async () => {

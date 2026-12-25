@@ -126,12 +126,22 @@ export const executeBackgroundTask = async (
             fileName: task.data.fileName ?? `lnreader_backup_${Date.now()}.zip`,
           }
         : task.data;
-      await createBackup({ ...taskData, options }, updateProgress);
+      const result = await createBackup(
+        { ...taskData, options },
+        updateProgress,
+      );
       const latestSettings = getMMKVObject<AppSettings>(APP_SETTINGS);
       setMMKVObject(APP_SETTINGS, {
         ...latestSettings,
         lastAutomaticBackupAt: Date.now(),
       });
+      const hasBackupWarnings =
+        result?.backupResult &&
+        (result.backupResult.failedNovelCount > 0 ||
+          result.backupResult.failedSectionCount > 0);
+      if (hasBackupWarnings) {
+        return;
+      }
       const maxCount = resolveAutomaticBackupMaxCount(
         latestSettings?.automaticBackupMaxCount,
       );
@@ -140,11 +150,10 @@ export const executeBackgroundTask = async (
         latestSettings?.automaticBackupDirectoryUri,
       );
       if (target.directoryUri && maxCount > 0) {
-        await pruneAutomaticBackups(
-          target.directoryUri,
-          maxCount,
-          target.fileName,
-        );
+        await pruneAutomaticBackups(target.directoryUri, maxCount, {
+          uri: result?.uri ?? taskData.destinationUri,
+          fileName: target.fileName,
+        });
       }
       return;
     }

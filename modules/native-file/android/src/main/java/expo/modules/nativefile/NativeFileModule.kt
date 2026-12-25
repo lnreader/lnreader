@@ -389,16 +389,9 @@ class NativeFileModule : Module() {
 
             if (existing != null) {
                 backupUri = tryRenameDocument(existing, backupName)
-                if (backupUri == null) {
-                    // Provider lacks FLAG_SUPPORTS_RENAME; overwrite existing document directly.
-                    val fallbackBytes = copyToOutputStream(
-                        sourcePath,
-                        resolver.openOutputStream(existing, writeAccessByAPILevel)
-                            ?: throw IOException("Could not open the destination document"),
+                    ?: throw IOException(
+                        "Could not safely replace existing document '$fileName' because the storage provider does not support renaming",
                     )
-                    completedUri = existing
-                    return mapOf("uri" to existing.toString(), "size" to fallbackBytes)
-                }
                 try {
                     completedUri = renameDocument(stagingUri, fileName)
                 } catch (error: Exception) {

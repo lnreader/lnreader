@@ -147,7 +147,7 @@ describe('local selective backup', () => {
     });
     jest.mocked(NativeFile.exists).mockResolvedValue(false);
 
-    await createBackup({
+    const result = await createBackup({
       directoryUri: '/storage/Backups',
       fileName: 'lnreader_backup_1000.zip',
       options: {
@@ -158,6 +158,10 @@ describe('local selective backup', () => {
       },
     });
 
+    expect(result).toEqual({
+      uri: '/storage/Backups/lnreader_backup_1000.zip',
+      backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
+    });
     expect(NativeFile.mkdir).toHaveBeenCalledWith('/storage/Backups');
     expect(NativeFile.copyFileToDirectory).toHaveBeenCalledWith(
       '/cache/BackupData.zip',
@@ -183,7 +187,7 @@ describe('local selective backup', () => {
 
     const safUri =
       'content://com.android.externalstorage.documents/tree/primary%3ABackups';
-    await createBackup({
+    const result = await createBackup({
       directoryUri: safUri,
       fileName: 'lnreader_backup_2000.zip',
       options: {
@@ -192,6 +196,11 @@ describe('local selective backup', () => {
         plugins: true,
         downloadedFiles: false,
       },
+    });
+
+    expect(result).toEqual({
+      uri: 'content://backup.zip',
+      backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
     });
 
     expect(NativeFile.mkdir).not.toHaveBeenCalledWith(safUri);
@@ -295,7 +304,9 @@ describe('pruneAutomaticBackups', () => {
       },
     ]);
 
-    await pruneAutomaticBackups('/backups', 2, 'lnreader_backup_100.zip');
+    await pruneAutomaticBackups('/backups', 2, {
+      fileName: 'lnreader_backup_100.zip',
+    });
 
     expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
     expect(NativeFile.unlink).toHaveBeenCalledWith(
@@ -303,7 +314,30 @@ describe('pruneAutomaticBackups', () => {
     );
   });
 
-  it('handles duplicate display names equal to protectedFileName safely', async () => {
+  it('protects exact URI when duplicate display names exist with maxCount=1', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/doc-old',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/doc-new',
+        isDirectory: false,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 1, {
+      uri: 'content://tree/doc-new',
+      fileName: 'lnreader_backup_100.zip',
+    });
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith('content://tree/doc-old');
+  });
+
+  it('never deletes duplicate protectedFileName entries when no URI matches', async () => {
     jest.mocked(NativeFile.readDir).mockResolvedValue([
       {
         name: 'lnreader_backup_100.zip',
@@ -322,10 +356,37 @@ describe('pruneAutomaticBackups', () => {
       },
     ]);
 
-    await pruneAutomaticBackups('/backups', 2, 'lnreader_backup_100.zip');
+    await pruneAutomaticBackups('/backups', 1, {
+      fileName: 'lnreader_backup_100.zip',
+    });
 
     expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
     expect(NativeFile.unlink).toHaveBeenCalledWith('content://tree/doc-b');
+  });
+
+  it('protects an opaque SAF document URI even when display name does not match', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/backups/document/opaque-42',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_200.zip',
+        path: 'content://tree/backups/document/opaque-99',
+        isDirectory: false,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 1, {
+      uri: 'content://tree/backups/document/opaque-42',
+      fileName: 'opaque-42',
+    });
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      'content://tree/backups/document/opaque-99',
+    );
   });
 
   it('swallows readDir errors and continues past per-file unlink errors', async () => {
