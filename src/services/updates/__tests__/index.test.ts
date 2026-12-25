@@ -96,13 +96,16 @@ describe('updateLibrary', () => {
     expect(mockedUpdateNovel).toHaveBeenCalledTimes(2);
   });
 
-  it('finishes without a cooldown after the last failed check', async () => {
+  it.each([
+    ['succeeds', () => Promise.resolve()],
+    ['fails', () => Promise.reject(new Error('Source refused'))],
+  ])('finishes without a wait when the last check %s', async (_, check) => {
     mockedGetLibraryNovels.mockResolvedValue([novel(1, 'source-a', 'A One')]);
-    mockedUpdateNovel.mockRejectedValueOnce(new Error('Source refused'));
+    mockedUpdateNovel.mockImplementationOnce(check);
 
     await updateLibrary({}, jest.fn(), jest.fn());
 
-    expect(showToast).toHaveBeenCalledWith('A One: Source refused');
+    expect(mockedUpdateNovel).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
   });
 

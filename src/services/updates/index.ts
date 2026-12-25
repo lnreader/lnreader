@@ -163,11 +163,9 @@ const updateLibrary = async (
           activeNovels.set(novel.pluginId, novel.name);
           publishProgress();
 
-          let failed = false;
           try {
             await updateNovel(novel.pluginId, novel.path, novel.id, options);
           } catch (error: unknown) {
-            failed = true;
             showToast(
               novel.name +
                 ': ' +
@@ -177,7 +175,7 @@ const updateLibrary = async (
             const hasNextCheck =
               index + 1 < sourceQueue.length ||
               nextSourceQueue < sourceQueues.length;
-            if (!failed || hasNextCheck) {
+            if (hasNextCheck) {
               await sleep(1000);
             }
             completedNovels += 1;
