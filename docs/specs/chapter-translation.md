@@ -324,8 +324,13 @@ default) or to leave them out. The finished task repeats the numbers.
   pair of languages goes through English and needs both models.
 - **Pacing.** There is no server to protect, so the delay and the timeout do not
   apply.
-- **Source language.** It is recognised on the device, once per chapter, from
-  the longest paragraph.
+- **Source language.** It is recognised on the device, once per chapter. Each of
+  the five longest paragraphs is identified by itself and the commonest answer
+  wins, with a tie going to the longer paragraph. Paragraphs that can't be
+  recognised don't count.
+- **Already in the target language.** An offline run saves nothing for such a
+  chapter, so it gets no mark. The reader says why, and a bulk run reports it as
+  skipped, not failed.
 - **Engine.** Google ML Kit, wrapped by `modules/native-translator`. It is under
   Google's own terms, not an open source licence. The terms require a badge next
   to translated text, a "Translate with Google" label and a disclaimer, and they
