@@ -559,6 +559,41 @@ describe('useChapter', () => {
       expect(result.current.activeOriginalMissing).toBe(false);
     });
 
+    it('keeps appended chapters when a retry of the original fails', async () => {
+      const store = createStore();
+      mockUseNovelActions.mockReturnValue(store.state);
+      mockFetchChapter.mockImplementation(async (_pluginId, path) => {
+        if (path === initialChapter.path) {
+          throw new Error('no network');
+        }
+        return `body of ${path}`;
+      });
+      mockLoadSavedTranslation.mockResolvedValue('<p>saved</p>');
+
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => {
+        await result.current.loadChapterAfter(initialChapter.id);
+      });
+      act(() => result.current.saveProgress(40));
+
+      await act(async () => {
+        await expect(
+          result.current.getChapter(result.current.documentChapter),
+        ).resolves.toMatchObject({ originalMissing: true });
+      });
+      expect(result.current.getRebuildTarget()?.chapter.progress).toBe(40);
+      await waitFor(() =>
+        expect(result.current.nextChapter).toEqual(nextChapter),
+      );
+
+      act(() => result.current.activateChapter(nextChapter.id));
+      expect(result.current.chapter).toEqual(nextChapter);
+      await expect(
+        result.current.loadChapterAfter(nextChapter.id),
+      ).resolves.toMatchObject({ chapter: thirdChapter });
+    });
+
     it('appends the following chapters and makes them current without rebuilding the document', async () => {
       const store = createStore();
       mockUseNovelActions.mockReturnValue(store.state);

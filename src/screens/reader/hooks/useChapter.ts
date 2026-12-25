@@ -140,6 +140,10 @@ export default function useChapter(
   /** Every chapter in the reader document, by id. */
   const documentChaptersRef = useRef(new Map<number, ChapterInfo>());
   const documentHtmlRef = useRef(new Map<number, string>());
+  /** The document's chapter and HTML, while its original is missing. */
+  const missingDocumentRef = useRef<{ chapter: ChapterInfo; html: string }>(
+    undefined,
+  );
 
   useEffect(() => {
     // Progress saved since `chapter` was set lives only on the ref.
@@ -448,6 +452,7 @@ export default function useChapter(
       const loadId = ++loadIdRef.current;
       const isStale = () => loadId !== loadIdRef.current;
       const requested = navChapter ?? chapterRef.current;
+      const wasReading = chapterRef.current.id === requested.id;
       markChapterRequest();
 
       try {
@@ -462,6 +467,20 @@ export default function useChapter(
         }
 
         const chap = dbChapter ?? requested;
+        const missing = missingDocumentRef.current;
+        if (
+          wasReading &&
+          loaded.originalMissing &&
+          missing?.chapter === navChapter &&
+          missing?.html === html
+        ) {
+          setLoading(false);
+          void resolveAdjacentChapters(chapterRef.current);
+          return { chapter: chap, html, originalMissing: true };
+        }
+        missingDocumentRef.current = loaded.originalMissing
+          ? { chapter: chap, html }
+          : undefined;
         documentChaptersRef.current = new Map([[chap.id, chap]]);
         documentHtmlRef.current = new Map([[chap.id, html]]);
         chapterRef.current = chap;
