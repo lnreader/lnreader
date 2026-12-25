@@ -219,7 +219,7 @@ describe('TranslateChaptersModal', () => {
   });
 
   it('is not put off by a chapter that opens with a short heading', async () => {
-    downloadedModels('ja');
+    downloadedModels('ko');
     jest.mocked(getChaptersByIds).mockResolvedValue([chapter(1, 0, true)]);
     jest
       .mocked(NativeFile.readFile)
@@ -234,7 +234,7 @@ describe('TranslateChaptersModal', () => {
     open();
     fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
 
-    fireEvent.press(await screen.findByText('Translate with Google'));
-    await waitFor(() => expect(onQueued).toHaveBeenCalled());
+    // Taken for unrecognisable, the chapter would pass with any model there.
+    expect(await screen.findByText(/not downloaded: 日本語/)).toBeTruthy();
   });
 });

@@ -11,6 +11,7 @@ import {
   TARGET_LANGUAGES,
   languageLabel,
   providerOrigin,
+  translationProblem,
 } from '@services/translation';
 import { backgroundTasks } from '@services/backgroundTasks';
 import { getAllNovelChapters } from '@database/queries/ChapterQueries';
@@ -71,8 +72,15 @@ const NovelTranslationModal = ({
     useNovelTranslationSettings(novel.id);
 
   const translateAll = async () => {
+    const origin = providerOrigin(config.provider);
+    const language = targetLang ?? globalTargetLang;
     let chapters: ChapterInfo[];
     try {
+      const problem = await translationProblem(origin, { config }, language);
+      if (problem) {
+        showToast(problem);
+        return;
+      }
       chapters = await chaptersToTranslate(novel.id, excludedScanlators);
     } catch (error) {
       showToast(getErrorMessage(error));
@@ -88,8 +96,8 @@ const NovelTranslationModal = ({
         novelId: novel.id,
         novelName: novel.name,
         pluginId: novel.pluginId,
-        targetLang: targetLang ?? globalTargetLang,
-        origin: providerOrigin(config.provider),
+        targetLang: language,
+        origin,
         chapters: chapters.map(chapter => ({
           chapterId: chapter.id,
           chapterName: chapter.name,

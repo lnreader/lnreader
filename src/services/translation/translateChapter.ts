@@ -158,7 +158,7 @@ export const translateChapterHtml = async ({
   const onDevice = providerOrigin(config.provider) === 'offline';
   const delayMs = onDevice ? 0 : requestDelayMs;
   const timeoutMs = onDevice ? undefined : requestTimeoutMs;
-  const apiKey = await getApiKey(config.provider);
+  const apiKey = onDevice ? undefined : await getApiKey(config.provider);
 
   if (provider.requiresApiKey(config) && !apiKey) {
     throw new TranslationError(

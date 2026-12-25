@@ -144,8 +144,31 @@ describe('testing the on-device engine', () => {
     });
   });
 
-  it('succeeds once nothing is missing', async () => {
+  it.each([
+    ['en', 'auto', { sourceLang: 'en', targetLang: 'ko' }],
+    ['ko', 'auto', { sourceLang: 'auto', targetLang: 'ko' }],
+    ['en', 'ko', { sourceLang: 'ko', targetLang: 'en' }],
+  ])(
+    'makes the engine translate something into %s from %s',
+    async (targetLang, sourceLang, languages) => {
+      install(echo);
+      jest
+        .mocked(NativeTranslator.getDownloadedModels)
+        .mockResolvedValue(['en', 'ko']);
+
+      await expect(
+        testProvider(onDevice, targetLang, sourceLang),
+      ).resolves.toMatchObject({ ok: true });
+      expect(echo).toHaveBeenCalledWith(
+        [TEST_PHRASE],
+        expect.objectContaining(languages),
+      );
+    },
+  );
+
+  it('works without the key store', async () => {
     install(echo);
+    mockedGetApiKey.mockRejectedValue(new Error('keystore down'));
     jest
       .mocked(NativeTranslator.getDownloadedModels)
       .mockResolvedValue(['en', 'ko']);

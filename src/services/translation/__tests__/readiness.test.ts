@@ -66,6 +66,15 @@ describe('offline', () => {
     expect(await problem('fr')).toBeUndefined();
   });
 
+  it('checks further when the chapter at hand needs no translation', async () => {
+    identified('en');
+    expect(await problem('en', ['A note.'])).toMatch(/No translation models/);
+    identified('fr');
+    expect(await problem('fr', ['Une note.'])).toMatch(
+      /not downloaded: Français/,
+    );
+  });
+
   it('treats a script variant as its language', async () => {
     downloaded('zh');
     identified('zh-Latn');

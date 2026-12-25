@@ -28,7 +28,7 @@ import type {
 } from '@services/backgroundTasks/contracts';
 
 import { languageLabel } from './languages';
-import { configForOrigin } from './readiness';
+import { configForOrigin, translationProblem } from './readiness';
 import { hasTranslatedChapter } from './storage';
 import { translateChapter } from './translateChapter';
 import { parseTranslationCheckpoint } from './translationCheckpoint';
@@ -126,6 +126,14 @@ export const translateNovelChapters = async (
   const config = configForOrigin(settings, origin);
   if (!config) {
     throw new Error(getString('translateChapters.noOnlineProvider'));
+  }
+  // A model can be deleted while the job waits. Each chapter would then be
+  // fetched from its source only to fail.
+  if (origin === 'offline') {
+    const problem = await translationProblem(origin, settings, targetLang);
+    if (problem) {
+      throw new TranslationError('config', problem);
+    }
   }
 
   const checkpoint = parseTranslationCheckpoint(

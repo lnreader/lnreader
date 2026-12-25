@@ -330,6 +330,8 @@ describe('translateChapter caching', () => {
 
   it('saves a translation made on the device as offline, with the badge', async () => {
     installProvider(upperBatch);
+    // The engine has no key, so a broken key store must not stop it.
+    mockedGetApiKey.mockRejectedValue(new Error('keystore down'));
     jest.mocked(NativeTranslator.identifyLanguage).mockResolvedValue('ko');
     jest
       .mocked(NativeTranslator.getDownloadedModels)

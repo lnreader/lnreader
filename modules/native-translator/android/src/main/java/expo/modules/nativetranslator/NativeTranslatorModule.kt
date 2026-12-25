@@ -8,6 +8,7 @@ import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.LanguageIdentifier
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
@@ -35,19 +36,58 @@ class NativeTranslatorModule : Module() {
     startMlKit(context)
     RemoteModelManager.getInstance()
   }
-  private val languageIdentifier = lazy {
-    startMlKit(context)
-    LanguageIdentification.getClient()
+
+  @Volatile
+  private var destroyed = false
+
+  /**
+   * Keeps an ML Kit client from being closed while it is in use. Waiting for a
+   * running call would block the thread that destroys the module, so that call
+   * closes the client when it ends.
+   */
+  private inner class ClientGuard(private val close: () -> Unit) {
+    private val lock = Mutex()
+
+    suspend fun <T> use(action: suspend () -> T): T {
+      try {
+        return lock.withLock {
+          if (destroyed) throw CodedException("ERR_MODULE_DESTROYED", "The translator was closed", null)
+          action()
+        }
+      } finally {
+        if (destroyed) closeIfFree()
+      }
+    }
+
+    fun closeIfFree() {
+      if (!lock.tryLock()) return
+      try {
+        close()
+      } finally {
+        lock.unlock()
+      }
+    }
+  }
+
+  private var languageIdentifier: LanguageIdentifier? = null
+  private val identifierGuard = ClientGuard {
+    languageIdentifier?.close()
+    languageIdentifier = null
   }
 
   // Loading a model takes far longer than translating a paragraph, so the last
-  // translator stays open. The lock keeps it from being closed while in use.
-  private val translatorLock = Mutex()
+  // translator stays open.
   private var openTranslator: OpenTranslator? = null
+  private val translatorGuard = ClientGuard { closeTranslator() }
 
   private fun closeTranslator() {
     openTranslator?.client?.close()
     openTranslator = null
+  }
+
+  private fun identifier(): LanguageIdentifier {
+    startMlKit(context)
+    return languageIdentifier ?: LanguageIdentification.getClient().also { languageIdentifier = it }
   }
 
   private fun translatorFor(source: String, target: String): Translator {
@@ -125,8 +165,9 @@ class NativeTranslatorModule : Module() {
     Name("NativeTranslator")
 
     OnDestroy {
-      closeTranslator()
-      if (languageIdentifier.isInitialized()) languageIdentifier.value.close()
+      destroyed = true
+      translatorGuard.closeIfFree()
+      identifierGuard.closeIfFree()
     }
 
     Function("getSupportedLanguages") {
@@ -153,7 +194,7 @@ class NativeTranslatorModule : Module() {
     }
 
     AsyncFunction("deleteModel") Coroutine { language: String ->
-      translatorLock.withLock {
+      translatorGuard.use {
         openTranslator?.let { if (language == it.source || language == it.target) closeTranslator() }
         modelManager.deleteDownloadedModel(modelFor(language)).await()
         // ML Kit leaves about a third of a model on disk. All
@@ -166,11 +207,11 @@ class NativeTranslatorModule : Module() {
     }
 
     AsyncFunction("identifyLanguage") Coroutine { text: String ->
-      languageIdentifier.value.identifyLanguage(text).await()
+      identifierGuard.use { identifier().identifyLanguage(text).await() }
     }
 
     AsyncFunction("translate") Coroutine { texts: List<String>, sourceLanguage: String, targetLanguage: String ->
-      translatorLock.withLock {
+      translatorGuard.use {
         val translator = translatorFor(sourceLanguage, targetLanguage)
         texts.map { translator.translate(it).await() }
       }

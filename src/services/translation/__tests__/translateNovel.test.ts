@@ -1,4 +1,5 @@
 import NativeFile from '@modules/native-file';
+import NativeTranslator from '@modules/native-translator';
 
 import { translateNovelChapters } from '../translateNovel';
 import { parseTranslationCheckpoint } from '../translationCheckpoint';
@@ -84,6 +85,9 @@ beforeEach(() => {
     requestDelayMs: 0,
     requestTimeoutMs: 1000,
   } as unknown as ReturnType<typeof getTranslationSettings>);
+  jest
+    .mocked(NativeTranslator.getDownloadedModels)
+    .mockResolvedValue(['en', 'ja', 'ko']);
   mockedHasTranslated.mockResolvedValue(false);
   mockedTranslate.mockResolvedValue(okResult);
   (NativeFile.readFile as jest.Mock).mockResolvedValue('<p>downloaded</p>');
@@ -195,6 +199,19 @@ describe('translateNovelChapters', () => {
     expect(mockedTranslate.mock.calls[0][1].config).toEqual({
       provider: 'ondevice',
     });
+  });
+
+  it('stops an offline job before fetching anything when its model is gone', async () => {
+    jest.mocked(NativeTranslator.getDownloadedModels).mockResolvedValue(['en']);
+    jest.mocked(NativeFile.readFile).mockRejectedValue(new Error('ENOENT'));
+
+    await expect(
+      translateNovelChapters({ ...data, origin: 'offline' }, setMeta, {
+        updateCheckpoint,
+        postWarning,
+      }),
+    ).rejects.toThrow(/not downloaded: 日本語/);
+    expect(mockedFetchChapter).not.toHaveBeenCalled();
   });
 
   it('uses the last online provider when the on-device engine is the default', async () => {

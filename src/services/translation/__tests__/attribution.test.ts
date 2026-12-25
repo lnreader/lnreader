@@ -18,6 +18,18 @@ it('puts the badge before the text, without anything to read aloud', () => {
   expect($('body').children().last().text()).toBe('Text');
 });
 
+it('is not misled by a stylesheet that mentions the body tag', () => {
+  const styled = cheerio
+    .load('<style>/* <body> */ p { margin: 0 }</style><p>Text</p>')
+    .html();
+  const $ = cheerio.load(withOfflineAttribution(styled));
+
+  expect($('body').children().first().find('img').attr('src')).toBe(
+    GOOGLE_TRANSLATE_BADGE,
+  );
+  expect($('style').text()).toBe('/* <body> */ p { margin: 0 }');
+});
+
 it('adds it only once', () => {
   const once = withOfflineAttribution(document);
   expect(withOfflineAttribution(once)).toBe(once);

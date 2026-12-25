@@ -1,5 +1,6 @@
 #include "../export/EpubContentProcessor.hpp"
 #include "../export/EpubExporter.hpp"
+#include "../export/TranslationBadge.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -94,15 +95,21 @@ int main(int argc, char** argv) {
   const std::filesystem::path translatedPath =
       fixtureDirectory / "translated.html";
   const std::string badge =
-      "<img class=\"translation-attribution\" alt=\"Badge\" "
-      "src=\"data:image/png;base64,iVBORw0KGgo=\"";
+      std::string("<img class=\"translation-attribution\" alt=\"Badge\" ") +
+      "src=\"" + TRANSLATION_BADGE + "\"";
   {
     std::ofstream translated(translatedPath);
-    translated << "<!DOCTYPE html><html><head></head><body>" << badge << ">"
+    translated << "<!DOCTYPE html><html><head></head><body>" << badge
+               << " srcset=\"https://example.com/remote.png 1x\">"
                << "<p>Text</p>"
                << "<img src=\"data:image/png;base64,AAAA\">"
                << "<img class=\"translation-attribution\" "
                << "src=\"https://example.com/remote.png\">"
+               << "<img class=\"translation-attribution\" "
+               << "src=\"data:image/svg+xml;base64,AAAA\" "
+               << "srcset=\"https://example.com/remote.png 1x\">"
+               << "<img class=\"translation-attribution\" "
+               << "src=\"data:image/png;base64,AAAA\">"
                << "<img src=\"file://" << imagePath.string() << "\">"
                << "</body></html>";
   }

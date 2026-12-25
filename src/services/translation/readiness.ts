@@ -59,9 +59,11 @@ const offlineProblem = async (
   if (sample?.length) {
     try {
       const source = await identifyChapterLanguage(sample);
-      const missing =
-        source === targetLang ? [] : await missingModels(source, targetLang);
-      return missing.length ? missingModelsMessage(missing) : undefined;
+      // Such a chapter needs no model, but the ones after it do.
+      if (source !== targetLang) {
+        const missing = await missingModels(source, targetLang);
+        return missing.length ? missingModelsMessage(missing) : undefined;
+      }
     } catch (error) {
       if (!(error instanceof TranslationError)) {
         throw error;
