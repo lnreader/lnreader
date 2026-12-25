@@ -63,7 +63,9 @@ interface UseChapterTranslationOptions {
   /** Like `originalMissing`, for the chapter being read. */
   activeOriginalMissing?: boolean;
   /** Rebuilds the reader document around a chapter, as navigating to it does. */
-  loadChapter: (chapter: ChapterInfo) => unknown;
+  loadChapter: (
+    chapter: ChapterInfo,
+  ) => Promise<{ originalMissing: boolean } | undefined>;
 }
 
 export default function useChapterTranslation(
@@ -421,6 +423,19 @@ export default function useChapterTranslation(
     ? showTranslation || originalMissing
     : activeOriginalMissing;
 
+  const retryOriginal = useCallback(
+    async (chapter: ChapterInfo) => {
+      const loaded = await loadChapter(chapter);
+      if (
+        loaded?.originalMissing &&
+        activeChapterIdRef.current === chapter.id
+      ) {
+        showToast(getString('translation.originalNotLoaded'));
+      }
+    },
+    [loadChapter],
+  );
+
   const toggleTranslation = useCallback(() => {
     if (translating) {
       return;
@@ -432,14 +447,18 @@ export default function useChapterTranslation(
       // it already shows its translation, that tries the original again.
       sessionToggles.current.set(activeChapter.id, !activeOriginalMissing);
       attempted.current.delete(attemptKey(activeChapter.id));
-      loadChapter(activeChapter);
+      if (activeOriginalMissing) {
+        void retryOriginal(activeChapter);
+      } else {
+        loadChapter(activeChapter);
+      }
       return;
     }
     if (originalMissing) {
       // There is no original to go back to yet, so try to load it again.
       sessionToggles.current.set(documentChapter.id, false);
       setShowTranslation(false);
-      loadChapter(documentChapter);
+      void retryOriginal(documentChapter);
       return;
     }
     if (showTranslation) {
@@ -462,6 +481,7 @@ export default function useChapterTranslation(
     activeOriginalMissing,
     attemptKey,
     loadChapter,
+    retryOriginal,
     originalMissing,
     showTranslation,
     translatedHtml,

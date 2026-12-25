@@ -866,6 +866,58 @@ describe('when the original could not be loaded', () => {
     expect(mockedTranslate).not.toHaveBeenCalled();
   });
 
+  const message = 'The original chapter could not be loaded';
+  const appended = { id: 8, novelId: 1, name: 'Ch 2' } as ChapterInfo;
+
+  it.each([
+    ['the document chapter', chapter],
+    ['an appended chapter', appended],
+  ])('says so once when a retry of %s fails', async (_, active) => {
+    mockLoadChapter.mockResolvedValueOnce({ originalMissing: true });
+    const { result } = renderWith({
+      documentChapter: chapter,
+      activeChapter: active,
+      html: '<p>sauvé</p>',
+      originalMissing: true,
+      activeOriginalMissing: true,
+    });
+
+    await act(async () => result.current.translation.toggleTranslation());
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(message);
+  });
+
+  it('says nothing when the original loads on retry', async () => {
+    mockLoadChapter.mockResolvedValueOnce({ originalMissing: false });
+    const { result } = renderSavedOnly();
+
+    await act(async () => result.current.translation.toggleTranslation());
+
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('says nothing once the reader is on another chapter', async () => {
+    let finish!: (loaded: { originalMissing: boolean }) => void;
+    mockLoadChapter.mockReturnValueOnce(
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+    );
+    const { result, rerender } = renderSavedOnly();
+    act(() => result.current.translation.toggleTranslation());
+
+    rerender({
+      documentChapter: chapter,
+      activeChapter: appended,
+      html: '<p>sauvé</p>',
+      originalMissing: true,
+    });
+    await act(async () => finish({ originalMissing: true }));
+
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   it('never translates the translation', async () => {
     setNovelSettings({ autoTranslate: true });
     const { result } = renderSavedOnly();

@@ -911,6 +911,7 @@ export interface StringMap {
   'translation.online': 'string';
   'translation.offlineAndOnline': 'string';
   'translation.originalUnavailable': 'string';
+  'translation.originalNotLoaded': 'string';
   'translationSettings.title': 'string';
   'translationSettings.enable': 'string';
   'translationSettings.enableDesc': 'string';

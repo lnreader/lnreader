@@ -473,7 +473,11 @@ export default function useChapter(
         setLoading(false);
 
         void resolveAdjacentChapters(chap);
-        return { chapter: chap, html };
+        return {
+          chapter: chap,
+          html,
+          originalMissing: loaded.originalMissing,
+        };
       } catch (e: any) {
         if (isStale() || canCommit?.() === false) {
           return;

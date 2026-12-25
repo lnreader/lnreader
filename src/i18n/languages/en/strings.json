@@ -1073,7 +1073,8 @@
     "offline": "Translated offline",
     "online": "Translated online",
     "offlineAndOnline": "Translated offline and online",
-    "originalUnavailable": "The original text could not be loaded, so it cannot be translated again"
+    "originalUnavailable": "The original text could not be loaded, so it cannot be translated again",
+    "originalNotLoaded": "The original chapter could not be loaded"
   },
   "translationSettings": {
     "title": "Translation",
