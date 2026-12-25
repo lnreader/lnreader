@@ -101,34 +101,29 @@ object BackgroundTaskScheduler {
         }
 
         val filename = "lnreader_backup_${System.currentTimeMillis()}.zip"
-        val destination = if (directoryUri != null) {
+        val resolvedDirectory = if (directoryUri != null) {
             val treeUri = Uri.parse(directoryUri)
-            val documentId = DocumentsContract.getTreeDocumentId(treeUri)
-            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-            DocumentsContract.createDocument(
-                context.contentResolver,
-                parentUri,
-                "application/zip",
-                filename,
-            )?.toString() ?: throw IllegalStateException(
-                "Could not create a backup in the selected directory",
-            )
+            require(DocumentsContract.isTreeUri(treeUri)) {
+                "Invalid automatic backup directory URI: $directoryUri"
+            }
+            DocumentsContract.getTreeDocumentId(treeUri)
+            directoryUri
         } else {
             val backupDirectory = context.getExternalFilesDir(null)?.resolve("Backups")
                 ?: throw IllegalStateException("External files directory is unavailable")
             if (!backupDirectory.exists() && !backupDirectory.mkdirs()) {
                 throw IllegalStateException("Could not create automatic backup directory")
             }
-            backupDirectory.resolve(filename).absolutePath
+            backupDirectory.absolutePath
         }
-        val escapedDestination = destination
+        val escapedDirectory = resolvedDirectory
             .replace("\\", "\\\\")
             .replace("\"", "\\\"")
         val now = System.currentTimeMillis()
         val task = BackgroundTaskEntity(
             id = UUID.randomUUID().toString(),
             type = LOCAL_BACKUP_TASK_TYPE,
-            payload = """{"name":"$LOCAL_BACKUP_TASK_TYPE","data":{"destinationUri":"$escapedDestination","automatic":true}}""",
+            payload = """{"name":"$LOCAL_BACKUP_TASK_TYPE","data":{"directoryUri":"$escapedDirectory","fileName":"$filename","automatic":true}}""",
             title = title,
             description = description,
             queueName = LOCAL_BACKUP_QUEUE,

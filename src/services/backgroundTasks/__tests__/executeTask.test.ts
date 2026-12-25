@@ -1,13 +1,17 @@
 import { APP_SETTINGS } from '@hooks/persisted/useSettings';
 import { getMMKVObject, setMMKVObject } from '@utils/mmkv/mmkv';
-import { createBackup } from '@services/backup/local';
+import { createBackup, pruneAutomaticBackups } from '@services/backup/local';
 import { createS3Backup, s3Restore } from '@services/backup/s3';
 import { createWebDavBackup, webDavRestore } from '@services/backup/webdav';
-import type { BackupOptions } from '@services/backup/options';
+import {
+  DEFAULT_AUTOMATIC_BACKUP_OPTIONS,
+  type BackupOptions,
+} from '@services/backup/options';
 import { executeBackgroundTask } from '../executeTask';
 
 jest.mock('@services/backup/local', () => ({
   createBackup: jest.fn(),
+  pruneAutomaticBackups: jest.fn(),
 }));
 jest.mock('@services/backup/drive', () => ({}));
 jest.mock('@services/backup/selfhost', () => ({}));
@@ -66,7 +70,7 @@ describe('local backup task execution', () => {
     });
   });
 
-  it('uses the archive builder defaults for an existing automatic backup schedule', async () => {
+  it('uses the automatic backup defaults when no options are saved', async () => {
     const data = { automatic: true, destinationUri };
     await executeBackgroundTask(
       { name: 'LOCAL_BACKUP', data },
@@ -76,8 +80,173 @@ describe('local backup task execution', () => {
     );
 
     expect(createBackup).toHaveBeenCalledWith(
-      { ...data, options: undefined },
+      { ...data, options: DEFAULT_AUTOMATIC_BACKUP_OPTIONS },
       updateProgress,
+    );
+  });
+
+  it('honors explicitly saved automatic backup options with downloaded files enabled', async () => {
+    const fullOptions: BackupOptions = {
+      library: true,
+      settings: true,
+      plugins: true,
+      downloadedFiles: true,
+    };
+    setMMKVObject(APP_SETTINGS, { automaticBackupOptions: fullOptions });
+
+    const data = {
+      automatic: true,
+      directoryUri: '/storage/Backups',
+      fileName: 'lnreader_backup_1000.zip',
+    };
+    await executeBackgroundTask(
+      { name: 'LOCAL_BACKUP', data },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+
+    expect(createBackup).toHaveBeenCalledWith(
+      { ...data, options: fullOptions },
+      updateProgress,
+    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      '/storage/Backups',
+      5,
+      'lnreader_backup_1000.zip',
+    );
+  });
+
+  it('respects configured automaticBackupMaxCount and skips pruning when unlimited', async () => {
+    setMMKVObject(APP_SETTINGS, { automaticBackupMaxCount: 3 });
+    const data = {
+      automatic: true,
+      directoryUri: '/storage/Backups',
+      fileName: 'lnreader_backup_2000.zip',
+    };
+    await executeBackgroundTask(
+      { name: 'LOCAL_BACKUP', data },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      '/storage/Backups',
+      3,
+      'lnreader_backup_2000.zip',
+    );
+
+    jest.mocked(pruneAutomaticBackups).mockClear();
+    setMMKVObject(APP_SETTINGS, { automaticBackupMaxCount: 0 });
+    await executeBackgroundTask(
+      { name: 'LOCAL_BACKUP', data },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
+  });
+
+  it('does not prune old backups when createBackup fails', async () => {
+    jest.mocked(createBackup).mockRejectedValueOnce(new Error('disk full'));
+    const data = {
+      automatic: true,
+      directoryUri: '/storage/Backups',
+      fileName: 'lnreader_backup_3000.zip',
+    };
+
+    await expect(
+      executeBackgroundTask(
+        { name: 'LOCAL_BACKUP', data },
+        updateProgress,
+        jest.fn(),
+        context,
+      ),
+    ).rejects.toThrow('disk full');
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
+  });
+
+  it('derives directory and file name for legacy automatic backup payloads', async () => {
+    await executeBackgroundTask(
+      {
+        name: 'LOCAL_BACKUP',
+        data: {
+          automatic: true,
+          destinationUri: '/storage/Backups/lnreader_backup_1000.zip',
+        },
+      },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      '/storage/Backups',
+      5,
+      'lnreader_backup_1000.zip',
+    );
+
+    jest.mocked(pruneAutomaticBackups).mockClear();
+    setMMKVObject(APP_SETTINGS, {
+      automaticBackupDirectoryUri: 'content://tree/other',
+    });
+    await executeBackgroundTask(
+      {
+        name: 'LOCAL_BACKUP',
+        data: {
+          automatic: true,
+          destinationUri: 'content://tree/backups/document/backup.zip',
+        },
+      },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      'content://tree/backups',
+      5,
+      'backup.zip',
+    );
+
+    jest.mocked(pruneAutomaticBackups).mockClear();
+    await executeBackgroundTask(
+      {
+        name: 'LOCAL_BACKUP',
+        data: {
+          automatic: true,
+          destinationUri: 'content://legacy-provider/opaque-id',
+        },
+      },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      'content://tree/other',
+      5,
+      undefined,
+    );
+  });
+
+  it('passes the same generated file name to createBackup and pruneAutomaticBackups when omitted', async () => {
+    await executeBackgroundTask(
+      {
+        name: 'LOCAL_BACKUP',
+        data: {
+          automatic: true,
+          directoryUri: '/storage/Backups',
+        },
+      },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+
+    const createdData = jest.mocked(createBackup).mock.calls[0][0];
+    expect(createdData.fileName).toMatch(/^lnreader_backup_\d+\.zip$/);
+    expect(pruneAutomaticBackups).toHaveBeenCalledWith(
+      '/storage/Backups',
+      5,
+      createdData.fileName,
     );
   });
 
@@ -96,6 +265,7 @@ describe('local backup task execution', () => {
     );
 
     expect(createBackup).toHaveBeenCalledWith(data, updateProgress);
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
     expect(getMMKVObject(APP_SETTINGS)).toEqual({
       automaticBackupOptions: savedOptions,
     });

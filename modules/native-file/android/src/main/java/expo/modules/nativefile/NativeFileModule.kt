@@ -305,6 +305,50 @@ class NativeFileModule : Module() {
         return null
     }
 
+    private fun readSafDirectory(directoryUriString: String): List<Map<String, Any>> {
+        val resolver = contentResolver()
+        val treeUri = Uri.parse(directoryUriString)
+        val directoryUri = resolveTreeDirectoryUri(treeUri)
+        val documentId = DocumentsContract.getDocumentId(directoryUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        val cursor = resolver.query(childrenUri, projection, null, null, null)
+            ?: throw IOException("Could not list SAF directory: '$directoryUriString'")
+        return cursor.use {
+            val idCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            if (idCol < 0 || nameCol < 0) {
+                return@use emptyList()
+            }
+            val entries = mutableListOf<Map<String, Any>>()
+            while (it.moveToNext()) {
+                val childDocId = it.getString(idCol) ?: continue
+                val displayName = it.getString(nameCol) ?: continue
+                val mimeType = if (mimeCol >= 0) it.getString(mimeCol) else null
+                entries.add(
+                    mapOf(
+                        "name" to displayName,
+                        "path" to DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId).toString(),
+                        "isDirectory" to (mimeType == DocumentsContract.Document.MIME_TYPE_DIR),
+                    ),
+                )
+            }
+            entries
+        }
+    }
+
+    private fun tryRenameDocument(documentUri: Uri, displayName: String): Uri? =
+        try {
+            DocumentsContract.renameDocument(contentResolver(), documentUri, displayName)
+        } catch (_: UnsupportedOperationException) {
+            null
+        }
+
     private fun renameDocument(documentUri: Uri, displayName: String): Uri =
         DocumentsContract.renameDocument(contentResolver(), documentUri, displayName)
             ?: throw IOException("Could not rename destination document to '$displayName'")
@@ -327,7 +371,7 @@ class NativeFileModule : Module() {
         val token = UUID.randomUUID().toString()
         val stagingName = "$fileName.lnreader-$token.tmp"
         val backupName = "$fileName.lnreader-$token.bak"
-        var stagingUri = DocumentsContract.createDocument(
+        val stagingUri = DocumentsContract.createDocument(
             resolver,
             directoryUri,
             mimeType,
@@ -344,21 +388,59 @@ class NativeFileModule : Module() {
             )
 
             if (existing != null) {
-                backupUri = renameDocument(existing, backupName)
-            }
-            try {
-                completedUri = renameDocument(stagingUri, fileName)
-                stagingUri = completedUri
-            } catch (error: Exception) {
-                backupUri?.let {
-                    try {
-                        renameDocument(it, fileName)
-                        backupUri = null
-                    } catch (_: Exception) {
-                        // Keep the original replacement error.
-                    }
+                backupUri = tryRenameDocument(existing, backupName)
+                if (backupUri == null) {
+                    // Provider lacks FLAG_SUPPORTS_RENAME; overwrite existing document directly.
+                    val fallbackBytes = copyToOutputStream(
+                        sourcePath,
+                        resolver.openOutputStream(existing, writeAccessByAPILevel)
+                            ?: throw IOException("Could not open the destination document"),
+                    )
+                    completedUri = existing
+                    return mapOf("uri" to existing.toString(), "size" to fallbackBytes)
                 }
-                throw error
+                try {
+                    completedUri = renameDocument(stagingUri, fileName)
+                } catch (error: Exception) {
+                    backupUri?.let {
+                        try {
+                            renameDocument(it, fileName)
+                            backupUri = null
+                        } catch (_: Exception) {
+                            // Keep the original replacement error.
+                        }
+                    }
+                    throw error
+                }
+            } else {
+                val renamed = tryRenameDocument(stagingUri, fileName)
+                if (renamed != null) {
+                    completedUri = renamed
+                } else {
+                    // Provider lacks FLAG_SUPPORTS_RENAME; write directly and remove on failure.
+                    val directUri = DocumentsContract.createDocument(
+                        resolver,
+                        directoryUri,
+                        mimeType,
+                        fileName,
+                    ) ?: throw IOException("Could not create destination document '$fileName'")
+                    val fallbackBytes = try {
+                        copyToOutputStream(
+                            sourcePath,
+                            resolver.openOutputStream(directUri, writeAccessByAPILevel)
+                                ?: throw IOException("Could not open the destination document"),
+                        )
+                    } catch (error: Exception) {
+                        try {
+                            DocumentsContract.deleteDocument(resolver, directUri)
+                        } catch (_: Exception) {
+                            // Preserve the original copy error.
+                        }
+                        throw error
+                    }
+                    completedUri = directUri
+                    return mapOf("uri" to directUri.toString(), "size" to fallbackBytes)
+                }
             }
 
             backupUri?.let {
@@ -371,7 +453,7 @@ class NativeFileModule : Module() {
             }
             return mapOf("uri" to completedUri.toString(), "size" to copiedBytes)
         } finally {
-            if (completedUri == null) {
+            if (completedUri != stagingUri) {
                 try {
                     DocumentsContract.deleteDocument(resolver, stagingUri)
                 } catch (_: Exception) {
@@ -589,7 +671,7 @@ class NativeFileModule : Module() {
         AsyncFunction("mkdir") { filepath: String, promise: Promise ->
             coroutineScope.launch {
                 try {
-                    val file = File(filepath)
+                    val file = localFileOrNull(filepath) ?: File(filepath)
                     if (file.exists() && !file.isDirectory) {
                         throw IOException("A file already exists at the directory path")
                     }
@@ -606,7 +688,20 @@ class NativeFileModule : Module() {
         AsyncFunction("unlink") { filepath: String, promise: Promise ->
             coroutineScope.launch {
                 try {
-                    val file = File(filepath)
+                    val uri = Uri.parse(filepath)
+                    if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
+                        val deleted = try {
+                            DocumentsContract.deleteDocument(contentResolver(), uri)
+                        } catch (_: java.io.FileNotFoundException) {
+                            true
+                        }
+                        if (!deleted) {
+                            throw IOException("Failed to delete document '$filepath'")
+                        }
+                        promise.resolve(null)
+                        return@launch
+                    }
+                    val file = localFileOrNull(filepath) ?: File(filepath)
                     if (file.exists()) {
                         deleteRecursive(file)
                     }
@@ -620,7 +715,12 @@ class NativeFileModule : Module() {
         AsyncFunction("readDir") { directory: String, promise: Promise ->
             coroutineScope.launch {
                 try {
-                    val file = File(directory)
+                    val uri = Uri.parse(directory)
+                    if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
+                        promise.resolve(readSafDirectory(directory))
+                        return@launch
+                    }
+                    val file = localFileOrNull(directory) ?: File(directory)
                     if (!file.exists()) {
                         promise.reject("ENOENT", "Folder does not exist: '$directory'", null)
                         return@launch

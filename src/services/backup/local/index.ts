@@ -6,11 +6,82 @@ import { getString } from '@i18n/translations';
 import type { TaskProgressUpdater } from '@services/backgroundTasks/contracts';
 import type { BackupOptions } from '../options';
 
+export type LocalBackupDestination =
+  | {
+      destinationUri: string;
+      directoryUri?: undefined;
+      fileName?: undefined;
+    }
+  | {
+      directoryUri: string;
+      fileName?: string;
+      destinationUri?: undefined;
+    };
+
+const AUTOMATIC_BACKUP_FILENAME_PATTERN = /^lnreader_backup_(\d+)\.zip$/;
+
+export const pruneAutomaticBackups = async (
+  directoryUri: string,
+  maxCount: number,
+  protectedFileName?: string,
+) => {
+  if (!Number.isInteger(maxCount) || maxCount <= 0) {
+    return;
+  }
+
+  let entries;
+  try {
+    entries = await NativeFile.readDir(directoryUri);
+  } catch {
+    return;
+  }
+
+  const automaticBackups = entries.flatMap(entry => {
+    if (entry.isDirectory) {
+      return [];
+    }
+    const match = AUTOMATIC_BACKUP_FILENAME_PATTERN.exec(entry.name);
+    if (!match) {
+      return [];
+    }
+    return [
+      {
+        name: entry.name,
+        path: entry.path,
+        timestamp: Number(match[1]),
+      },
+    ];
+  });
+
+  if (automaticBackups.length <= maxCount) {
+    return;
+  }
+
+  automaticBackups.sort((a, b) => {
+    const aProtected = a.name === protectedFileName;
+    const bProtected = b.name === protectedFileName;
+    if (aProtected !== bProtected) {
+      return aProtected ? -1 : 1;
+    }
+    return b.timestamp - a.timestamp || b.name.localeCompare(a.name);
+  });
+
+  for (const backup of automaticBackups.slice(maxCount)) {
+    try {
+      await NativeFile.unlink(backup.path);
+    } catch {
+      // Best-effort rotation; keep trying older entries without failing the backup.
+    }
+  }
+};
+
 export const createBackup = async (
   {
     destinationUri,
+    directoryUri,
+    fileName,
     options: requestedOptions,
-  }: { destinationUri: string; options?: BackupOptions },
+  }: LocalBackupDestination & { options?: BackupOptions },
   setMeta?: TaskProgressUpdater,
 ) => {
   try {
@@ -27,7 +98,22 @@ export const createBackup = async (
       progressText: getString('backupScreen.savingBackup'),
     }));
 
-    await NativeFile.copyFile(archivePath, destinationUri);
+    if (directoryUri) {
+      if (!directoryUri.startsWith('content://')) {
+        await NativeFile.mkdir(directoryUri);
+      }
+      await NativeFile.copyFileToDirectory(
+        archivePath,
+        directoryUri,
+        fileName ?? `lnreader_backup_${Date.now()}.zip`,
+        'application/zip',
+        true,
+      );
+    } else if (destinationUri) {
+      await NativeFile.copyFile(archivePath, destinationUri);
+    } else {
+      throw new Error('Missing local backup destination');
+    }
 
     const completionText = getBackupCompletionText(backupResult);
     setMeta?.(meta => ({

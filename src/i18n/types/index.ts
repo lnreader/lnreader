@@ -101,6 +101,11 @@ export interface StringMap {
   'backupScreen.automaticBackupEvery2Days': 'string';
   'backupScreen.automaticBackupWeekly': 'string';
   'backupScreen.automaticBackupLocation': 'string';
+  'backupScreen.automaticBackupMaxCount': 'string';
+  'backupScreen.automaticBackupMaxCountDescription': 'string';
+  'backupScreen.automaticBackupMaxCountUnlimited': 'string';
+  'backupScreen.automaticBackupMaxCountValue.one': 'string';
+  'backupScreen.automaticBackupMaxCountValue.other': 'string';
   'backupScreen.automaticBackupContents': 'string';
   'backupScreen.automaticBackupContentsDescription': 'string';
   'backupScreen.lastAutomaticBackup': 'string';
