@@ -60,6 +60,8 @@ interface UseChapterTranslationOptions {
   originalMissing?: boolean;
   /** The chapter being read, which infinite scrolling can move past the document. */
   activeChapter: ChapterInfo;
+  /** Like `originalMissing`, for the chapter being read. */
+  activeOriginalMissing?: boolean;
   /** Rebuilds the reader document around a chapter, as navigating to it does. */
   loadChapter: (chapter: ChapterInfo) => unknown;
 }
@@ -71,6 +73,7 @@ export default function useChapterTranslation(
     originalHtml,
     originalMissing = false,
     activeChapter,
+    activeOriginalMissing = false,
     loadChapter,
   }: UseChapterTranslationOptions,
 ) {
@@ -403,8 +406,9 @@ export default function useChapterTranslation(
 
   /** The control reflects the chapter being read, not the document. */
   const readingDocument = activeChapter.id === documentChapter.id;
-  const translationShown =
-    (showTranslation || originalMissing) && readingDocument;
+  const translationShown = readingDocument
+    ? showTranslation || originalMissing
+    : activeOriginalMissing;
 
   const toggleTranslation = useCallback(() => {
     if (translating) {
@@ -413,8 +417,9 @@ export default function useChapterTranslation(
     if (!readingDocument) {
       // Infinite scrolling has moved the reader into an appended chapter.
       // Rebuild the document around it, as navigating to it would, and let
-      // the session-restore effect translate it once its text has loaded.
-      sessionToggles.current.set(activeChapter.id, true);
+      // the session-restore effect translate it once its text has loaded. When
+      // it already shows its translation, that tries the original again.
+      sessionToggles.current.set(activeChapter.id, !activeOriginalMissing);
       attempted.current.delete(attemptKey(activeChapter.id));
       loadChapter(activeChapter);
       return;
@@ -443,6 +448,7 @@ export default function useChapterTranslation(
     translating,
     readingDocument,
     activeChapter,
+    activeOriginalMissing,
     attemptKey,
     loadChapter,
     originalMissing,

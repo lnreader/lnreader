@@ -528,6 +528,33 @@ describe('useChapter', () => {
       );
     });
 
+    it('knows which appended chapters are shown as their saved translation', async () => {
+      const store = createStore();
+      mockUseNovelActions.mockReturnValue(store.state);
+      mockFetchChapter.mockImplementation(async (_pluginId, path) => {
+        if (path === nextChapter.path) {
+          throw new Error('no network');
+        }
+        return `body of ${path}`;
+      });
+      mockLoadSavedTranslation.mockResolvedValue('<p>saved</p>');
+
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await act(async () => {
+        await result.current.loadChapterAfter(initialChapter.id);
+      });
+      expect(result.current.activeOriginalMissing).toBe(false);
+
+      act(() => result.current.activateChapter(nextChapter.id));
+      expect(result.current.activeOriginalMissing).toBe(true);
+      expect(result.current.originalMissing).toBe(false);
+
+      act(() => result.current.activateChapter(initialChapter.id));
+      expect(result.current.activeOriginalMissing).toBe(false);
+    });
+
     it('appends the following chapters and makes them current without rebuilding the document', async () => {
       const store = createStore();
       mockUseNovelActions.mockReturnValue(store.state);

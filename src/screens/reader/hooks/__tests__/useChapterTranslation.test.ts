@@ -112,6 +112,7 @@ type HookProps = {
   activeChapter: ChapterInfo;
   html: string;
   originalMissing?: boolean;
+  activeOriginalMissing?: boolean;
 };
 
 /**
@@ -121,12 +122,19 @@ type HookProps = {
  */
 const renderWith = (initialProps: HookProps) =>
   renderHook<ReturnType<typeof useChapterTranslation>, HookProps>(
-    ({ documentChapter, activeChapter, html, originalMissing }) =>
+    ({
+      documentChapter,
+      activeChapter,
+      html,
+      originalMissing,
+      activeOriginalMissing,
+    }) =>
       useChapterTranslation(novel, {
         documentChapter,
         activeChapter,
         originalHtml: html,
         originalMissing,
+        activeOriginalMissing,
         loadChapter: mockLoadChapter,
       }),
     { initialProps },
@@ -437,6 +445,21 @@ describe('infinite scrolling', () => {
       expect(location.chapterId).toBe(chapter.id);
       expect(options.html).toBe(ORIGINAL);
     }
+  });
+
+  it('offers the original for an appended chapter shown as its saved translation', () => {
+    const { result } = renderWith({
+      documentChapter: chapter,
+      activeChapter: appended,
+      html: ORIGINAL,
+      activeOriginalMissing: true,
+    });
+    expect(result.current.translation.showTranslation).toBe(true);
+
+    act(() => result.current.translation.toggleTranslation());
+
+    expect(mockLoadChapter).toHaveBeenCalledWith(appended);
+    expect(mockedTranslate).not.toHaveBeenCalled();
   });
 
   it('rebuilds the document around the appended chapter before translating it', async () => {

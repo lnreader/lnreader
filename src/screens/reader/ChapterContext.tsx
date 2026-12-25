@@ -44,6 +44,7 @@ export function ChapterContextProvider({
     originalHtml: chapterContext.chapterText,
     originalMissing: chapterContext.originalMissing,
     activeChapter: chapterContext.chapter,
+    activeOriginalMissing: chapterContext.activeOriginalMissing,
     loadChapter: chapterContext.getChapter,
   });
 

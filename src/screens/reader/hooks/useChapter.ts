@@ -83,8 +83,15 @@ export default function useChapter(
   const [documentChapter, setDocumentChapter] = useState(initialChapter);
   const [loading, setLoading] = useState(true);
   const [chapterText, setChapterText] = useState('');
-  /** `chapterText` is a saved translation, because the original didn't load. */
-  const [originalMissing, setOriginalMissing] = useState(false);
+  /**
+   * Chapters in the reader document shown as their saved translation, because
+   * the original didn't load.
+   */
+  const [originalMissingIds, setOriginalMissingIds] = useState<
+    readonly number[]
+  >([]);
+  const originalMissing = originalMissingIds.includes(documentChapter.id);
+  const activeOriginalMissing = originalMissingIds.includes(chapter.id);
 
   const [[nextChapter, prevChapter], setAdjacentChapter] =
     useState<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
@@ -461,7 +468,7 @@ export default function useChapter(
         setChapter(chap);
         setDocumentChapter(chap);
         setChapterText(html);
-        setOriginalMissing(loaded.originalMissing);
+        setOriginalMissingIds(loaded.originalMissing ? [chap.id] : []);
         setAdjacentChapter(NO_ADJACENT_CHAPTERS);
         setLoading(false);
 
@@ -616,7 +623,15 @@ export default function useChapter(
       if (!next) {
         return null;
       }
-      const { html } = await loadReadableHtml(next);
+      const { html, originalMissing: nextOriginalMissing } =
+        await loadReadableHtml(next);
+      // The reader may have opened another chapter while this one loaded.
+      if (
+        nextOriginalMissing &&
+        documentChapters === documentChaptersRef.current
+      ) {
+        setOriginalMissingIds(ids => [...ids, next.id]);
+      }
       documentChapters.set(next.id, next);
       documentHtmlRef.current.set(next.id, html);
       return { chapter: next, html };
@@ -737,6 +752,7 @@ export default function useChapter(
       loading,
       chapterText,
       originalMissing,
+      activeOriginalMissing,
       documentChapter,
       hiddenRef,
       setHidden,
@@ -765,6 +781,7 @@ export default function useChapter(
       loading,
       chapterText,
       originalMissing,
+      activeOriginalMissing,
       documentChapter,
       saveProgress,
       activateChapter,
