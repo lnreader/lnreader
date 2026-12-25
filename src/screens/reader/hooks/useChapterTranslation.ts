@@ -180,14 +180,15 @@ export default function useChapterTranslation(
   const configured = enabled && (!keyRequired || keyPresent);
 
   // A saved translation needs no provider to be read, so the control is also
-  // shown for a chapter that has one while the provider isn't usable.
+  // shown for a chapter that has one while the provider isn't usable. It follows
+  // the chapter being read, which infinite scrolling can move past the document.
   const lookForSaved = enabled && !configured;
   useEffect(() => {
     if (!lookForSaved) {
       return undefined;
     }
     let cancelled = false;
-    const { id: chapterId, novelId } = documentChapter;
+    const { id: chapterId, novelId } = activeChapter;
     hasSavedTranslation(
       { pluginId: novel.pluginId, novelId, chapterId },
       targetLang,
@@ -201,10 +202,10 @@ export default function useChapterTranslation(
     return () => {
       cancelled = true;
     };
-  }, [lookForSaved, documentChapter, novel.pluginId, targetLang]);
+  }, [lookForSaved, activeChapter, novel.pluginId, targetLang]);
 
   const available =
-    configured || (lookForSaved && savedChapterId === documentChapter.id);
+    configured || (lookForSaved && savedChapterId === activeChapter.id);
 
   const runTranslation = useCallback(
     async (chapterId: number) => {
@@ -374,7 +375,13 @@ export default function useChapterTranslation(
    * cache miss falls through to translating `originalHtml`.
    */
   useEffect(() => {
-    if (!configured || !originalHtml || translatedHtml || translating) {
+    if (
+      !available ||
+      !originalHtml ||
+      originalMissing ||
+      translatedHtml ||
+      translating
+    ) {
       return;
     }
     // Not an attempt: the reader can still refresh the chapter.
@@ -389,13 +396,17 @@ export default function useChapterTranslation(
     // choice wins over auto-translate, so a reader who toggled this chapter
     // back to the original is not immediately overridden.
     const toggledThisSession = sessionToggles.current.get(chapterId);
-    if (!(toggledThisSession ?? autoTranslate)) {
+    // Without a usable provider only a saved translation can be shown, which
+    // the reader has to ask for.
+    if (!(toggledThisSession ?? (configured && autoTranslate))) {
       return;
     }
     void runTranslation(chapterId);
   }, [
+    available,
     configured,
     originalHtml,
+    originalMissing,
     translatedHtml,
     translating,
     autoTranslate,

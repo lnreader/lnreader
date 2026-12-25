@@ -495,6 +495,81 @@ describe('infinite scrolling', () => {
     expect(mockedTranslate.mock.calls[0][1].html).toBe('<p>chapter two</p>');
   });
 
+  describe('while the provider is unusable', () => {
+    beforeEach(() => {
+      setProviderRequiresKey(true);
+      mockedHasApiKey.mockResolvedValue(false);
+      mockedHasSaved.mockImplementation(
+        async location => location.chapterId === appended.id,
+      );
+      mockedReadCached.mockResolvedValue('<p>sauvé</p>');
+    });
+
+    it('shows the control for an appended chapter with a saved translation', async () => {
+      const { result, rerender } = renderWith({
+        documentChapter: chapter,
+        activeChapter: chapter,
+        html: ORIGINAL,
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.translation.translationAvailable).toBe(false);
+
+      rerender({
+        documentChapter: chapter,
+        activeChapter: appended,
+        html: ORIGINAL,
+        activeOriginalMissing: true,
+      });
+      await waitFor(() =>
+        expect(result.current.translation.translationAvailable).toBe(true),
+      );
+      expect(result.current.translation.showTranslation).toBe(true);
+    });
+
+    it('opens the saved translation of the appended chapter on a tap', async () => {
+      const { result, rerender } = renderWith({
+        documentChapter: chapter,
+        activeChapter: appended,
+        html: ORIGINAL,
+      });
+      await waitFor(() =>
+        expect(result.current.translation.translationAvailable).toBe(true),
+      );
+      await act(async () => result.current.translation.toggleTranslation());
+
+      rerender({
+        documentChapter: appended,
+        activeChapter: appended,
+        html: '<p>chapter two</p>',
+      });
+
+      await waitFor(() =>
+        expect(result.current.displayedHtml).toBe('<p>sauvé</p>'),
+      );
+      expect(mockedTranslate).not.toHaveBeenCalled();
+    });
+  });
+
+  it('does not open a saved translation by itself without a usable provider', async () => {
+    setNovelSettings({ autoTranslate: true });
+    setProviderRequiresKey(true);
+    mockedHasApiKey.mockResolvedValue(false);
+    mockedHasSaved.mockResolvedValue(true);
+
+    const { result } = render();
+    await waitFor(() =>
+      expect(result.current.translation.translationAvailable).toBe(true),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockedReadCached).not.toHaveBeenCalled();
+    expect(result.current.displayedHtml).toBe(ORIGINAL);
+  });
+
   it('does not swap in a translation that finishes after the reader scrolled on', async () => {
     let finish: (
       value: Awaited<ReturnType<typeof translateChapter>>,
@@ -793,11 +868,14 @@ describe('when the original could not be loaded', () => {
 
   it('never translates the translation', async () => {
     setNovelSettings({ autoTranslate: true });
-    renderSavedOnly();
+    const { result } = renderSavedOnly();
     await act(async () => {
       await Promise.resolve();
     });
+    expect(mockedReadCached).not.toHaveBeenCalled();
     expect(mockedTranslate).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(result.current.translation.translating).toBe(false);
   });
 });
 
