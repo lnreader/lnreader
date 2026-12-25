@@ -17,8 +17,10 @@ const modelLanguage = (code: string) => {
   return language === 'fil' ? 'tl' : language;
 };
 
-export const identifySourceLanguage = async (text: string): Promise<string> => {
-  const language = modelLanguage(await NativeTranslator.identifyLanguage(text));
+const detectLanguage = async (text: string) =>
+  modelLanguage(await NativeTranslator.identifyLanguage(text));
+
+const requireTranslatable = (language: string): string => {
   if (language === UNKNOWN_LANGUAGE) {
     throw new TranslationError(
       'config',
@@ -34,6 +36,33 @@ export const identifySourceLanguage = async (text: string): Promise<string> => {
     );
   }
   return language;
+};
+
+export const identifySourceLanguage = async (text: string): Promise<string> =>
+  requireTranslatable(await detectLanguage(text));
+
+/** One translator's note must not decide the language of a whole chapter. */
+const SAMPLED_PARAGRAPHS = 5;
+
+/**
+ * The engine reads only the first 200 characters it is given, so each of the
+ * longest paragraphs is identified by itself and the commonest answer wins. A
+ * tie goes to the longer paragraph.
+ */
+export const identifyChapterLanguage = async (
+  paragraphs: readonly string[],
+): Promise<string> => {
+  const longest = [...paragraphs]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, SAMPLED_PARAGRAPHS);
+  const votes = new Map<string, number>();
+  for (const language of await Promise.all(longest.map(detectLanguage))) {
+    if (language !== UNKNOWN_LANGUAGE) {
+      votes.set(language, (votes.get(language) ?? 0) + 1);
+    }
+  }
+  const [winner] = [...votes].sort((a, b) => b[1] - a[1]);
+  return requireTranslatable(winner?.[0] ?? UNKNOWN_LANGUAGE);
 };
 
 /** Languages among `languages` whose model still has to be downloaded. */

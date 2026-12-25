@@ -219,6 +219,7 @@ describe('translateNovelChapters', () => {
     expect(JSON.parse(updateCheckpoint.mock.calls[0][0])).toEqual({
       nextIndex: 1,
       failures: [],
+      skipped: 0,
     });
     expect(JSON.parse(updateCheckpoint.mock.calls[1][0]).nextIndex).toBe(2);
   });
@@ -332,11 +333,39 @@ describe('failure warnings', () => {
   });
 });
 
+describe('chapters already in the target language', () => {
+  const inTarget = { ...okResult, totalChunks: 0, inTargetLanguage: true };
+  const lastMeta = () =>
+    setMeta.mock.calls.reduce((meta, [transform]) => transform(meta), {});
+
+  it('are reported as skipped, with the reason, and do not fail', async () => {
+    mockedTranslate.mockResolvedValueOnce(inTarget);
+
+    await run();
+
+    expect(postWarning).not.toHaveBeenCalled();
+    expect(lastMeta().completionText).toBe(
+      'Skipped 1 chapter that already appears to be in 日本語',
+    );
+  });
+
+  it('stay counted when the run is resumed', async () => {
+    mockedTranslate.mockResolvedValue(inTarget);
+
+    await run(JSON.stringify({ nextIndex: 1, failures: [], skipped: 1 }));
+
+    expect(lastMeta().completionText).toBe(
+      'Skipped 2 chapters that already appear to be in 日本語',
+    );
+  });
+});
+
 describe('parseTranslationCheckpoint', () => {
   it('starts from zero with no checkpoint', () => {
     expect(parseTranslationCheckpoint(undefined, 5)).toEqual({
       nextIndex: 0,
       failures: [],
+      skipped: 0,
     });
   });
 
@@ -346,7 +375,7 @@ describe('parseTranslationCheckpoint', () => {
         JSON.stringify({ nextIndex: 2, failures: ['a'] }),
         5,
       ),
-    ).toEqual({ nextIndex: 2, failures: ['a'] });
+    ).toEqual({ nextIndex: 2, failures: ['a'], skipped: 0 });
   });
 
   it('clamps an index past the end of a shorter chapter list', () => {
@@ -359,6 +388,7 @@ describe('parseTranslationCheckpoint', () => {
     expect(parseTranslationCheckpoint('not json', 5)).toEqual({
       nextIndex: 0,
       failures: [],
+      skipped: 0,
     });
     expect(
       parseTranslationCheckpoint(JSON.stringify({ nextIndex: 'x' }), 5),

@@ -26,6 +26,7 @@ import type {
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
 
+import { languageLabel } from './languages';
 import { configForOrigin } from './readiness';
 import { hasTranslatedChapter } from './storage';
 import { translateChapter } from './translateChapter';
@@ -129,6 +130,7 @@ export const translateNovelChapters = async (
     chapters.length,
   );
   const failures = [...checkpoint.failures];
+  let { skipped } = checkpoint;
 
   for (let index = checkpoint.nextIndex; index < chapters.length; index++) {
     const chapter = chapters[index];
@@ -178,7 +180,9 @@ export const translateNovelChapters = async (
           maxParallel: settings.maxParallelTranslations,
         });
 
-        if (!result.complete && !result.empty) {
+        if (result.inTargetLanguage) {
+          skipped += 1;
+        } else if (!result.complete && !result.empty) {
           recordFailure(
             `${chapter.chapterName}: ${result.failures.length}/${result.totalChunks} sections failed`,
           );
@@ -205,7 +209,7 @@ export const translateNovelChapters = async (
     }
 
     await context.updateCheckpoint(
-      JSON.stringify({ nextIndex: index + 1, failures }),
+      JSON.stringify({ nextIndex: index + 1, failures, skipped }),
     );
     if (firstFailure !== undefined) {
       await context.postWarning(
@@ -215,10 +219,21 @@ export const translateNovelChapters = async (
     }
   }
 
+  const skippedText = skipped
+    ? getString('translation.bulkSkipped', {
+        count: skipped,
+        language: languageLabel(targetLang),
+      })
+    : undefined;
+
   setMeta(meta => ({
     ...meta,
     progress: 1,
     isRunning: false,
+    ...(skippedText && {
+      progressText: skippedText,
+      completionText: skippedText,
+    }),
   }));
 
   if (failures.length) {
@@ -226,7 +241,9 @@ export const translateNovelChapters = async (
       getString('translation.bulkFailures', {
         failed: failures.length,
         total: chapters.length,
-      }) + `: ${failures.join('; ')}`,
+      }) +
+        `: ${failures.join('; ')}` +
+        (skippedText ? `. ${skippedText}` : ''),
     );
   }
 };

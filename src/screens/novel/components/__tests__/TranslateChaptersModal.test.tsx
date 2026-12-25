@@ -46,6 +46,11 @@ jest.mock('@hooks/persisted/useNovelTranslationSettings', () => ({
   useNovelTranslationSettings: jest.fn(),
 }));
 jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
+// sanitize-html ships ES modules that Jest can't load.
+jest.mock('@screens/reader/utils/sanitizeChapterText', () => ({
+  sanitizeChapterText: (_p: string, _n: string, _c: string, html: string) =>
+    html,
+}));
 jest.mock('@plugins/pluginManager', () => ({ getPlugin: () => undefined }));
 // @test-utils imports NovelContext, whose library context reaches the real
 // background task queue and its native module.
@@ -169,5 +174,25 @@ describe('TranslateChaptersModal', () => {
     fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
 
     await screen.findByText(/not downloaded: 日本語/);
+  });
+
+  it('is not put off by a chapter that opens with a short heading', async () => {
+    downloadedModels('ja');
+    jest.mocked(getChaptersByIds).mockResolvedValue([chapter(1, 0, true)]);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValue('<h1>***</h1><p>吾輩は猫である。名前はまだ無い。</p>');
+    // The engine reads only the start of what it is given.
+    jest
+      .mocked(NativeTranslator.identifyLanguage)
+      .mockImplementation(async text =>
+        text.startsWith('***') ? 'und' : 'ja',
+      );
+
+    open();
+    fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
+
+    fireEvent.press(await screen.findByText('Translate with Google'));
+    await waitFor(() => expect(onQueued).toHaveBeenCalled());
   });
 });

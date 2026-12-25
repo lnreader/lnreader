@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import useChapterTranslation from '../useChapterTranslation';
+import { showToast } from '@utils/showToast';
 import {
   getTranslationProvider,
   hasApiKey,
@@ -17,6 +18,7 @@ jest.mock('@services/translation', () => ({
   getTranslationProvider: jest.fn(),
   hasApiKey: jest.fn(),
   hasSavedTranslation: jest.fn(),
+  languageLabel: (code: string) => code,
   readSavedTranslation: jest.fn(),
   translateChapter: jest.fn(),
 }));
@@ -773,5 +775,33 @@ describe('when the original could not be loaded', () => {
       await Promise.resolve();
     });
     expect(mockedTranslate).not.toHaveBeenCalled();
+  });
+});
+
+describe('a chapter already in the target language', () => {
+  it('keeps the original, says why and does not retry by itself', async () => {
+    setNovelSettings({ autoTranslate: true });
+    mockedTranslate.mockResolvedValue({
+      ...okResult(ORIGINAL),
+      inTargetLanguage: true,
+    });
+
+    const { result } = renderWith({
+      documentChapter: chapter,
+      activeChapter: chapter,
+      html: ORIGINAL,
+    });
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        'This chapter already appears to be in fr',
+      ),
+    );
+    await waitFor(() =>
+      expect(result.current.translation.translating).toBe(false),
+    );
+    expect(result.current.translation.showTranslation).toBe(false);
+    expect(result.current.displayedHtml).toBe(ORIGINAL);
+    expect(mockedTranslate).toHaveBeenCalledTimes(1);
   });
 });

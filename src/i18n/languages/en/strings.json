@@ -1065,6 +1065,11 @@
     "nothingToTranslate": "Nothing to translate in this chapter",
     "partialFailure": "%{failed} of %{total} sections failed to translate. Turn translation off and on again to retry.",
     "bulkFailures": "%{failed} of %{total} chapters failed to translate",
+    "bulkSkipped": {
+      "one": "Skipped %{count} chapter that already appears to be in %{language}",
+      "other": "Skipped %{count} chapters that already appear to be in %{language}"
+    },
+    "alreadyInLanguage": "This chapter already appears to be in %{language}",
     "offline": "Translated offline",
     "online": "Translated online",
     "offlineAndOnline": "Translated offline and online",

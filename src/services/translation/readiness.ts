@@ -7,7 +7,7 @@ import NativeTranslator from '@modules/native-translator';
 import { getString } from '@i18n/translations';
 
 import {
-  identifySourceLanguage,
+  identifyChapterLanguage,
   missingModels,
   missingModelsMessage,
 } from './onDeviceModels';
@@ -54,11 +54,11 @@ const onlineProblem = async (
 
 const offlineProblem = async (
   targetLang: string,
-  sampleText: string | undefined,
+  sample: readonly string[] | undefined,
 ): Promise<string | undefined> => {
-  if (sampleText) {
+  if (sample?.length) {
     try {
-      const source = await identifySourceLanguage(sampleText);
+      const source = await identifyChapterLanguage(sample);
       const missing =
         source === targetLang ? [] : await missingModels(source, targetLang);
       return missing.length ? missingModelsMessage(missing) : undefined;
@@ -84,15 +84,15 @@ const offlineProblem = async (
 
 /**
  * What is missing, as a sentence for the reader, or undefined when ready.
- * `sampleText` is text of a chapter to translate, when it is on the device;
+ * `sample` is the paragraphs of a chapter to translate, when it is on the device;
  * with it the check covers the model of the chapter's own language too.
  */
 export const translationProblem = (
   origin: TranslationOrigin,
   providers: ConfiguredProviders,
   targetLang: string,
-  sampleText?: string,
+  sample?: readonly string[],
 ): Promise<string | undefined> =>
   origin === 'offline'
-    ? offlineProblem(targetLang, sampleText)
+    ? offlineProblem(targetLang, sample)
     : onlineProblem(configForOrigin(providers, 'online'));

@@ -19,6 +19,7 @@ import {
   getTranslationProvider,
   hasApiKey,
   hasSavedTranslation,
+  languageLabel,
   providerOrigin,
   readSavedTranslation,
   translateChapter,
@@ -276,6 +277,16 @@ export default function useChapterTranslation(
 
         if (result.empty) {
           showToast(getString('translation.nothingToTranslate'));
+          return;
+        }
+
+        // The attempt stays recorded, or auto-translate would ask again.
+        if (result.inTargetLanguage) {
+          showToast(
+            getString('translation.alreadyInLanguage', {
+              language: languageLabel(targetLang),
+            }),
+          );
           return;
         }
 

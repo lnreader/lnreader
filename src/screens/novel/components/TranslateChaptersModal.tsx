@@ -11,6 +11,8 @@ import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings'
 import { getString } from '@i18n/translations';
 import NativeFile from '@modules/native-file';
 import type { NovelScreenProps } from '@navigators/types';
+import { isEmptyChapterHtml } from '@screens/reader/utils/emptyChapter';
+import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { PROVIDER_LABELS } from '@screens/settings/SettingsTranslationScreen/providerMeta';
 import { backgroundTasks } from '@services/backgroundTasks';
 import {
@@ -27,9 +29,6 @@ import { showToast } from '@utils/showToast';
 
 const ORIGINS: TranslationOrigin[] = ['offline', 'online'];
 
-/** Enough to recognise a language without parsing a whole chapter's worth. */
-const SAMPLE_LENGTH = 1000;
-
 const inReadingOrder = (chapters: ChapterInfo[]) =>
   [...chapters].sort(
     (a, b) =>
@@ -37,25 +36,33 @@ const inReadingOrder = (chapters: ChapterInfo[]) =>
       (a.position ?? 0) - (b.position ?? 0),
   );
 
-/** Text of the first selected chapter that is on the device, if any is. */
+/**
+ * Paragraphs of the first selected chapter that is on the device, if any is,
+ * as the translation job would see them.
+ */
 const readSample = async (
   novel: NovelInfo,
   chapters: ChapterInfo[],
-): Promise<string | undefined> => {
+): Promise<string[] | undefined> => {
   const chapter = chapters.find(({ isDownloaded }) => isDownloaded);
   if (!chapter) {
     return undefined;
   }
   try {
-    const html = await NativeFile.readFile(
+    const raw = await NativeFile.readFile(
       `${chapterFolderPath({
         pluginId: novel.pluginId,
         novelId: novel.id,
         chapterId: chapter.id,
       })}/index.html`,
     );
-    const text = segmentHtml(html).segments.join('\n').slice(0, SAMPLE_LENGTH);
-    return text || undefined;
+    const html = sanitizeChapterText(
+      novel.pluginId,
+      novel.name,
+      chapter.name,
+      raw,
+    );
+    return isEmptyChapterHtml(html) ? undefined : segmentHtml(html).segments;
   } catch {
     return undefined;
   }

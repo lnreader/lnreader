@@ -904,6 +904,9 @@ export interface StringMap {
   'translation.nothingToTranslate': 'string';
   'translation.partialFailure': 'string';
   'translation.bulkFailures': 'string';
+  'translation.bulkSkipped.one': 'string';
+  'translation.bulkSkipped.other': 'string';
+  'translation.alreadyInLanguage': 'string';
   'translation.offline': 'string';
   'translation.online': 'string';
   'translation.offlineAndOnline': 'string';

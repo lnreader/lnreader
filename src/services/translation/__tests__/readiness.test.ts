@@ -39,7 +39,7 @@ describe('configForOrigin', () => {
 });
 
 describe('offline', () => {
-  const problem = (targetLang: string, sample?: string) =>
+  const problem = (targetLang: string, sample?: string[]) =>
     translationProblem('offline', { config: libre }, targetLang, sample);
 
   it('says when there are no models at all', async () => {
@@ -54,7 +54,7 @@ describe('offline', () => {
   it('names the missing model of the chapter itself when its text is at hand', async () => {
     downloaded('ko');
     identified('ja');
-    expect(await problem('en', '吾輩は猫である。')).toMatch(
+    expect(await problem('en', ['吾輩は猫である。'])).toMatch(
       /not downloaded: 日本語/,
     );
   });
@@ -62,20 +62,20 @@ describe('offline', () => {
   it('is ready when both models are there', async () => {
     downloaded('ja', 'fr');
     identified('ja');
-    expect(await problem('fr', '吾輩は猫である。')).toBeUndefined();
+    expect(await problem('fr', ['吾輩は猫である。'])).toBeUndefined();
     expect(await problem('fr')).toBeUndefined();
   });
 
   it('treats a script variant as its language', async () => {
     downloaded('zh');
     identified('zh-Latn');
-    expect(await problem('en', 'nǐ hǎo')).toBeUndefined();
+    expect(await problem('en', ['nǐ hǎo'])).toBeUndefined();
   });
 
   it('says when the language cannot be recognised', async () => {
     downloaded('ko');
     identified('und');
-    expect(await problem('en', '***')).toMatch(/could not be recognised/);
+    expect(await problem('en', ['***'])).toMatch(/could not be recognised/);
   });
 });
 

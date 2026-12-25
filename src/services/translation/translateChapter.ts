@@ -23,7 +23,11 @@ import {
   type TranslationChunk,
 } from './chunking';
 import { segmentHtml } from './htmlSegments';
-import { identifySourceLanguage } from './onDeviceModels';
+import {
+  identifyChapterLanguage,
+  missingModels,
+  missingModelsMessage,
+} from './onDeviceModels';
 import { getTranslationProvider } from './providers';
 import { getApiKey } from './secureStorage';
 import { writeTranslatedChapter, type ChapterLocation } from './storage';
@@ -69,6 +73,8 @@ export interface TranslateChapterResult {
   complete: boolean;
   /** True when nothing in the document needed translating. */
   empty: boolean;
+  /** Set when the chapter is already in the target language. */
+  inTargetLanguage?: boolean;
 }
 
 /**
@@ -162,16 +168,29 @@ export const translateChapterHtml = async ({
   }
 
   // Detected once for the chapter: a chunk may hold only a line or two, too
-  // little to recognise. The engine looks at the first 200 characters, so the
-  // longest paragraph tells more than the chapter's opening does.
+  // little to recognise.
   const source =
     onDevice && sourceLang === 'auto'
-      ? await identifySourceLanguage(
-          segments.reduce((longest, text) =>
-            text.length > longest.length ? text : longest,
-          ),
-        )
+      ? await identifyChapterLanguage(segments)
       : sourceLang;
+
+  if (onDevice) {
+    if (source === targetLang) {
+      return {
+        html,
+        totalChunks: 0,
+        failures: [],
+        complete: true,
+        empty: false,
+        inTargetLanguage: true,
+      };
+    }
+    // Inside a chunk this would be absorbed as a failure that no retry fixes.
+    const missing = await missingModels(source, targetLang);
+    if (missing.length) {
+      throw new TranslationError('config', missingModelsMessage(missing));
+    }
+  }
 
   const chunks = splitIntoChunks(segments, chunkSize);
   const pending = onlyChunks
@@ -268,7 +287,7 @@ export const translateChapterHtml = async ({
 
   return {
     html:
-      onDevice && source !== targetLang && failures.length < pending.length
+      onDevice && failures.length < pending.length
         ? withOfflineAttribution(translatedHtml)
         : translatedHtml,
     totalChunks: chunks.length,
@@ -293,7 +312,7 @@ export const translateChapter = async (
 ): Promise<TranslateChapterResult> => {
   const result = await translateChapterHtml(options);
 
-  if (result.complete && !result.empty) {
+  if (result.complete && !result.empty && !result.inTargetLanguage) {
     await writeTranslatedChapter(
       location,
       options.targetLang,

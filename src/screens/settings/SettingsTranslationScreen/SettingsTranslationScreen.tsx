@@ -190,9 +190,12 @@ const SettingsTranslationScreen = ({
 
   const downloadedModels = useOfflineModels(state => state.downloaded);
   useEffect(() => {
-    // The row still opens the models screen, which reports the failure.
-    refreshOfflineModels().catch(() => {});
-  }, []);
+    // Asking starts ML Kit, which someone who translates online must not do.
+    if (!online) {
+      // The row still opens the models screen, which reports the failure.
+      refreshOfflineModels().catch(() => {});
+    }
+  }, [online]);
 
   const clearTranslations = useCallback(async () => {
     const removed = await deleteAllTranslations();

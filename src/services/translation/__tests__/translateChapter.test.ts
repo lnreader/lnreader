@@ -331,6 +331,9 @@ describe('translateChapter caching', () => {
   it('saves a translation made on the device as offline, with the badge', async () => {
     installProvider(upperBatch);
     jest.mocked(NativeTranslator.identifyLanguage).mockResolvedValue('ko');
+    jest
+      .mocked(NativeTranslator.getDownloadedModels)
+      .mockResolvedValue(['en', 'ko', 'fr']);
 
     const result = await translateChapter(location, {
       html: `<p>src</p><p>the longest paragraph</p>`,
@@ -351,8 +354,7 @@ describe('translateChapter caching', () => {
     expect(result.html.match(/class="translation-attribution"/g)).toHaveLength(
       1,
     );
-    // Recognised once, from the paragraph that says most.
-    expect(NativeTranslator.identifyLanguage).toHaveBeenCalledTimes(1);
+    // The paragraph that says most is heard on its own.
     expect(NativeTranslator.identifyLanguage).toHaveBeenCalledWith(
       'the longest paragraph',
     );
@@ -397,5 +399,57 @@ describe('translateChapter caching', () => {
     expect(result.complete).toBe(false);
     expect(result.html).toContain('SRC0');
     expect(writeTranslatedChapter).not.toHaveBeenCalled();
+  });
+});
+
+describe('translating a chapter on the device', () => {
+  const location = { pluginId: 'plug', novelId: 1, chapterId: 7 };
+  const note = 'A long note from the translator about this week of releases';
+  const run = (html: string, targetLang = 'en') =>
+    translateChapter(location, {
+      html,
+      config: { provider: 'ondevice' },
+      targetLang,
+    });
+
+  beforeEach(() => {
+    jest.mocked(writeTranslatedChapter).mockClear();
+    installProvider(upperBatch);
+    jest
+      .mocked(NativeTranslator.identifyLanguage)
+      .mockImplementation(async text => (text === note ? 'en' : 'ko'));
+    jest
+      .mocked(NativeTranslator.getDownloadedModels)
+      .mockResolvedValue(['en', 'ko']);
+  });
+
+  it('fails as a whole, naming the model that is not downloaded', async () => {
+    jest.mocked(NativeTranslator.getDownloadedModels).mockResolvedValue(['en']);
+
+    await expect(run('<p>나는 고양이</p>')).rejects.toMatchObject({
+      kind: 'config',
+      message: expect.stringContaining('한국어'),
+    });
+    expect(writeTranslatedChapter).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing for a chapter already in the target language', async () => {
+    const result = await run(`<p>${note}</p>`);
+
+    expect(result.inTargetLanguage).toBe(true);
+    expect(upperBatch).not.toHaveBeenCalled();
+    expect(writeTranslatedChapter).not.toHaveBeenCalled();
+  });
+
+  it('is not misled by one long note in another language', async () => {
+    const result = await run(
+      `<p>${note}</p><p>나는 고양이</p><p>이름은 아직 없다</p>`,
+    );
+
+    expect(result.inTargetLanguage).toBeUndefined();
+    expect(upperBatch).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ sourceLang: 'ko' }),
+    );
   });
 });
