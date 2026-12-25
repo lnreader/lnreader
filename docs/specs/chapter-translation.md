@@ -227,7 +227,9 @@ respecting the rate-limiting settings in [§6.5](#65-rate-limiting--batching-con
 It opens a dialog where the reader chooses offline or online for this run, which
 does not change the provider set in settings. A kind that isn't set up can't be
 started, and the dialog says what is missing: no provider, no API key, or the
-languages whose model still has to be downloaded. The run is the same
+languages whose model still has to be downloaded. "Translate all" makes the
+same check, and an offline run checks its models again when it starts, before
+fetching anything. The run is the same
 `TRANSLATE_NOVEL` task, limited to the chosen chapters. Like the rest of the
 translation controls, the action exists only while translation is on.
 
@@ -344,8 +346,9 @@ default) or to leave them out. The finished task repeats the numbers.
   use, not with the app.
 
 The badge is part of the saved translation, at the top of the document, so the
-reader and an exported book show it alike. Only `attribution.ts`, the provider
-and the native module know about Google, so another engine can replace it.
+reader and an exported book show it alike. Only `attribution.ts`, the provider,
+the native module and the EPUB exporter's `TranslationBadge.hpp` (its copy of the
+badge image) know about Google, so another engine can replace it.
 
 ## 7. Non-Functional Requirements
 
