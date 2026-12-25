@@ -303,8 +303,9 @@ A "Clear all translations" action in settings removes cached translated content
 A chapter with a saved translation into the novel's target language says so in
 its row: translated offline, online, or both. The files are the only record.
 One native call looks up the whole novel off the main thread, when the list gains
-focus and when a translation task progresses. Drawing a row never touches the
-disk. With translation off nothing is looked up and the rows are as before.
+focus, when a translation task progresses and when downloads are deleted. Drawing
+a row never touches the disk. With translation off nothing is looked up and the
+rows are as before.
 
 ### 6.8 EPUB export
 

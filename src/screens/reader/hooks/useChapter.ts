@@ -276,8 +276,8 @@ export default function useChapter(
         if (!isEmptyChapterHtml(original)) {
           return { html: original, originalMissing: false };
         }
-      } catch (error) {
-        loadError = error;
+      } catch (cause) {
+        loadError = cause;
       }
 
       const html = await loadSavedTranslation(novel, chap);
