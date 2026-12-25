@@ -63,10 +63,9 @@ const offlineProblem = async (
         source === targetLang ? [] : await missingModels(source, targetLang);
       return missing.length ? missingModelsMessage(missing) : undefined;
     } catch (error) {
-      if (error instanceof TranslationError) {
-        return error.message;
+      if (!(error instanceof TranslationError)) {
+        throw error;
       }
-      throw error;
     }
   }
 

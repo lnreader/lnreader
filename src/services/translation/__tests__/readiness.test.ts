@@ -72,10 +72,18 @@ describe('offline', () => {
     expect(await problem('en', ['nǐ hǎo'])).toBeUndefined();
   });
 
-  it('says when the language cannot be recognised', async () => {
-    downloaded('ko');
+  it.each(['und', 'haw'])(
+    'leaves a chapter in the %s language to the run',
+    async language => {
+      downloaded('ko');
+      identified(language);
+      expect(await problem('en', ['***'])).toBeUndefined();
+    },
+  );
+
+  it('still wants the target model when the language is unknown', async () => {
     identified('und');
-    expect(await problem('en', ['***'])).toMatch(/could not be recognised/);
+    expect(await problem('fr', ['***'])).toMatch(/not downloaded: Français/);
   });
 });
 

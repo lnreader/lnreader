@@ -124,6 +124,7 @@ beforeEach(() => {
   jest
     .mocked(getChaptersByIds)
     .mockResolvedValue([chapter(2, 1), chapter(1, 0)]);
+  jest.mocked(NativeFile.exists).mockResolvedValue(false);
   downloadedModels();
 });
 
@@ -174,6 +175,47 @@ describe('TranslateChaptersModal', () => {
     fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
 
     await screen.findByText(/not downloaded: 日本語/);
+  });
+
+  const twoChapters = () => {
+    jest
+      .mocked(getChaptersByIds)
+      .mockResolvedValue([chapter(1, 0, true), chapter(2, 1, true)]);
+    jest
+      .mocked(NativeFile.readFile)
+      .mockImplementation(async path =>
+        path.includes('/1/index.html') ? '<p>first</p>' : '<p>second</p>',
+      );
+  };
+
+  const startOffline = async () => {
+    open();
+    fireEvent.press(screen.getByRole('radio', { name: /^Offline/ }));
+    fireEvent.press(await screen.findByText('Translate with Google'));
+    await waitFor(() => expect(onQueued).toHaveBeenCalled());
+  };
+
+  it('queues the run although the first chapter is unrecognised', async () => {
+    downloadedModels('ja');
+    twoChapters();
+    jest.mocked(NativeTranslator.identifyLanguage).mockResolvedValue('und');
+
+    await startOffline();
+    expect(queuedTask().data.chapters).toHaveLength(2);
+  });
+
+  it('checks the first chapter that still needs translating', async () => {
+    downloadedModels('ja');
+    twoChapters();
+    jest
+      .mocked(NativeFile.exists)
+      .mockImplementation(async path => path.includes('/1/'));
+    // The model of the translated chapter's language has since been deleted.
+    jest
+      .mocked(NativeTranslator.identifyLanguage)
+      .mockImplementation(async text => (text === 'first' ? 'ko' : 'ja'));
+
+    await startOffline();
   });
 
   it('is not put off by a chapter that opens with a short heading', async () => {

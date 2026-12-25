@@ -18,6 +18,7 @@ import { backgroundTasks } from '@services/backgroundTasks';
 import {
   chapterFolderPath,
   configForOrigin,
+  hasTranslatedChapter,
   languageLabel,
   providerOrigin,
   segmentHtml,
@@ -37,14 +38,40 @@ const inReadingOrder = (chapters: ChapterInfo[]) =>
   );
 
 /**
- * Paragraphs of the first selected chapter that is on the device, if any is,
- * as the translation job would see them.
+ * The chapter on the device to check an offline run with: the first that still
+ * needs translating, or the first of all when every one is translated already.
  */
+const findSampleChapter = async (
+  novel: NovelInfo,
+  chapters: ChapterInfo[],
+  targetLang: string,
+): Promise<ChapterInfo | undefined> => {
+  let pending = false;
+  for (const chapter of chapters) {
+    const translated = await hasTranslatedChapter(
+      { pluginId: novel.pluginId, novelId: novel.id, chapterId: chapter.id },
+      targetLang,
+      'offline',
+    );
+    if (!translated) {
+      if (chapter.isDownloaded) {
+        return chapter;
+      }
+      pending = true;
+    }
+  }
+  return pending
+    ? undefined
+    : chapters.find(({ isDownloaded }) => isDownloaded);
+};
+
+/** Its paragraphs, as the translation job would see them. */
 const readSample = async (
   novel: NovelInfo,
   chapters: ChapterInfo[],
+  targetLang: string,
 ): Promise<string[] | undefined> => {
-  const chapter = chapters.find(({ isDownloaded }) => isDownloaded);
+  const chapter = await findSampleChapter(novel, chapters, targetLang);
   if (!chapter) {
     return undefined;
   }
@@ -109,6 +136,7 @@ const TranslateChaptersModal = ({
           ? await readSample(
               novel,
               inReadingOrder(await getChaptersByIds(chapterIds)),
+              targetLang,
             )
           : undefined;
       return translationProblem(
