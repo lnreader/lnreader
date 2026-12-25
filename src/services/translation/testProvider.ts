@@ -8,9 +8,11 @@
  * translation still failed.
  */
 import { getTranslationProvider } from './providers';
+import { translationProblem } from './readiness';
 import { getApiKey } from './secureStorage';
 import {
   TranslationError,
+  providerOrigin,
   type SourceLanguage,
   type TranslationConfig,
 } from './types';
@@ -55,6 +57,19 @@ export const testProvider = async (
   const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
 
   try {
+    // The engine hands back text already in the target language untouched,
+    // so the phrase alone can't show that any model is there.
+    if (providerOrigin(config.provider) === 'offline') {
+      const problem = await translationProblem(
+        'offline',
+        { config },
+        targetLang,
+      );
+      if (problem) {
+        return { ok: false, kind: 'config', message: problem };
+      }
+    }
+
     const [translated] = await provider.translateBatch([TEST_PHRASE], {
       config,
       apiKey,

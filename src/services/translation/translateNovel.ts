@@ -20,6 +20,7 @@ import {
 import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { NOVEL_STORAGE } from '@utils/Storages';
 import { sleep } from '@utils/sleep';
+import { getChapterDownloadCooldownMs } from '@hooks/persisted/useSettings';
 import { getTranslationSettings } from '@hooks/persisted/useTranslationSettings';
 import type {
   BackgroundTaskExecutionContext,
@@ -77,6 +78,7 @@ const loadChapterHtml = async (
   novelId: number,
   novelName: string,
   chapter: TranslateNovelChapter,
+  onFetch: () => void,
 ): Promise<string> => {
   const filePath = `${NOVEL_STORAGE}/${pluginId}/${novelId}/${chapter.chapterId}/index.html`;
 
@@ -84,6 +86,7 @@ const loadChapterHtml = async (
   try {
     raw = await NativeFile.readFile(filePath);
   } catch {
+    onFetch();
     raw = await fetchChapter(pluginId, chapter.chapterPath);
   }
 
@@ -135,6 +138,8 @@ export const translateNovelChapters = async (
   for (let index = checkpoint.nextIndex; index < chapters.length; index++) {
     const chapter = chapters[index];
     let firstFailure: string | undefined;
+    let fetched = false;
+    let translated = false;
     /**
      * Same convention as `downloadChapters`: the first failure of a run is
      * surfaced as a warning notification immediately, rather than leaving the
@@ -167,6 +172,9 @@ export const translateNovelChapters = async (
           novelId,
           novelName,
           chapter,
+          () => {
+            fetched = true;
+          },
         );
 
         const result = await translateChapter(location, {
@@ -179,6 +187,7 @@ export const translateNovelChapters = async (
           requestTimeoutMs: settings.requestTimeoutMs,
           maxParallel: settings.maxParallelTranslations,
         });
+        translated = true;
 
         if (result.inTargetLanguage) {
           skipped += 1;
@@ -186,16 +195,6 @@ export const translateNovelChapters = async (
           recordFailure(
             `${chapter.chapterName}: ${result.failures.length}/${result.totalChunks} sections failed`,
           );
-        }
-
-        // The orchestrator paces chunks within a chapter but not across
-        // chapters, so the same delay is applied between them.
-        if (
-          origin === 'online' &&
-          settings.requestDelayMs > 0 &&
-          index < chapters.length - 1
-        ) {
-          await sleep(settings.requestDelayMs);
         }
       }
     } catch (error) {
@@ -216,6 +215,19 @@ export const translateNovelChapters = async (
         getString('notifications.chapterTranslationFailed', { novelName }),
         firstFailure,
       );
+    }
+
+    // The orchestrator paces chunks within a chapter but not across chapters,
+    // and the source of a fetched chapter needs a pause as it does when
+    // downloading.
+    let pauseMs = 0;
+    if (origin === 'online') {
+      pauseMs = translated || fetched ? settings.requestDelayMs : 0;
+    } else if (fetched) {
+      pauseMs = getChapterDownloadCooldownMs();
+    }
+    if (pauseMs > 0 && index < chapters.length - 1) {
+      await sleep(pauseMs);
     }
   }
 

@@ -7,7 +7,12 @@ import { translateChapter } from '../translateChapter';
 import { fetchChapter } from '@services/plugin/fetch';
 import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { getTranslationSettings } from '@hooks/persisted/useTranslationSettings';
+import { sleep } from '@utils/sleep';
 
+jest.mock('@utils/sleep', () => ({ sleep: jest.fn() }));
+jest.mock('@hooks/persisted/useSettings', () => ({
+  getChapterDownloadCooldownMs: () => 1500,
+}));
 jest.mock('../storage', () => ({ hasTranslatedChapter: jest.fn() }));
 jest.mock('../translateChapter', () => ({ translateChapter: jest.fn() }));
 jest.mock('@services/plugin/fetch', () => ({ fetchChapter: jest.fn() }));
@@ -357,6 +362,31 @@ describe('chapters already in the target language', () => {
     expect(lastMeta().completionText).toBe(
       'Skipped 2 chapters that already appear to be in 日本語',
     );
+  });
+});
+
+describe('pauses between chapters', () => {
+  const offline = () =>
+    translateNovelChapters({ ...data, origin: 'offline' }, setMeta, {
+      updateCheckpoint,
+      postWarning,
+    });
+
+  it('follow a chapter fetched from the source, even if it then fails', async () => {
+    jest.mocked(NativeFile.readFile).mockRejectedValue(new Error('ENOENT'));
+    mockedFetchChapter.mockResolvedValue('<p>fetched</p>');
+    mockedTranslate.mockRejectedValue(new Error('boom'));
+
+    await expect(offline()).rejects.toThrow(/boom/);
+
+    // Two chapters, so one pause: none is owed after the last.
+    expect(jest.mocked(sleep).mock.calls).toEqual([[1500]]);
+  });
+
+  it('are not needed offline for chapters read from the device', async () => {
+    await offline();
+
+    expect(sleep).not.toHaveBeenCalled();
   });
 });
 
