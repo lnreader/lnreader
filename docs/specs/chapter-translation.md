@@ -322,8 +322,10 @@ default) or to leave them out. The finished task repeats the numbers.
   downloads a model (over Wi-Fi only, unless the reader allows mobile data),
   shows how much space it takes, and deletes it. English is built in. Any other
   pair of languages goes through English and needs both models.
-- **Pacing.** There is no server to protect, so the delay and the timeout do not
-  apply.
+- **Pacing.** The engine has no server to protect, so the request delay and the
+  timeout do not apply. A bulk run still pauses after each chapter fetched from
+  the source, for as long as downloads do. Chapters read from the device need no
+  pause.
 - **Source language.** It is recognised on the device, once per chapter. Each of
   the five longest paragraphs is identified by itself and the commonest answer
   wins, with a tie going to the longer paragraph. Paragraphs that can't be

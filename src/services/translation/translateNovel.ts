@@ -249,13 +249,12 @@ export const translateNovelChapters = async (
   }));
 
   if (failures.length) {
+    const report = `${getString('translation.bulkFailures', {
+      failed: failures.length,
+      total: chapters.length,
+    })}: ${failures.join('; ')}`;
     throw new Error(
-      getString('translation.bulkFailures', {
-        failed: failures.length,
-        total: chapters.length,
-      }) +
-        `: ${failures.join('; ')}` +
-        (skippedText ? `. ${skippedText}` : ''),
+      skippedText ? `${report.replace(/\.$/, '')}. ${skippedText}` : report,
     );
   }
 };
