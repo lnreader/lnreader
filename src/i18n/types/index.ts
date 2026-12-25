@@ -386,6 +386,8 @@ export interface StringMap {
   'webview.dataDeleted': 'string';
   'webview.siteCheckTitle': 'string';
   'webview.siteCheckHint': 'string';
+  'webview.enterUrl': 'string';
+  'webview.invalidUrl': 'string';
   'date.calendar.lastDay': 'string';
   'date.calendar.lastWeek': 'string';
   'date.calendar.nextDay': 'string';

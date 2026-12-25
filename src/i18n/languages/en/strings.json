@@ -436,7 +436,9 @@
     "clearData": "Clear WebView data",
     "dataDeleted": "WebView data cleared",
     "siteCheckTitle": "Site check",
-    "siteCheckHint": "%{site} wants to confirm you are human. Complete the check below; this page closes once the site opens."
+    "siteCheckHint": "%{site} wants to confirm you are human. Complete the check below; this page closes once the site opens.",
+    "enterUrl": "Enter address",
+    "invalidUrl": "Enter a valid http or https address"
   },
   "date": {
     "calendar": {
