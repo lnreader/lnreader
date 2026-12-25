@@ -124,7 +124,7 @@ beforeEach(() => {
   jest
     .mocked(getChaptersByIds)
     .mockResolvedValue([chapter(2, 1), chapter(1, 0)]);
-  jest.mocked(NativeFile.exists).mockResolvedValue(false);
+  jest.mocked(NativeFile.findInSubdirectories).mockResolvedValue([]);
   downloadedModels();
 });
 
@@ -208,8 +208,8 @@ describe('TranslateChaptersModal', () => {
     downloadedModels('ja');
     twoChapters();
     jest
-      .mocked(NativeFile.exists)
-      .mockImplementation(async path => path.includes('/1/'));
+      .mocked(NativeFile.findInSubdirectories)
+      .mockResolvedValue(['1/index.en.offline.html']);
     // The model of the translated chapter's language has since been deleted.
     jest
       .mocked(NativeTranslator.identifyLanguage)

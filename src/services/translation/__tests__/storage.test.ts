@@ -199,7 +199,7 @@ describe('deleteAllTranslations', () => {
       },
     );
 
-    await expect(deleteAllTranslations()).resolves.toBe(2);
+    await expect(deleteAllTranslations()).resolves.toBe(1);
 
     const unlinked = (NativeFile.unlink as jest.Mock).mock.calls.flat();
     expect(unlinked).toEqual([

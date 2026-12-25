@@ -154,7 +154,7 @@ export const isTranslationFile = (name: string): boolean =>
  *
  * Walks plugin → novel → chapter directories and unlinks only files matching
  * the translation pattern, so downloaded originals and images are untouched.
- * Returns the number of files removed. Unreadable directories are skipped
+ * Returns the number of chapters cleared. Unreadable directories are skipped
  * rather than aborting the sweep, so one bad folder can't strand the rest.
  */
 export const deleteAllTranslations = async (): Promise<number> => {
@@ -180,16 +180,20 @@ export const deleteAllTranslations = async (): Promise<number> => {
         if (!chapter.isDirectory) {
           continue;
         }
+        let cleared = false;
         for (const file of await safeReadDir(chapter.path)) {
           if (file.isDirectory || !isTranslationFile(file.name)) {
             continue;
           }
           try {
             await NativeFile.unlink(file.path);
-            removed += 1;
+            cleared = true;
           } catch {
             // Leave the count honest and keep sweeping.
           }
+        }
+        if (cleared) {
+          removed += 1;
         }
       }
     }

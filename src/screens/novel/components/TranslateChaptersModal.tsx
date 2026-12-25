@@ -18,8 +18,8 @@ import { backgroundTasks } from '@services/backgroundTasks';
 import {
   chapterFolderPath,
   configForOrigin,
-  hasTranslatedChapter,
   languageLabel,
+  listSavedTranslations,
   providerOrigin,
   segmentHtml,
   translationProblem,
@@ -46,23 +46,17 @@ const findSampleChapter = async (
   chapters: ChapterInfo[],
   targetLang: string,
 ): Promise<ChapterInfo | undefined> => {
-  let pending = false;
-  for (const chapter of chapters) {
-    const translated = await hasTranslatedChapter(
-      { pluginId: novel.pluginId, novelId: novel.id, chapterId: chapter.id },
-      targetLang,
-      'offline',
-    );
-    if (!translated) {
-      if (chapter.isDownloaded) {
-        return chapter;
-      }
-      pending = true;
-    }
-  }
-  return pending
-    ? undefined
-    : chapters.find(({ isDownloaded }) => isDownloaded);
+  const saved = await listSavedTranslations(
+    novel.pluginId,
+    novel.id,
+    targetLang,
+  );
+  const pending = chapters.filter(
+    ({ id }) => !saved.get(id)?.includes('offline'),
+  );
+  return (pending.length ? pending : chapters).find(
+    ({ isDownloaded }) => isDownloaded,
+  );
 };
 
 /** Its paragraphs, as the translation job would see them. */
