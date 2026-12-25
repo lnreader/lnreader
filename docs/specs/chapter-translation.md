@@ -528,7 +528,9 @@ rather than inventing structure.
 **option (c)**: the translate control is a sixth footer icon rendered only once
 a usable provider is configured. "Configured" is stricter than "enabled" — a
 provider needing an API key it does not have keeps the control hidden rather
-than showing a button that fails on tap. State lives in
+than showing a button that fails on tap. The exception is a chapter that
+already has a saved translation, which shows the control because reading it
+needs no provider. State lives in
 `screens/reader/hooks/useChapterTranslation.ts`, composed in `ChapterContext`
 so the `useChapter` loading pipeline is untouched.
 
@@ -569,7 +571,8 @@ Three details that matter:
 - **It sanitizes before translating.** The reader translates already-sanitized
   HTML and renders cached translations directly, so a task writing raw plugin
   HTML into the same cache would put unsanitized markup on screen.
-- **It skips chapters already translated** into the target language, so a re-run
+- **It skips chapters already translated** into the target language by the same
+  kind of engine (offline or online), so a re-run
   after a partial failure is cheap and a novel partly translated in the reader
   isn't paid for twice.
 - **Checkpointing is about money, not just time.** Resuming a killed run from
@@ -595,7 +598,7 @@ The rest of Phase 3:
   doesn't actually have.
 - **Clear all translations** is wired to the already-tested
   `deleteAllTranslations()` sweep, behind a confirmation dialog, and reports how
-  many files it removed.
+  many chapters it cleared.
 
 **§6.5's "Translation Queue" view needed no new UI.** `TRANSLATE_NOVEL` runs on
 the shared `BackgroundTaskQueue`, and the existing Task Queue screen renders
