@@ -119,6 +119,16 @@ const writeChapterList = async <T>(
 const isComparableText = (value: unknown) =>
   typeof value === 'string' && !/[\u0000\uD800-\uDFFF]/u.test(value);
 
+// One source listing as rows, so that the comparison and the write name its
+// columns the same way. The parameter is the JSON of the chapter rows.
+const chapterListing = `(
+  SELECT value ->> 'path' AS path, value ->> 'name' AS name,
+    value ->> 'releaseTime' AS releaseTime,
+    value ->> 'chapterNumber' AS chapterNumber, value ->> 'page' AS page,
+    value ->> 'position' AS position, value ->> 'scanlator' AS scanlator
+  FROM jsonb_each(?)
+) AS listing`;
+
 /** Apply one source listing and identify new paths in the same transaction. */
 const mergeChapterList = async (
   novelId: number,
@@ -143,21 +153,9 @@ const mergeChapterList = async (
     return null;
   }
 
-  const encode = (chapterRows: typeof rows) =>
-    JSON.stringify(
-      chapterRows.map(row => [
-        row.path,
-        row.name,
-        row.releaseTime,
-        row.chapterNumber,
-        row.page,
-        row.position,
-        row.scanlator,
-      ]),
-    );
   let payload: string;
   try {
-    payload = encode(rows);
+    payload = JSON.stringify(rows);
   } catch (error) {
     if (error instanceof RangeError) {
       return null;
@@ -166,20 +164,19 @@ const mergeChapterList = async (
   }
   return dbManager.writeRaw(async tx => {
     const deltaResult = await tx.execute(
-      `SELECT input.key AS position, stored.id,
-         stored.name IS NOT json_extract(input.value, '$[1]') AS renamed
-       FROM jsonb_each(?) AS input
+      `SELECT listing.position, stored.id, stored.name IS NOT listing.name AS renamed
+       FROM ${chapterListing}
        LEFT JOIN Chapter AS stored
-         ON stored.novelId = ? AND stored.path = json_extract(input.value, '$[0]')
+         ON stored.novelId = ? AND stored.path = listing.path
        WHERE stored.id IS NULL OR NOT (
-         stored.name IS json_extract(input.value, '$[1]')
-         AND stored.releaseTime IS COALESCE(NULLIF(json_extract(input.value, '$[2]'), ''), stored.releaseTime)
-         AND stored.chapterNumber IS json_extract(input.value, '$[3]')
-         AND stored.page IS json_extract(input.value, '$[4]')
-         AND stored.position IS json_extract(input.value, '$[5]')
-         AND stored.scanlator IS json_extract(input.value, '$[6]')
+         stored.name IS listing.name
+         AND stored.releaseTime IS COALESCE(NULLIF(listing.releaseTime, ''), stored.releaseTime)
+         AND stored.chapterNumber IS listing.chapterNumber
+         AND stored.page IS listing.page
+         AND stored.position IS listing.position
+         AND stored.scanlator IS listing.scanlator
        )
-       ORDER BY input.key`,
+       ORDER BY listing.position`,
       [payload, novelId],
     );
     const delta = deltaResult.rows.map(({ position, id, renamed }) => {
@@ -200,33 +197,31 @@ const mergeChapterList = async (
     const renamedIds = delta.flatMap(({ id, renamed }) =>
       id !== null && renamed === 1 ? [id] : [],
     );
-    const markRenames = async () => {
-      for (const ids of chunkChapterIds(renamedIds)) {
-        await tx.execute(
-          `UPDATE Chapter SET updatedTime = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-           WHERE id IN (${ids.map(() => '?').join(', ')})`,
-          ids,
-        );
-      }
-    };
-    if (renamedIds.length > 1) {
-      await withChapterUpdateTriggerSuspended(tx, async () => {
-        await markRenames();
-        await tx.execute(updateNovelChapterStatsById, [novelId]);
-      });
-    } else {
-      await markRenames();
+    // The trigger recounts the novel once per row, so replace it with one
+    // recount here, as withoutChapterUpdateTrigger does for its own transaction.
+    const recountOnce = renamedIds.length > 1;
+    if (recountOnce) {
+      await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_update');
+    }
+    for (const ids of chunkChapterIds(renamedIds)) {
+      await tx.execute(
+        `UPDATE Chapter SET updatedTime = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        ids,
+      );
+    }
+    if (recountOnce) {
+      await tx.execute(updateNovelChapterStatsById, [novelId]);
+      await tx.execute(createNovelTriggerQueryUpdate);
     }
 
     await tx.execute(
       `INSERT INTO Chapter
-        (novelId, path, name, releaseTime, chapterNumber, page, position, scanlator, updatedTime)
-       SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'),
-           json_extract(value, '$[2]'), json_extract(value, '$[3]'),
-           json_extract(value, '$[4]'), json_extract(value, '$[5]'),
-           json_extract(value, '$[6]'), strftime('%Y-%m-%dT%H:%M:%fZ','now')
-       FROM jsonb_each(?) WHERE true
-       ORDER BY key
+         (novelId, path, name, releaseTime, chapterNumber, page, position, scanlator, updatedTime)
+       SELECT ?, path, name, releaseTime, chapterNumber, page, position, scanlator,
+         strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       FROM ${chapterListing} WHERE true
+       ORDER BY position
        ON CONFLICT (novelId, path) DO UPDATE SET
          page = excluded.page, position = excluded.position, name = excluded.name,
          releaseTime = COALESCE(NULLIF(excluded.releaseTime, ''), Chapter.releaseTime),
@@ -235,7 +230,7 @@ const mergeChapterList = async (
         novelId,
         delta.length === rows.length
           ? payload
-          : encode(delta.map(change => change.chapter)),
+          : JSON.stringify(delta.map(change => change.chapter)),
       ],
     );
     return delta
@@ -472,15 +467,6 @@ export const markChaptersUnread = async (
   });
 };
 
-const withChapterUpdateTriggerSuspended = async (
-  tx: Transaction,
-  work: () => Promise<void>,
-): Promise<void> => {
-  await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_update');
-  await work();
-  await tx.execute(createNovelTriggerQueryUpdate);
-};
-
 /**
  * Runs bulk chapter updates with the per-row update trigger suspended.
  *
@@ -492,9 +478,11 @@ export const withoutChapterUpdateTrigger = async (
   fn: (tx: Transaction) => Promise<void>,
 ): Promise<void> => {
   try {
-    await dbManager.writeRaw(tx =>
-      withChapterUpdateTriggerSuspended(tx, () => fn(tx)),
-    );
+    await dbManager.writeRaw(async tx => {
+      await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_update');
+      await fn(tx);
+      await tx.execute(createNovelTriggerQueryUpdate);
+    });
   } catch (error) {
     // A rollback normally restores the trigger. If the transaction was ended
     // from outside the write queue, the DROP may already be committed.
