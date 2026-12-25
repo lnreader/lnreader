@@ -46,11 +46,13 @@ const insertLocalNovel = async (
     await updateNovelCategoryById(insertId, [2]);
     const novelDir = NOVEL_STORAGE + '/local/' + insertId;
     await NativeFile.mkdir(novelDir);
-    const newCoverPath = `file://${novelDir}/${cover?.split(/[/\\]/).pop()}`;
+    let newCoverPath: string | undefined;
 
-    if (cover) {
+    const coverFileName = cover?.split(/[/\\]/).pop();
+    if (cover && coverFileName) {
       const decodedPath = decodePath(cover);
       if (await NativeFile.exists(decodedPath)) {
+        newCoverPath = `file://${novelDir}/${coverFileName}`;
         await NativeFile.moveFile(decodedPath, newCoverPath);
       }
     }
