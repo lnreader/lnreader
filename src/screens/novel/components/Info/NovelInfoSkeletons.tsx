@@ -95,21 +95,17 @@ export const NovelDetailsSkeleton = ({ theme }: { theme: ThemeColors }) => {
   ) : null;
 
   return (
-    <>
-      {[styles.w130, styles.w180].map((widthStyle, index) => (
-        <Row key={index} style={styles.infoRow}>
-          <View
-            style={[
-              styles.infoSkeletonBar,
-              widthStyle,
-              { backgroundColor: shimmer.backgroundColor },
-            ]}
-          >
-            {gradient}
-          </View>
-        </Row>
-      ))}
-    </>
+    <Row style={[styles.infoRow, styles.infoSkeletonRow]}>
+      <View
+        style={[
+          styles.infoSkeletonBar,
+          styles.w130,
+          { backgroundColor: shimmer.backgroundColor },
+        ]}
+      >
+        {gradient}
+      </View>
+    </Row>
   );
 };
 
@@ -185,6 +181,10 @@ const styles = StyleSheet.create({
     height: 14,
     overflow: 'hidden',
   },
+  // Matches the NovelInfo text line height so the row doesn't resize on load.
+  infoSkeletonRow: {
+    height: 20,
+  },
   infoSkeletonGradient: {
     height: 20,
     position: 'absolute',
@@ -192,8 +192,5 @@ const styles = StyleSheet.create({
   },
   w130: {
     width: 130,
-  },
-  w180: {
-    width: 180,
   },
 });
