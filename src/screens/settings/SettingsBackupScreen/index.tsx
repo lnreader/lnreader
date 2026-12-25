@@ -11,7 +11,9 @@ import { useWebDavBackup } from '@hooks/persisted/useWebDavBackup';
 import {
   backgroundTasks,
   configureAutomaticBackups,
+  resolveAutomaticBackupMaxCount,
   type AutomaticBackupInterval,
+  type AutomaticBackupMaxCount,
 } from '@services/backgroundTasks';
 import { ScrollView } from 'react-native-gesture-handler';
 import { getString } from '@i18n/translations';
@@ -22,13 +24,16 @@ import { useState } from 'react';
 import { Portal } from 'react-native-paper';
 import {
   DEFAULT_BACKUP_OPTIONS,
-  resolveBackupOptions,
+  resolveAutomaticBackupOptions,
   type BackupOptions,
 } from '@services/backup/options';
 import { BackupOptionsDialog } from './Components/BackupOptions';
 import AutomaticBackupDialog, {
   AUTOMATIC_BACKUP_LABELS,
 } from './Components/AutomaticBackupDialog';
+import AutomaticBackupMaxCountDialog, {
+  getAutomaticBackupMaxCountLabel,
+} from './Components/AutomaticBackupMaxCountDialog';
 import { showToast } from '@utils/showToast';
 
 const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
@@ -37,10 +42,14 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     automaticBackupIntervalHours = 0,
     automaticBackupDirectoryName,
     automaticBackupDirectoryUri,
+    automaticBackupMaxCount,
     automaticBackupOptions,
     lastAutomaticBackupAt,
     setAppSettings,
   } = useAppSettings();
+  const resolvedAutomaticBackupMaxCount = resolveAutomaticBackupMaxCount(
+    automaticBackupMaxCount,
+  );
   const [backupOptions, setBackupOptions] = useState<BackupOptions>({
     ...DEFAULT_BACKUP_OPTIONS,
   });
@@ -51,6 +60,7 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     setTrue: openBackupOptions,
   } = useBoolean();
   const automaticBackupDialog = useBoolean();
+  const automaticBackupMaxCountDialog = useBoolean();
   const {
     value: googleDriveModalVisible,
     setFalse: closeGoogleDriveModal,
@@ -103,8 +113,13 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     openBackupOptions();
   };
 
+  const setAutomaticBackupMaxCount = (maxCount: AutomaticBackupMaxCount) => {
+    setAppSettings({ automaticBackupMaxCount: maxCount });
+    automaticBackupMaxCountDialog.setFalse();
+  };
+
   const editAutomaticBackupOptions = () => {
-    setBackupOptions(resolveBackupOptions(automaticBackupOptions));
+    setBackupOptions(resolveAutomaticBackupOptions(automaticBackupOptions));
     setEditingAutomaticBackup(true);
     openBackupOptions();
   };
@@ -238,6 +253,14 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
             theme={theme}
           />
           <List.Item
+            title={getString('backupScreen.automaticBackupMaxCount')}
+            description={getAutomaticBackupMaxCountLabel(
+              resolvedAutomaticBackupMaxCount,
+            )}
+            onPress={automaticBackupMaxCountDialog.setTrue}
+            theme={theme}
+          />
+          <List.Item
             title={getString('backupScreen.automaticBackupContents')}
             onPress={editAutomaticBackupOptions}
             theme={theme}
@@ -291,6 +314,12 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
           visible={automaticBackupDialog.value}
           onCancel={automaticBackupDialog.setFalse}
           onSelect={setAutomaticBackupInterval}
+        />
+        <AutomaticBackupMaxCountDialog
+          maxCount={resolvedAutomaticBackupMaxCount}
+          visible={automaticBackupMaxCountDialog.value}
+          onCancel={automaticBackupMaxCountDialog.setFalse}
+          onSelect={setAutomaticBackupMaxCount}
         />
       </Portal>
     </SafeAreaView>

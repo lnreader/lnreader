@@ -12,11 +12,19 @@ export const DEFAULT_BACKUP_OPTIONS: BackupOptions = {
   downloadedFiles: true,
 };
 
+export const DEFAULT_AUTOMATIC_BACKUP_OPTIONS: BackupOptions = {
+  library: true,
+  settings: true,
+  plugins: true,
+  downloadedFiles: false,
+};
+
 export const resolveBackupOptions = (
   options?: BackupOptions,
+  defaults: BackupOptions = DEFAULT_BACKUP_OPTIONS,
 ): BackupOptions => {
   const resolved = {
-    ...DEFAULT_BACKUP_OPTIONS,
+    ...defaults,
     ...options,
   };
 
@@ -25,6 +33,11 @@ export const resolveBackupOptions = (
     downloadedFiles: resolved.library && resolved.downloadedFiles,
   };
 };
+
+export const resolveAutomaticBackupOptions = (
+  options?: BackupOptions,
+): BackupOptions =>
+  resolveBackupOptions(options, DEFAULT_AUTOMATIC_BACKUP_OPTIONS);
 
 export const hasSelectedBackupOption = (options: BackupOptions) =>
   Object.values(options).some(Boolean);

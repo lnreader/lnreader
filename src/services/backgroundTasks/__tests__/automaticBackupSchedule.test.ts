@@ -2,7 +2,10 @@ import NativeBackgroundTasks from '@modules/native-background-tasks';
 import { askForPostNotificationsPermission } from '@utils/askForPostNoftificationsPermission';
 import {
   AUTOMATIC_BACKUP_INTERVALS,
+  AUTOMATIC_BACKUP_MAX_COUNTS,
+  DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT,
   configureAutomaticBackups,
+  resolveAutomaticBackupMaxCount,
 } from '../automaticBackupSchedule';
 
 jest.mock('@modules/native-background-tasks', () => ({
@@ -68,5 +71,16 @@ describe('automatic backup scheduling', () => {
       'common.preparing',
       'content://backup-folder',
     );
+  });
+
+  it('exposes supported automatic backup retention limits and resolves defaults', () => {
+    expect(AUTOMATIC_BACKUP_MAX_COUNTS).toEqual([1, 2, 3, 5, 10, 0]);
+    expect(DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT).toBe(5);
+    expect(resolveAutomaticBackupMaxCount()).toBe(5);
+    expect(resolveAutomaticBackupMaxCount(0)).toBe(0);
+    expect(resolveAutomaticBackupMaxCount(3)).toBe(3);
+    expect(resolveAutomaticBackupMaxCount(-1)).toBe(5);
+    expect(resolveAutomaticBackupMaxCount(2.5)).toBe(5);
+    expect(resolveAutomaticBackupMaxCount(Number.NaN)).toBe(5);
   });
 });

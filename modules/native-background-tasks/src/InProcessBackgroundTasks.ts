@@ -240,7 +240,8 @@ export class InProcessBackgroundTasks implements NativeBackgroundTasksModule {
       this.insertPeriodic(LOCAL_BACKUP, backup, {
         name: LOCAL_BACKUP,
         data: {
-          destinationUri: `${directory}/lnreader_backup_${Date.now()}.zip`,
+          directoryUri: directory,
+          fileName: `lnreader_backup_${Date.now()}.zip`,
           automatic: true,
         },
       });

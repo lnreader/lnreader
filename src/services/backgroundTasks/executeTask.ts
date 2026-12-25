@@ -1,5 +1,11 @@
 import { createDriveBackup, driveRestore } from '../backup/drive';
-import { createBackup, restoreBackup } from '../backup/local';
+import {
+  createBackup,
+  pruneAutomaticBackups,
+  restoreBackup,
+} from '../backup/local';
+import { resolveAutomaticBackupOptions } from '../backup/options';
+import { resolveAutomaticBackupMaxCount } from './automaticBackupSchedule';
 import { createS3Backup, s3Restore } from '../backup/s3';
 import { createSelfHostBackup, selfHostRestore } from '../backup/selfhost';
 import { createWebDavBackup, webDavRestore } from '../backup/webdav';
@@ -16,6 +22,66 @@ import type {
   BackgroundTaskExecutionContext,
   TaskProgressUpdater,
 } from './contracts';
+
+const decodeSafSegment = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const resolveAutomaticBackupTarget = (
+  data: { destinationUri?: string; directoryUri?: string; fileName?: string },
+  configuredDirectoryUri?: string,
+): { directoryUri?: string; fileName?: string } => {
+  if (data.directoryUri) {
+    return {
+      directoryUri: data.directoryUri,
+      fileName: data.fileName,
+    };
+  }
+  if (data.destinationUri) {
+    if (!data.destinationUri.startsWith('content://')) {
+      const separatorIndex = data.destinationUri.lastIndexOf('/');
+      return {
+        directoryUri:
+          separatorIndex > 0
+            ? data.destinationUri.slice(0, separatorIndex)
+            : undefined,
+        fileName:
+          separatorIndex >= 0 && separatorIndex < data.destinationUri.length - 1
+            ? data.destinationUri.slice(separatorIndex + 1)
+            : undefined,
+      };
+    }
+
+    const documentMarkerIndex = data.destinationUri.indexOf('/document/');
+    if (documentMarkerIndex > 0) {
+      const treeUri = data.destinationUri.slice(0, documentMarkerIndex);
+      const rawDocumentId = data.destinationUri
+        .slice(documentMarkerIndex + '/document/'.length)
+        .split(/[?#]/, 1)[0];
+      const decodedDocumentId = decodeSafSegment(rawDocumentId);
+      const trailingName = decodedDocumentId
+        .slice(
+          Math.max(
+            decodedDocumentId.lastIndexOf('/'),
+            decodedDocumentId.lastIndexOf(':'),
+          ) + 1,
+        )
+        .trim();
+      return {
+        directoryUri: treeUri,
+        fileName: trailingName || undefined,
+      };
+    }
+  }
+  return {
+    directoryUri: configuredDirectoryUri || undefined,
+    fileName: undefined,
+  };
+};
 
 export const executeBackgroundTask = async (
   task: BackgroundTask,
@@ -51,13 +117,44 @@ export const executeBackgroundTask = async (
         return createBackup(task.data, updateProgress);
       }
 
-      const options =
-        getMMKVObject<AppSettings>(APP_SETTINGS)?.automaticBackupOptions;
-      await createBackup({ ...task.data, options }, updateProgress);
+      const options = resolveAutomaticBackupOptions(
+        getMMKVObject<AppSettings>(APP_SETTINGS)?.automaticBackupOptions,
+      );
+      const taskData = task.data.directoryUri
+        ? {
+            ...task.data,
+            fileName: task.data.fileName ?? `lnreader_backup_${Date.now()}.zip`,
+          }
+        : task.data;
+      const result = await createBackup(
+        { ...taskData, options },
+        updateProgress,
+      );
+      const latestSettings = getMMKVObject<AppSettings>(APP_SETTINGS);
       setMMKVObject(APP_SETTINGS, {
-        ...getMMKVObject<AppSettings>(APP_SETTINGS),
+        ...latestSettings,
         lastAutomaticBackupAt: Date.now(),
       });
+      const hasBackupWarnings =
+        result?.backupResult &&
+        (result.backupResult.failedNovelCount > 0 ||
+          result.backupResult.failedSectionCount > 0);
+      if (hasBackupWarnings) {
+        return;
+      }
+      const maxCount = resolveAutomaticBackupMaxCount(
+        latestSettings?.automaticBackupMaxCount,
+      );
+      const target = resolveAutomaticBackupTarget(
+        taskData,
+        latestSettings?.automaticBackupDirectoryUri,
+      );
+      if (target.directoryUri && maxCount > 0) {
+        await pruneAutomaticBackups(target.directoryUri, maxCount, {
+          uri: result?.uri ?? taskData.destinationUri,
+          fileName: target.fileName,
+        });
+      }
       return;
     }
     case 'LOCAL_RESTORE':

@@ -1,6 +1,6 @@
 import NativeFile from '@modules/native-file';
 import NativeZipArchive from '@modules/native-zip-archive';
-import { createBackup, restoreBackup } from '../local';
+import { createBackup, pruneAutomaticBackups, restoreBackup } from '../local';
 import { finalizeRestoredPlugins, type RestoreResult } from '../restoreResult';
 import {
   assertSupportedBackupArchive,
@@ -131,6 +131,298 @@ describe('local selective backup', () => {
     expect(NativeFile.writeFile).toHaveBeenCalledWith(
       '/mock/caches/BackupEmptySection-plugins.zip/.lnreader-empty-section',
       '',
+    );
+  });
+
+  it('writes directory backups via copyFileToDirectory after ensuring local folders exist', async () => {
+    jest.clearAllMocks();
+    jest.mocked(prepareBackupData).mockResolvedValue({
+      failedNovelCount: 0,
+      failedSectionCount: 0,
+    });
+    jest.mocked(NativeZipArchive.zip).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.copyFileToDirectory).mockResolvedValue({
+      uri: '/storage/Backups/lnreader_backup_1000.zip',
+      size: 128,
+    });
+    jest.mocked(NativeFile.exists).mockResolvedValue(false);
+
+    const result = await createBackup({
+      directoryUri: '/storage/Backups',
+      fileName: 'lnreader_backup_1000.zip',
+      options: {
+        library: true,
+        settings: true,
+        plugins: true,
+        downloadedFiles: false,
+      },
+    });
+
+    expect(result).toEqual({
+      uri: '/storage/Backups/lnreader_backup_1000.zip',
+      backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
+    });
+    expect(NativeFile.mkdir).toHaveBeenCalledWith('/storage/Backups');
+    expect(NativeFile.copyFileToDirectory).toHaveBeenCalledWith(
+      '/cache/BackupData.zip',
+      '/storage/Backups',
+      'lnreader_backup_1000.zip',
+      'application/zip',
+      true,
+    );
+    expect(NativeFile.copyFile).not.toHaveBeenCalled();
+  });
+
+  it('writes SAF directory backups via copyFileToDirectory without calling mkdir', async () => {
+    jest.clearAllMocks();
+    jest.mocked(prepareBackupData).mockResolvedValue({
+      failedNovelCount: 0,
+      failedSectionCount: 0,
+    });
+    jest.mocked(NativeZipArchive.zip).mockResolvedValue(undefined);
+    jest
+      .mocked(NativeFile.copyFileToDirectory)
+      .mockResolvedValue({ uri: 'content://backup.zip', size: 128 });
+    jest.mocked(NativeFile.exists).mockResolvedValue(false);
+
+    const safUri =
+      'content://com.android.externalstorage.documents/tree/primary%3ABackups';
+    const result = await createBackup({
+      directoryUri: safUri,
+      fileName: 'lnreader_backup_2000.zip',
+      options: {
+        library: true,
+        settings: true,
+        plugins: true,
+        downloadedFiles: false,
+      },
+    });
+
+    expect(result).toEqual({
+      uri: 'content://backup.zip',
+      backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
+    });
+
+    expect(NativeFile.mkdir).not.toHaveBeenCalledWith(safUri);
+    expect(NativeFile.copyFileToDirectory).toHaveBeenCalledWith(
+      '/cache/BackupData.zip',
+      safUri,
+      'lnreader_backup_2000.zip',
+      'application/zip',
+      true,
+    );
+    expect(NativeFile.copyFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('pruneAutomaticBackups', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('deletes only oldest automatic backup files beyond maxCount', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: '/backups/lnreader_backup_100.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_300.zip',
+        path: '/backups/lnreader_backup_300.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_200.zip',
+        path: '/backups/lnreader_backup_200.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_400.zip',
+        path: '/backups/lnreader_backup_400.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_2026-12-25_18_53.zip',
+        path: '/backups/lnreader_backup_2026-12-25_18_53.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'notes.txt',
+        path: '/backups/notes.txt',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_500.zip.tmp',
+        path: '/backups/lnreader_backup_500.zip.tmp',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_9999.zip',
+        path: '/backups/lnreader_backup_9999.zip',
+        isDirectory: true,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 2);
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(2);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/backups/lnreader_backup_200.zip',
+    );
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/backups/lnreader_backup_100.zip',
+    );
+  });
+
+  it('does nothing when maxCount is 0 or invalid', async () => {
+    await pruneAutomaticBackups('/backups', 0);
+    await pruneAutomaticBackups('/backups', -1);
+    await pruneAutomaticBackups('/backups', 1.5);
+    await pruneAutomaticBackups('/backups', Number.NaN);
+
+    expect(NativeFile.readDir).not.toHaveBeenCalled();
+    expect(NativeFile.unlink).not.toHaveBeenCalled();
+  });
+
+  it('always keeps protectedFileName even with an older timestamp', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: '/backups/lnreader_backup_100.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_200.zip',
+        path: '/backups/lnreader_backup_200.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_300.zip',
+        path: '/backups/lnreader_backup_300.zip',
+        isDirectory: false,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 2, {
+      fileName: 'lnreader_backup_100.zip',
+    });
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/backups/lnreader_backup_200.zip',
+    );
+  });
+
+  it('protects exact URI when duplicate display names exist with maxCount=1', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/doc-old',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/doc-new',
+        isDirectory: false,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 1, {
+      uri: 'content://tree/doc-new',
+      fileName: 'lnreader_backup_100.zip',
+    });
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith('content://tree/doc-old');
+  });
+
+  it('never deletes duplicate protectedFileName entries when no URI matches', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/doc-a',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_200.zip',
+        path: 'content://tree/doc-b',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/doc-c',
+        isDirectory: false,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 1, {
+      fileName: 'lnreader_backup_100.zip',
+    });
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith('content://tree/doc-b');
+  });
+
+  it('protects an opaque SAF document URI even when display name does not match', async () => {
+    jest.mocked(NativeFile.readDir).mockResolvedValue([
+      {
+        name: 'lnreader_backup_100.zip',
+        path: 'content://tree/backups/document/opaque-42',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_200.zip',
+        path: 'content://tree/backups/document/opaque-99',
+        isDirectory: false,
+      },
+    ]);
+
+    await pruneAutomaticBackups('/backups', 1, {
+      uri: 'content://tree/backups/document/opaque-42',
+      fileName: 'opaque-42',
+    });
+
+    expect(NativeFile.unlink).toHaveBeenCalledTimes(1);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      'content://tree/backups/document/opaque-99',
+    );
+  });
+
+  it('swallows readDir errors and continues past per-file unlink errors', async () => {
+    jest
+      .mocked(NativeFile.readDir)
+      .mockRejectedValueOnce(new Error('permission denied'));
+    await expect(pruneAutomaticBackups('/backups', 1)).resolves.toBeUndefined();
+
+    jest.mocked(NativeFile.readDir).mockResolvedValueOnce([
+      {
+        name: 'lnreader_backup_300.zip',
+        path: '/backups/lnreader_backup_300.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_200.zip',
+        path: '/backups/lnreader_backup_200.zip',
+        isDirectory: false,
+      },
+      {
+        name: 'lnreader_backup_100.zip',
+        path: '/backups/lnreader_backup_100.zip',
+        isDirectory: false,
+      },
+    ]);
+    jest
+      .mocked(NativeFile.unlink)
+      .mockRejectedValueOnce(new Error('unlink failed'))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(pruneAutomaticBackups('/backups', 1)).resolves.toBeUndefined();
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/backups/lnreader_backup_200.zip',
+    );
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      '/backups/lnreader_backup_100.zip',
     );
   });
 });

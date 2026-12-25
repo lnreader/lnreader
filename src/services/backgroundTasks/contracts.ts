@@ -6,6 +6,7 @@ import type {
   EpubExportMetadata,
 } from '@modules/nitro-epub';
 import type { BackupOptions } from '@services/backup/options';
+import type { LocalBackupDestination } from '@services/backup/local';
 
 export type SelfHostData = {
   host: string;
@@ -97,8 +98,7 @@ export type BackgroundTask =
   | { name: 'S3_RESTORE'; data: S3RestoreData }
   | {
       name: 'LOCAL_BACKUP';
-      data: {
-        destinationUri: string;
+      data: LocalBackupDestination & {
         options?: BackupOptions;
         automatic?: boolean;
       };
