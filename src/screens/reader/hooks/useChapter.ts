@@ -253,7 +253,7 @@ export default function useChapter(
           chap.name,
           text,
         );
-        if (!text.trim()) {
+        if (!text.trim() || isEmptyChapterHtml(sanitized)) {
           chapterTextCache.remove(chap.id);
         }
         return sanitized;

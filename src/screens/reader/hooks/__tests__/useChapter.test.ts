@@ -378,6 +378,10 @@ describe('useChapter', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.chapterText).toBe('<p>saved</p>');
     expect(result.current.originalMissing).toBe(true);
+    // Kept, it would answer every later attempt to load the original.
+    expect(
+      store.state.chapterTextCache.read(initialChapter.id),
+    ).toBeUndefined();
 
     // Without one, the page that offers to refresh the chapter stays.
     await act(async () => {
