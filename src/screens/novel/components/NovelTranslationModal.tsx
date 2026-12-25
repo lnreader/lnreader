@@ -7,7 +7,12 @@ import { useTheme } from '@hooks/persisted';
 import { useNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
 import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings';
 import { getString } from '@i18n/translations';
-import { TARGET_LANGUAGES, languageLabel } from '@services/translation';
+import {
+  TARGET_LANGUAGES,
+  languageLabel,
+  providerOrigin,
+  translationProblem,
+} from '@services/translation';
 import { backgroundTasks } from '@services/backgroundTasks';
 import { getAllNovelChapters } from '@database/queries/ChapterQueries';
 import { getErrorMessage } from '@utils/error';
@@ -58,13 +63,24 @@ const NovelTranslationModal = ({
   hideModal,
 }: NovelTranslationModalProps) => {
   const theme = useTheme();
-  const { enabled, targetLang: globalTargetLang } = useTranslationSettings();
+  const {
+    config,
+    enabled,
+    targetLang: globalTargetLang,
+  } = useTranslationSettings();
   const { autoTranslate, targetLang, setNovelTranslationSettings } =
     useNovelTranslationSettings(novel.id);
 
   const translateAll = async () => {
+    const origin = providerOrigin(config.provider);
+    const language = targetLang ?? globalTargetLang;
     let chapters: ChapterInfo[];
     try {
+      const problem = await translationProblem(origin, { config }, language);
+      if (problem) {
+        showToast(problem);
+        return;
+      }
       chapters = await chaptersToTranslate(novel.id, excludedScanlators);
     } catch (error) {
       showToast(getErrorMessage(error));
@@ -80,7 +96,8 @@ const NovelTranslationModal = ({
         novelId: novel.id,
         novelName: novel.name,
         pluginId: novel.pluginId,
-        targetLang: targetLang ?? globalTargetLang,
+        targetLang: language,
+        origin,
         chapters: chapters.map(chapter => ({
           chapterId: chapter.id,
           chapterName: chapter.name,

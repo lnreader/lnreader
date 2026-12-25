@@ -7,10 +7,14 @@
  * translation — a test that used a different code path could pass while
  * translation still failed.
  */
+import NativeTranslator from '@modules/native-translator';
+
 import { getTranslationProvider } from './providers';
+import { translationProblem } from './readiness';
 import { getApiKey } from './secureStorage';
 import {
   TranslationError,
+  providerOrigin,
   type SourceLanguage,
   type TranslationConfig,
 } from './types';
@@ -31,9 +35,11 @@ export const testProvider = async (
 ): Promise<TestProviderResult> => {
   const provider = getTranslationProvider(config.provider);
 
+  const offline = providerOrigin(config.provider) === 'offline';
+
   let apiKey: string | undefined;
   try {
-    apiKey = await getApiKey(config.provider);
+    apiKey = offline ? undefined : await getApiKey(config.provider);
   } catch {
     return {
       ok: false,
@@ -55,11 +61,34 @@ export const testProvider = async (
   const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
 
   try {
+    let languages = { sourceLang, targetLang };
+    if (offline) {
+      const problem = await translationProblem(
+        'offline',
+        { config },
+        targetLang,
+      );
+      if (problem) {
+        return { ok: false, kind: 'config', message: problem };
+      }
+      // The phrase is English, and the engine hands back text already in the
+      // target language untouched. Every model works in both directions.
+      if (
+        targetLang === 'en' &&
+        (sourceLang === 'auto' || sourceLang === 'en')
+      ) {
+        const downloaded = await NativeTranslator.getDownloadedModels();
+        languages = {
+          sourceLang: 'en',
+          targetLang: downloaded.find(language => language !== 'en') ?? 'en',
+        };
+      }
+    }
+
     const [translated] = await provider.translateBatch([TEST_PHRASE], {
       config,
       apiKey,
-      sourceLang,
-      targetLang,
+      ...languages,
       signal: controller.signal,
     });
 

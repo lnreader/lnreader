@@ -5,6 +5,7 @@ import type { ChapterInfo, NovelInfo } from '@database/types';
 import { useNovelTranslationSettings } from '@hooks/persisted/useNovelTranslationSettings';
 import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings';
 import { backgroundTasks } from '@services/backgroundTasks';
+import { showToast } from '@utils/showToast';
 
 import NovelTranslationModal from '../NovelTranslationModal';
 
@@ -97,6 +98,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTranslationSettings).mockReturnValue({
     enabled: true,
+    config: { provider: 'libretranslate' },
     targetLang: 'fr',
   } as unknown as ReturnType<typeof useTranslationSettings>);
   setNovelLanguage(undefined);
@@ -150,6 +152,27 @@ describe('NovelTranslationModal: Translate all', () => {
     const task = await pressTranslateAll();
 
     expect(task.data.targetLang).toBe('de');
+  });
+
+  it('says what is missing instead of queueing an offline run without models', async () => {
+    jest.mocked(getAllNovelChapters).mockResolvedValue([chapter(1, '1', 0)]);
+    jest.mocked(useTranslationSettings).mockReturnValue({
+      enabled: true,
+      config: { provider: 'ondevice' },
+      targetLang: 'en',
+    } as unknown as ReturnType<typeof useTranslationSettings>);
+
+    render(
+      <NovelTranslationModal novel={novel} visible hideModal={jest.fn()} />,
+    );
+    fireEvent.press(screen.getByText('Translate all'));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        expect.stringContaining('No translation models'),
+      ),
+    );
+    expect(backgroundTasks.enqueue).not.toHaveBeenCalled();
   });
 
   it('uses the global language when the novel has no override', async () => {

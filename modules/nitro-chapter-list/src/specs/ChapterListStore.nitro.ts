@@ -21,6 +21,10 @@ export interface ChapterRow {
   unread: boolean;
   bookmarked: boolean;
   downloaded: boolean;
+  /** A translation made on the device is saved for this chapter. */
+  translatedOffline: boolean;
+  /** A translation made by an online provider is saved for this chapter. */
+  translatedOnline: boolean;
 }
 
 /**

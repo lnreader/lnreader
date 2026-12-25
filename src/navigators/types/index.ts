@@ -79,6 +79,7 @@ export type SettingsStackParamList = {
   GeneralSettings: undefined;
   ReaderSettings: undefined;
   TranslationSettings: undefined;
+  TranslationModels: undefined;
   TrackerSettings: undefined;
   BackupSettings: undefined;
   AppearanceSettings: undefined;

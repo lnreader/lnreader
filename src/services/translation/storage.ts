@@ -9,10 +9,19 @@
  * rather than a migration.
  *
  *   {NOVEL_STORAGE}/{pluginId}/{novelId}/{chapterId}/index.html      (original)
- *   {NOVEL_STORAGE}/{pluginId}/{novelId}/{chapterId}/index.en.html   (translated)
+ *   {NOVEL_STORAGE}/{pluginId}/{novelId}/{chapterId}/index.en.html   (translated online)
+ *   {NOVEL_STORAGE}/{pluginId}/{novelId}/{chapterId}/index.en.offline.html
+ *                                                      (translated on the device)
+ *
+ * The file name is the only record of how a translation was made, so it cannot
+ * disagree with what is on disk. Online translations keep the name used before
+ * on-device translation existed, which is why files saved by earlier versions
+ * still open. A chapter can hold both.
  */
 import NativeFile from '@modules/native-file';
 import { NOVEL_STORAGE } from '@utils/Storages';
+
+import type { TranslationOrigin } from './types';
 
 export interface ChapterLocation {
   pluginId: string;
@@ -41,56 +50,101 @@ export const chapterFolderPath = ({
 }: ChapterLocation): string =>
   `${NOVEL_STORAGE}/${pluginId}/${novelId}/${chapterId}`;
 
+export const translationFileName = (
+  targetLang: string,
+  origin: TranslationOrigin,
+): string =>
+  `index.${assertLangCode(targetLang)}${
+    origin === 'offline' ? '.offline' : ''
+  }.html`;
+
 export const translatedChapterPath = (
   location: ChapterLocation,
   targetLang: string,
+  origin: TranslationOrigin = 'online',
 ): string =>
-  `${chapterFolderPath(location)}/index.${assertLangCode(targetLang)}.html`;
+  `${chapterFolderPath(location)}/${translationFileName(targetLang, origin)}`;
 
 export const hasTranslatedChapter = (
   location: ChapterLocation,
   targetLang: string,
+  origin: TranslationOrigin = 'online',
 ): Promise<boolean> =>
-  NativeFile.exists(translatedChapterPath(location, targetLang));
+  NativeFile.exists(translatedChapterPath(location, targetLang, origin));
+
+/** Whether the chapter has a translation of either kind. */
+export const hasSavedTranslation = async (
+  location: ChapterLocation,
+  targetLang: string,
+): Promise<boolean> =>
+  (await hasTranslatedChapter(location, targetLang, 'online')) ||
+  (await hasTranslatedChapter(location, targetLang, 'offline'));
 
 /** Returns undefined when no translation is cached for this language. */
 export const readTranslatedChapter = async (
   location: ChapterLocation,
   targetLang: string,
+  origin: TranslationOrigin = 'online',
 ): Promise<string | undefined> => {
   try {
     return await NativeFile.readFile(
-      translatedChapterPath(location, targetLang),
+      translatedChapterPath(location, targetLang, origin),
     );
   } catch {
     return undefined;
   }
 };
 
+/**
+ * Reads whichever translation is saved, looking for `preferred` first. A
+ * chapter translated the other way is still worth showing: it is already on
+ * the device, and making a second one costs time or money.
+ */
+export const readSavedTranslation = async (
+  location: ChapterLocation,
+  targetLang: string,
+  preferred: TranslationOrigin,
+): Promise<string | undefined> =>
+  (await readTranslatedChapter(location, targetLang, preferred)) ||
+  (await readTranslatedChapter(
+    location,
+    targetLang,
+    preferred === 'offline' ? 'online' : 'offline',
+  )) ||
+  undefined;
+
 export const writeTranslatedChapter = async (
   location: ChapterLocation,
   targetLang: string,
   html: string,
+  origin: TranslationOrigin = 'online',
 ): Promise<void> => {
   // The folder exists for downloaded chapters but not for ones being read
   // straight from the plugin, and translation is explicitly not gated on
   // being downloaded (nor on the novel being remote — see §4).
   await NativeFile.mkdir(chapterFolderPath(location));
-  await NativeFile.writeFile(translatedChapterPath(location, targetLang), html);
+  await NativeFile.writeFile(
+    translatedChapterPath(location, targetLang, origin),
+    html,
+  );
 };
 
 export const deleteTranslatedChapter = async (
   location: ChapterLocation,
   targetLang: string,
+  origin: TranslationOrigin = 'online',
 ): Promise<void> => {
-  const path = translatedChapterPath(location, targetLang);
+  const path = translatedChapterPath(location, targetLang, origin);
   if (await NativeFile.exists(path)) {
     await NativeFile.unlink(path);
   }
 };
 
-/** Matches `index.<lang>.html` but never the original `index.html`. */
-const TRANSLATION_FILE = /^index\.[A-Za-z0-9-]{1,16}\.html$/;
+/**
+ * Matches `index.<lang>.html` and `index.<lang>.offline.html`, but never the
+ * original `index.html`.
+ */
+const TRANSLATION_FILE = /^index\.[A-Za-z0-9-]{1,16}(\.offline)?\.html$/;
 
 export const isTranslationFile = (name: string): boolean =>
   TRANSLATION_FILE.test(name);
@@ -100,7 +154,7 @@ export const isTranslationFile = (name: string): boolean =>
  *
  * Walks plugin → novel → chapter directories and unlinks only files matching
  * the translation pattern, so downloaded originals and images are untouched.
- * Returns the number of files removed. Unreadable directories are skipped
+ * Returns the number of chapters cleared. Unreadable directories are skipped
  * rather than aborting the sweep, so one bad folder can't strand the rest.
  */
 export const deleteAllTranslations = async (): Promise<number> => {
@@ -126,16 +180,20 @@ export const deleteAllTranslations = async (): Promise<number> => {
         if (!chapter.isDirectory) {
           continue;
         }
+        let cleared = false;
         for (const file of await safeReadDir(chapter.path)) {
           if (file.isDirectory || !isTranslationFile(file.name)) {
             continue;
           }
           try {
             await NativeFile.unlink(file.path);
-            removed += 1;
+            cleared = true;
           } catch {
             // Leave the count honest and keep sweeping.
           }
+        }
+        if (cleared) {
+          removed += 1;
         }
       }
     }

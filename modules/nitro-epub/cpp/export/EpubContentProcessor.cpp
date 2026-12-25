@@ -1,4 +1,5 @@
 #include "EpubContentProcessor.hpp"
+#include "TranslationBadge.hpp"
 
 #include "../pugixml.hpp"
 
@@ -129,7 +130,8 @@ void removeUnsafeContent(pugi::xml_node node) {
            attribute;) {
         pugi::xml_attribute nextAttribute = attribute.next_attribute();
         const std::string attributeName = lowercase(attribute.name());
-        if (attributeName.rfind("on", 0) == 0) {
+        // A srcset names files that are not packaged.
+        if (attributeName.rfind("on", 0) == 0 || attributeName == "srcset") {
           child.remove_attribute(attribute);
         }
         attribute = nextAttribute;
@@ -148,6 +150,13 @@ std::string serializeChildren(const pugi::xml_node& root) {
   return output.str();
 }
 
+// The badge that must stay next to machine-translated text. It carries its own
+// bytes, so there is no file to package. A source can use the same class, so
+// only the image itself counts.
+bool isTranslationAttribution(const pugi::xml_node& image) {
+  return std::string(image.attribute("src").value()) == TRANSLATION_BADGE;
+}
+
 void processImages(
     pugi::xml_node node,
     ZipWriter& zip,
@@ -157,6 +166,10 @@ void processImages(
     pugi::xml_node next = child.next_sibling();
     if (lowercase(child.name()) != "img") {
       processImages(child, zip, knownAssets, assets);
+      child = next;
+      continue;
+    }
+    if (isTranslationAttribution(child)) {
       child = next;
       continue;
     }
@@ -191,7 +204,6 @@ void processImages(
             .filename()
             .string();
     source.set_value(relativePath.c_str());
-    child.remove_attribute("srcset");
     child = next;
   }
 }

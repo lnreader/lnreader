@@ -1,6 +1,7 @@
 import type { ChapterRow } from '@modules/nitro-chapter-list';
 import {
   type ChapterListSnapshot,
+  markTranslations,
   planChapterListSync,
 } from '../chapterListSync';
 
@@ -14,6 +15,8 @@ const row = (id: number, name = `Chapter ${id}`): ChapterRow => ({
   unread: true,
   bookmarked: false,
   downloaded: false,
+  translatedOffline: false,
+  translatedOnline: false,
 });
 
 const rows = (from: number, to: number) =>
@@ -95,5 +98,36 @@ describe('planChapterListSync', () => {
     expect(
       planChapterListSync(snapshot(rows(1, 3)), snapshot([], 0, 'novel-2')),
     ).toEqual([{ type: 'reset', total: 0 }]);
+  });
+});
+
+describe('markTranslations', () => {
+  it('returns the same row while its marks are right, so it is not synced', () => {
+    const plain = row(1);
+    expect(markTranslations(plain)).toBe(plain);
+
+    const marked = markTranslations(plain, ['offline']);
+    expect(markTranslations(marked, ['offline'])).toBe(marked);
+  });
+
+  it('patches only the rows whose marks changed', () => {
+    const prev = rows(1, 5);
+    const next = prev.map(r =>
+      markTranslations(r, r.id === 3 ? ['offline', 'online'] : undefined),
+    );
+
+    expect(planChapterListSync(snapshot(prev), snapshot(next))).toEqual([
+      {
+        type: 'updateRows',
+        rows: [{ ...prev[2], translatedOffline: true, translatedOnline: true }],
+      },
+    ]);
+  });
+
+  it('clears the marks once the translations are gone', () => {
+    const plain = row(1);
+    expect(markTranslations(markTranslations(plain, ['online']))).toEqual(
+      plain,
+    );
   });
 });

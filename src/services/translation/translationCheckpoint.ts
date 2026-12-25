@@ -9,6 +9,8 @@
 export type TranslationCheckpoint = {
   nextIndex: number;
   failures: string[];
+  /** Chapters found to be in the target language already. */
+  skipped: number;
 };
 
 export const parseTranslationCheckpoint = (
@@ -16,7 +18,7 @@ export const parseTranslationCheckpoint = (
   chapterCount: number,
 ): TranslationCheckpoint => {
   if (!checkpoint) {
-    return { nextIndex: 0, failures: [] };
+    return { nextIndex: 0, failures: [], skipped: 0 };
   }
 
   try {
@@ -34,8 +36,9 @@ export const parseTranslationCheckpoint = (
             (failure): failure is string => typeof failure === 'string',
           )
         : [],
+      skipped: typeof parsed.skipped === 'number' ? parsed.skipped : 0,
     };
   } catch {
-    return { nextIndex: 0, failures: [] };
+    return { nextIndex: 0, failures: [], skipped: 0 };
   }
 };

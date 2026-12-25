@@ -32,8 +32,8 @@ const mockFetch = (body: unknown, ok = true, status = 200) => {
 const lastCall = () => (global.fetch as jest.Mock).mock.calls[0];
 
 describe('registry after Phase 2', () => {
-  it('registers all ten providers', () => {
-    expect(TRANSLATION_PROVIDER_IDS).toHaveLength(10);
+  it('registers all ten online providers and the on-device engine', () => {
+    expect(TRANSLATION_PROVIDER_IDS).toHaveLength(11);
   });
 
   it('resolves every id to a provider carrying that id', () => {

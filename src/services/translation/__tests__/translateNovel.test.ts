@@ -1,4 +1,5 @@
 import NativeFile from '@modules/native-file';
+import NativeTranslator from '@modules/native-translator';
 
 import { translateNovelChapters } from '../translateNovel';
 import { parseTranslationCheckpoint } from '../translationCheckpoint';
@@ -7,7 +8,12 @@ import { translateChapter } from '../translateChapter';
 import { fetchChapter } from '@services/plugin/fetch';
 import { sanitizeChapterText } from '@screens/reader/utils/sanitizeChapterText';
 import { getTranslationSettings } from '@hooks/persisted/useTranslationSettings';
+import { sleep } from '@utils/sleep';
 
+jest.mock('@utils/sleep', () => ({ sleep: jest.fn() }));
+jest.mock('@hooks/persisted/useSettings', () => ({
+  getChapterDownloadCooldownMs: () => 1500,
+}));
 jest.mock('../storage', () => ({ hasTranslatedChapter: jest.fn() }));
 jest.mock('../translateChapter', () => ({ translateChapter: jest.fn() }));
 jest.mock('@services/plugin/fetch', () => ({ fetchChapter: jest.fn() }));
@@ -79,6 +85,9 @@ beforeEach(() => {
     requestDelayMs: 0,
     requestTimeoutMs: 1000,
   } as unknown as ReturnType<typeof getTranslationSettings>);
+  jest
+    .mocked(NativeTranslator.getDownloadedModels)
+    .mockResolvedValue(['en', 'ja', 'ko']);
   mockedHasTranslated.mockResolvedValue(false);
   mockedTranslate.mockResolvedValue(okResult);
   (NativeFile.readFile as jest.Mock).mockResolvedValue('<p>downloaded</p>');
@@ -158,7 +167,71 @@ describe('translateNovelChapters', () => {
     expect(mockedHasTranslated).toHaveBeenCalledWith(
       expect.objectContaining({ chapterId: 11 }),
       'ja',
+      'online',
     );
+  });
+
+  it.each([
+    ['<a href="lnreader://refresh-chapter">Refresh</a>', /No readable content/],
+    ['Unknown plugin: local', /Unknown plugin: local/],
+  ])(
+    'reports a chapter without text instead of saving %s',
+    async (page, error) => {
+      jest.mocked(sanitizeChapterText).mockReturnValueOnce(page);
+
+      await expect(run()).rejects.toThrow(error);
+      expect(mockedTranslate).toHaveBeenCalledTimes(data.chapters.length - 1);
+    },
+  );
+
+  it('uses the engine chosen for the job, whatever the settings say', async () => {
+    await translateNovelChapters({ ...data, origin: 'offline' }, setMeta, {
+      updateCheckpoint,
+      postWarning,
+    });
+
+    // An online translation of the chapter must not make the offline job skip it.
+    expect(mockedHasTranslated).toHaveBeenCalledWith(
+      expect.objectContaining({ chapterId: 10 }),
+      'ja',
+      'offline',
+    );
+    expect(mockedTranslate.mock.calls[0][1].config).toEqual({
+      provider: 'ondevice',
+    });
+  });
+
+  it('stops an offline job before fetching anything when its model is gone', async () => {
+    jest.mocked(NativeTranslator.getDownloadedModels).mockResolvedValue(['en']);
+    jest.mocked(NativeFile.readFile).mockRejectedValue(new Error('ENOENT'));
+
+    await expect(
+      translateNovelChapters({ ...data, origin: 'offline' }, setMeta, {
+        updateCheckpoint,
+        postWarning,
+      }),
+    ).rejects.toThrow(/not downloaded: 日本語/);
+    expect(mockedFetchChapter).not.toHaveBeenCalled();
+  });
+
+  it('uses the last online provider when the on-device engine is the default', async () => {
+    const online = {
+      provider: 'libretranslate',
+      endpoint: 'https://mine.test',
+      requiresApiKey: false,
+    } as const;
+    mockedSettings.mockReturnValue({
+      ...mockedSettings(),
+      config: { provider: 'ondevice' },
+      onlineConfig: online,
+    });
+
+    await translateNovelChapters({ ...data, origin: 'online' }, setMeta, {
+      updateCheckpoint,
+      postWarning,
+    });
+
+    expect(mockedTranslate.mock.calls[0][1].config).toEqual(online);
   });
 
   it('checkpoints after every chapter so a killed run resumes', async () => {
@@ -168,6 +241,7 @@ describe('translateNovelChapters', () => {
     expect(JSON.parse(updateCheckpoint.mock.calls[0][0])).toEqual({
       nextIndex: 1,
       failures: [],
+      skipped: 0,
     });
     expect(JSON.parse(updateCheckpoint.mock.calls[1][0]).nextIndex).toBe(2);
   });
@@ -281,11 +355,64 @@ describe('failure warnings', () => {
   });
 });
 
+describe('chapters already in the target language', () => {
+  const inTarget = { ...okResult, totalChunks: 0, inTargetLanguage: true };
+  const lastMeta = () =>
+    setMeta.mock.calls.reduce((meta, [transform]) => transform(meta), {});
+
+  it('are reported as skipped, with the reason, and do not fail', async () => {
+    mockedTranslate.mockResolvedValueOnce(inTarget);
+
+    await run();
+
+    expect(postWarning).not.toHaveBeenCalled();
+    expect(lastMeta().completionText).toBe(
+      'Skipped 1 chapter that already appears to be in 日本語',
+    );
+  });
+
+  it('stay counted when the run is resumed', async () => {
+    mockedTranslate.mockResolvedValue(inTarget);
+
+    await run(JSON.stringify({ nextIndex: 1, failures: [], skipped: 1 }));
+
+    expect(lastMeta().completionText).toBe(
+      'Skipped 2 chapters that already appear to be in 日本語',
+    );
+  });
+});
+
+describe('pauses between chapters', () => {
+  const offline = () =>
+    translateNovelChapters({ ...data, origin: 'offline' }, setMeta, {
+      updateCheckpoint,
+      postWarning,
+    });
+
+  it('follow a chapter fetched from the source, even if it then fails', async () => {
+    jest.mocked(NativeFile.readFile).mockRejectedValue(new Error('ENOENT'));
+    mockedFetchChapter.mockResolvedValue('<p>fetched</p>');
+    mockedTranslate.mockRejectedValue(new Error('boom'));
+
+    await expect(offline()).rejects.toThrow(/boom/);
+
+    // Two chapters, so one pause: none is owed after the last.
+    expect(jest.mocked(sleep).mock.calls).toEqual([[1500]]);
+  });
+
+  it('are not needed offline for chapters read from the device', async () => {
+    await offline();
+
+    expect(sleep).not.toHaveBeenCalled();
+  });
+});
+
 describe('parseTranslationCheckpoint', () => {
   it('starts from zero with no checkpoint', () => {
     expect(parseTranslationCheckpoint(undefined, 5)).toEqual({
       nextIndex: 0,
       failures: [],
+      skipped: 0,
     });
   });
 
@@ -295,7 +422,7 @@ describe('parseTranslationCheckpoint', () => {
         JSON.stringify({ nextIndex: 2, failures: ['a'] }),
         5,
       ),
-    ).toEqual({ nextIndex: 2, failures: ['a'] });
+    ).toEqual({ nextIndex: 2, failures: ['a'], skipped: 0 });
   });
 
   it('clamps an index past the end of a shorter chapter list', () => {
@@ -308,6 +435,7 @@ describe('parseTranslationCheckpoint', () => {
     expect(parseTranslationCheckpoint('not json', 5)).toEqual({
       nextIndex: 0,
       failures: [],
+      skipped: 0,
     });
     expect(
       parseTranslationCheckpoint(JSON.stringify({ nextIndex: 'x' }), 5),

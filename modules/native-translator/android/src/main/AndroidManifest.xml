@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <!-- ML Kit would otherwise start with the app, for people who never use it too. -->
+    <provider
+      android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+      android:authorities="${applicationId}.mlkitinitprovider"
+      tools:node="remove" />
+  </application>
+</manifest>

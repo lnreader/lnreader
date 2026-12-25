@@ -24,6 +24,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { loadSavedTranslation } from '../utils/loadSavedTranslation';
+import { isEmptyChapterHtml } from '../utils/emptyChapter';
 import { sanitizeChapterText } from '../utils/sanitizeChapterText';
 import { markChapterRequest } from '../utils/readerShell';
 import { parseChapterNumber } from '@utils/parseChapterNumber';
@@ -81,6 +83,15 @@ export default function useChapter(
   const [documentChapter, setDocumentChapter] = useState(initialChapter);
   const [loading, setLoading] = useState(true);
   const [chapterText, setChapterText] = useState('');
+  /**
+   * Chapters in the reader document shown as their saved translation, because
+   * the original didn't load.
+   */
+  const [originalMissingIds, setOriginalMissingIds] = useState<
+    readonly number[]
+  >([]);
+  const originalMissing = originalMissingIds.includes(documentChapter.id);
+  const activeOriginalMissing = originalMissingIds.includes(chapter.id);
 
   const [[nextChapter, prevChapter], setAdjacentChapter] =
     useState<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
@@ -129,6 +140,10 @@ export default function useChapter(
   /** Every chapter in the reader document, by id. */
   const documentChaptersRef = useRef(new Map<number, ChapterInfo>());
   const documentHtmlRef = useRef(new Map<number, string>());
+  /** The document's chapter and HTML, while its original is missing. */
+  const missingDocumentRef = useRef<{ chapter: ChapterInfo; html: string }>(
+    undefined,
+  );
 
   useEffect(() => {
     // Progress saved since `chapter` was set lives only on the ref.
@@ -242,7 +257,7 @@ export default function useChapter(
           chap.name,
           text,
         );
-        if (!text.trim()) {
+        if (!text.trim() || isEmptyChapterHtml(sanitized)) {
           chapterTextCache.remove(chap.id);
         }
         return sanitized;
@@ -255,6 +270,37 @@ export default function useChapter(
       return pending;
     },
     [chapterTextCache, loadChapterText, novel.name, novel.pluginId],
+  );
+
+  /**
+   * The chapter's own text or, when that can't be loaded, its saved
+   * translation. The translation is kept out of `chapterTextCache`, which
+   * holds originals: a later load has to try the original again. Some sources
+   * return no text instead of failing, which counts as not loaded too.
+   */
+  const loadReadableHtml = useCallback(
+    async (chap: ChapterInfo) => {
+      let original: string | undefined;
+      let loadError: unknown;
+      try {
+        original = await loadChapterHtml(chap);
+        if (!isEmptyChapterHtml(original)) {
+          return { html: original, originalMissing: false };
+        }
+      } catch (cause) {
+        loadError = cause;
+      }
+
+      const html = await loadSavedTranslation(novel, chap);
+      if (html) {
+        return { html, originalMissing: true };
+      }
+      if (original === undefined) {
+        throw loadError;
+      }
+      return { html: original, originalMissing: false };
+    },
+    [loadChapterHtml, novel],
   );
 
   const prefetchChapter = useCallback(
@@ -406,12 +452,13 @@ export default function useChapter(
       const loadId = ++loadIdRef.current;
       const isStale = () => loadId !== loadIdRef.current;
       const requested = navChapter ?? chapterRef.current;
+      const wasReading = chapterRef.current.id === requested.id;
       markChapterRequest();
 
       try {
         // Start the text load first: it is the only thing needed to paint.
-        const htmlPromise = loadChapterHtml(requested);
-        const [dbChapter, html] = await Promise.all([
+        const htmlPromise = loadReadableHtml(requested);
+        const [dbChapter, { html, ...loaded }] = await Promise.all([
           navChapter ? undefined : getDbChapter(requested.id),
           htmlPromise,
         ]);
@@ -420,17 +467,36 @@ export default function useChapter(
         }
 
         const chap = dbChapter ?? requested;
+        const missing = missingDocumentRef.current;
+        if (
+          wasReading &&
+          loaded.originalMissing &&
+          missing?.chapter === navChapter &&
+          missing?.html === html
+        ) {
+          setLoading(false);
+          void resolveAdjacentChapters(chapterRef.current);
+          return { chapter: chap, html, originalMissing: true };
+        }
+        missingDocumentRef.current = loaded.originalMissing
+          ? { chapter: chap, html }
+          : undefined;
         documentChaptersRef.current = new Map([[chap.id, chap]]);
         documentHtmlRef.current = new Map([[chap.id, html]]);
         chapterRef.current = chap;
         setChapter(chap);
         setDocumentChapter(chap);
         setChapterText(html);
+        setOriginalMissingIds(loaded.originalMissing ? [chap.id] : []);
         setAdjacentChapter(NO_ADJACENT_CHAPTERS);
         setLoading(false);
 
         void resolveAdjacentChapters(chap);
-        return { chapter: chap, html };
+        return {
+          chapter: chap,
+          html,
+          originalMissing: loaded.originalMissing,
+        };
       } catch (e: any) {
         if (isStale() || canCommit?.() === false) {
           return;
@@ -440,7 +506,7 @@ export default function useChapter(
         return undefined;
       }
     },
-    [loadChapterHtml, resolveAdjacentChapters],
+    [loadReadableHtml, resolveAdjacentChapters],
   );
 
   const searchChapterText = useCallback(
@@ -580,12 +646,20 @@ export default function useChapter(
       if (!next) {
         return null;
       }
-      const html = await loadChapterHtml(next);
+      const { html, originalMissing: nextOriginalMissing } =
+        await loadReadableHtml(next);
+      // The reader may have opened another chapter while this one loaded.
+      if (
+        nextOriginalMissing &&
+        documentChapters === documentChaptersRef.current
+      ) {
+        setOriginalMissingIds(ids => [...ids, next.id]);
+      }
       documentChapters.set(next.id, next);
       documentHtmlRef.current.set(next.id, html);
       return { chapter: next, html };
     },
-    [loadChapterHtml, loadNextPageChapter],
+    [loadReadableHtml, loadNextPageChapter],
   );
 
   /**
@@ -700,6 +774,8 @@ export default function useChapter(
       error,
       loading,
       chapterText,
+      originalMissing,
+      activeOriginalMissing,
       documentChapter,
       hiddenRef,
       setHidden,
@@ -727,6 +803,8 @@ export default function useChapter(
       error,
       loading,
       chapterText,
+      originalMissing,
+      activeOriginalMissing,
       documentChapter,
       saveProgress,
       activateChapter,

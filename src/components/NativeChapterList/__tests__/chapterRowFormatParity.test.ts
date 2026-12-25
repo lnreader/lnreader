@@ -1,6 +1,7 @@
 /**
  * Native formats chapter row text (ChapterRowFormatter.kt); it must match what
- * `ChapterItem` renders in JS. The shared fixture holds chapters, settings and
+ * `ChapterItem` renders in JS, after the translation label that only native
+ * rows have. The shared fixture holds chapters, settings and
  * the expected title and subtitle:
  *
  * - this test checks the expectations against the JS formatting
@@ -16,10 +17,12 @@ import path from 'path';
 import dayjs from 'dayjs';
 import type { ChapterInfo } from '@database/types';
 import { getString } from '@i18n/translations';
+import type { TranslationOrigin } from '@services/translation/types';
 import { formatDate, type DateFormat } from '@utils/dateFormat';
 import {
   buildChapterRowFormat,
   type ChapterRowSettings,
+  markTranslations,
   toChapterRow,
 } from '../chapterListSync';
 
@@ -35,6 +38,7 @@ const NOW = '2026-07-25T12:00:00';
 interface Case {
   name: string;
   settings: ChapterRowSettings;
+  translations?: TranslationOrigin[];
   chapter: Pick<
     ChapterInfo,
     | 'id'
@@ -164,11 +168,51 @@ const CASES: Case[] = [
     settings: settings('default'),
     chapter: chapter({ chapterNumber: 10.5 }),
   },
+  {
+    name: 'translated offline, before everything else',
+    settings: settings('default'),
+    translations: ['offline'],
+    chapter: chapter({
+      releaseTime: '2026-07-25T09:00:00',
+      scanlator: 'Team A',
+      progress: 40,
+    }),
+  },
+  {
+    name: 'translated online, with nothing else to show',
+    settings: settings('default'),
+    translations: ['online'],
+    chapter: chapter(),
+  },
+  {
+    name: 'translated both ways',
+    settings: settings('YYYY-MM-DD', false),
+    translations: ['offline', 'online'],
+    chapter: chapter({ releaseTime: '2026-03-01T10:00:00', unread: false }),
+  },
 ];
 
-/** What `ChapterItem` renders, via the JS formatting it uses. */
-const renderInJs = ({ settings: s, chapter: c }: Case) => {
+const TRANSLATION_LABELS = {
+  'offline': 'translation.offline',
+  'online': 'translation.online',
+  'offline,online': 'translation.offlineAndOnline',
+} as const;
+
+/**
+ * What `ChapterItem` renders, via the JS formatting it uses, after the
+ * translation label.
+ */
+const renderInJs = ({ settings: s, translations, chapter: c }: Case) => {
   const parts: string[] = [];
+  if (translations) {
+    parts.push(
+      getString(
+        TRANSLATION_LABELS[
+          translations.join() as keyof typeof TRANSLATION_LABELS
+        ],
+      ),
+    );
+  }
   if (c.releaseTime) {
     parts.push(
       formatDate(c.releaseTime, s.dateFormat, s.relativeTimestamps, NOW),
@@ -189,8 +233,11 @@ const renderInJs = ({ settings: s, chapter: c }: Case) => {
 };
 
 /** The row native receives, minus releaseTime (epoch ms depend on the zone). */
-const rowForFixture = (c: Case['chapter']) => {
-  const { releaseTime: _releaseTime, ...row } = toChapterRow(c as ChapterInfo);
+const rowForFixture = ({ chapter: c, translations }: Case) => {
+  const { releaseTime: _releaseTime, ...row } = markTranslations(
+    toChapterRow(c as ChapterInfo),
+    translations,
+  );
   return row;
 };
 
@@ -202,7 +249,7 @@ const generate = () => {
     cases: CASES.map(testCase => ({
       name: testCase.name,
       settings: testCase.settings,
-      row: rowForFixture(testCase.chapter),
+      row: rowForFixture(testCase),
       // Local wall-clock time for native to parse; null when JS sent none.
       releaseLocal:
         testCase.chapter.releaseTime &&

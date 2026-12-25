@@ -35,6 +35,7 @@ import {
   getDownloadedChapters,
   getDownloadsOverview,
   getNovelDownloadedChapters,
+  getDownloadedOrTranslatedChapters,
   getDownloadedChapterIds,
   getUpdatedOverviewFromDb,
   getDetailedUpdatesFromDb,
@@ -1900,6 +1901,37 @@ describe('ChapterQueries', () => {
       expect(result.map(chapter => chapter.name)).toEqual([
         'Chapter 2',
         'Chapter 3',
+      ]);
+    });
+  });
+
+  describe('getDownloadedOrTranslatedChapters', () => {
+    it('should merge both kinds in reading order, without other chapters', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, { inLibrary: true });
+      const otherNovelId = await insertTestNovel(testDb, { inLibrary: true });
+      const chapter = (page: string, position: number, isDownloaded: boolean) =>
+        insertTestChapter(testDb, novelId, { page, position, isDownloaded });
+      const onPageTen = await chapter('10', 0, true);
+      const translatedOnly = await chapter('2', 1, false);
+      const translatedAndDownloaded = await chapter('2', 0, true);
+      await chapter('1', 0, false);
+      const downloadedOnly = await chapter('1', 1, true);
+      const inOtherNovel = await insertTestChapter(testDb, otherNovelId, {
+        isDownloaded: true,
+      });
+
+      const result = await getDownloadedOrTranslatedChapters(novelId, [
+        translatedOnly,
+        translatedAndDownloaded,
+        inOtherNovel,
+      ]);
+
+      expect(result.map(({ id }) => id)).toEqual([
+        downloadedOnly,
+        translatedAndDownloaded,
+        translatedOnly,
+        onPageTen,
       ]);
     });
   });

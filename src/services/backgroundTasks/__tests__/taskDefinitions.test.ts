@@ -7,6 +7,7 @@ import {
   getBackgroundTaskQueueName,
   getBackgroundTaskTitle,
   getDownloadProgressKey,
+  getTranslationProgressKey,
   willTaskWaitInQueue,
 } from '../taskDefinitions';
 
@@ -199,5 +200,37 @@ describe('background task definitions', () => {
     expect(getDownloadProgressKey(tasks, 3)).toBe(
       'chapter-level:running:pending',
     );
+  });
+
+  it('derives translation progress keys for one novel only', () => {
+    const createTranslation = (
+      novelId: number,
+      progress?: number,
+    ): QueuedBackgroundTask => {
+      const task: BackgroundTask = {
+        name: 'TRANSLATE_NOVEL',
+        data: {
+          novelId,
+          novelName: `Novel ${novelId}`,
+          pluginId: 'source-a',
+          targetLang: 'en',
+          chapters: [],
+        },
+      };
+      return {
+        id: `translate-${novelId}`,
+        task,
+        state: 'running',
+        meta: { ...createBackgroundTaskMetadata(task, true), progress },
+      };
+    };
+    const tasks = [createTranslation(1, 0.5), createTranslation(2)];
+
+    expect(getTranslationProgressKey(tasks, 1)).toBe('translate-1:running:0.5');
+    expect(getTranslationProgressKey(tasks, 2)).toBe(
+      'translate-2:running:pending',
+    );
+    expect(getTranslationProgressKey(tasks, 3)).toBe('');
+    expect(getDownloadProgressKey(tasks, 1)).toBe('');
   });
 });

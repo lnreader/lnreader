@@ -12,7 +12,12 @@ class ChapterListModelTest {
   private val model = ChapterListModel()
   private val events = ArrayList<String>()
 
-  private fun row(id: Int, name: String = "Chapter $id", downloaded: Boolean = false) =
+  private fun row(
+    id: Int,
+    name: String = "Chapter $id",
+    downloaded: Boolean = false,
+    translatedOffline: Boolean = false,
+  ) =
     ChapterRow(
       id = id.toDouble(),
       name = name,
@@ -24,6 +29,8 @@ class ChapterListModelTest {
       unread = true,
       bookmarked = false,
       downloaded = downloaded,
+      translatedOffline = translatedOffline,
+      translatedOnline = false,
     )
 
   private fun rows(ids: IntRange) = ids.map { row(it) }.toTypedArray()
@@ -110,6 +117,18 @@ class ChapterListModelTest {
     assertEquals("read", model.rowAt(2)?.name)
     // Row 1 is unchanged and id 42 isn't in the list.
     assertEquals(listOf("changed 2+2", "changed 8+1"), events)
+  }
+
+  @Test
+  fun aNewTranslationMarkRebindsOnlyItsRow() {
+    model.reset(10)
+    model.setRows(0, rows(1..10))
+    events.clear()
+
+    model.updateRows(arrayOf(row(4, translatedOffline = true), row(5)))
+
+    assertTrue(model.rowAt(3)!!.isTranslated)
+    assertEquals(listOf("changed 3+1"), events)
   }
 
   @Test

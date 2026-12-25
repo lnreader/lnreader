@@ -4,6 +4,8 @@ import {
   deleteAllTranslations,
   deleteTranslatedChapter,
   isTranslationFile,
+  hasSavedTranslation,
+  readSavedTranslation,
   readTranslatedChapter,
   translatedChapterPath,
   writeTranslatedChapter,
@@ -44,10 +46,70 @@ describe('translatedChapterPath', () => {
   });
 });
 
+describe('offline and online translations', () => {
+  const files: Record<string, string> = {};
+  const readFile = jest.mocked(NativeFile.readFile);
+  const exists = jest.mocked(NativeFile.exists);
+
+  beforeEach(() => {
+    Object.keys(files).forEach(path => delete files[path]);
+    readFile.mockImplementation(async path => {
+      if (path in files) {
+        return files[path];
+      }
+      throw new Error('missing');
+    });
+    exists.mockImplementation(async path => path in files);
+  });
+
+  afterEach(() => {
+    readFile.mockReset();
+    exists.mockReset();
+  });
+
+  it('keeps the two in separate files, online under the original name', () => {
+    expect(translatedChapterPath(location, 'en', 'online')).toBe(
+      `${chapterDir}/index.en.html`,
+    );
+    expect(translatedChapterPath(location, 'en', 'offline')).toBe(
+      `${chapterDir}/index.en.offline.html`,
+    );
+  });
+
+  it('opens the preferred one when both are saved', async () => {
+    files[`${chapterDir}/index.en.html`] = 'online';
+    files[`${chapterDir}/index.en.offline.html`] = 'offline';
+
+    expect(await readSavedTranslation(location, 'en', 'online')).toBe('online');
+    expect(await readSavedTranslation(location, 'en', 'offline')).toBe(
+      'offline',
+    );
+  });
+
+  it('opens the other one rather than none', async () => {
+    files[`${chapterDir}/index.en.offline.html`] = 'offline';
+
+    expect(await readSavedTranslation(location, 'en', 'online')).toBe(
+      'offline',
+    );
+    expect(await hasSavedTranslation(location, 'en')).toBe(true);
+  });
+
+  it('does not offer a translation into another language', async () => {
+    files[`${chapterDir}/index.fr.html`] = 'online';
+
+    expect(await readSavedTranslation(location, 'en', 'online')).toBe(
+      undefined,
+    );
+    expect(await hasSavedTranslation(location, 'en')).toBe(false);
+  });
+});
+
 describe('isTranslationFile', () => {
   it('matches translated chapters only', () => {
     expect(isTranslationFile('index.en.html')).toBe(true);
     expect(isTranslationFile('index.zh-CN.html')).toBe(true);
+    expect(isTranslationFile('index.en.offline.html')).toBe(true);
   });
 
   it('never matches the downloaded original or its assets', () => {
@@ -137,7 +199,7 @@ describe('deleteAllTranslations', () => {
       },
     );
 
-    await expect(deleteAllTranslations()).resolves.toBe(2);
+    await expect(deleteAllTranslations()).resolves.toBe(1);
 
     const unlinked = (NativeFile.unlink as jest.Mock).mock.calls.flat();
     expect(unlinked).toEqual([

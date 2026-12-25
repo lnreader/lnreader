@@ -12,6 +12,7 @@
  */
 import { sleep } from '@utils/sleep';
 
+import { withOfflineAttribution } from './attribution';
 import {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_MAX_PARALLEL_TRANSLATIONS,
@@ -22,11 +23,17 @@ import {
   type TranslationChunk,
 } from './chunking';
 import { segmentHtml } from './htmlSegments';
+import {
+  identifyChapterLanguage,
+  missingModels,
+  missingModelsMessage,
+} from './onDeviceModels';
 import { getTranslationProvider } from './providers';
 import { getApiKey } from './secureStorage';
 import { writeTranslatedChapter, type ChapterLocation } from './storage';
 import {
   TranslationError,
+  providerOrigin,
   type SourceLanguage,
   type TranslationConfig,
 } from './types';
@@ -66,6 +73,8 @@ export interface TranslateChapterResult {
   complete: boolean;
   /** True when nothing in the document needed translating. */
   empty: boolean;
+  /** Set when the chapter is already in the target language. */
+  inTargetLanguage?: boolean;
 }
 
 /**
@@ -76,12 +85,15 @@ export interface TranslateChapterResult {
  * is no longer using.
  */
 const withTimeout = async <T>(
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   externalSignal: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => controller.abort(), timeoutMs);
   const forwardAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', forwardAbort);
 
@@ -141,13 +153,43 @@ export const translateChapterHtml = async ({
   }
 
   const provider = getTranslationProvider(config.provider);
-  const apiKey = await getApiKey(config.provider);
+  // The delay and the timeout are there for a server's sake. On the device
+  // there is no rate limit to respect, and a slow phone is not a dead server.
+  const onDevice = providerOrigin(config.provider) === 'offline';
+  const delayMs = onDevice ? 0 : requestDelayMs;
+  const timeoutMs = onDevice ? undefined : requestTimeoutMs;
+  const apiKey = onDevice ? undefined : await getApiKey(config.provider);
 
   if (provider.requiresApiKey(config) && !apiKey) {
     throw new TranslationError(
       'auth',
       `No API key is configured for ${config.provider}.`,
     );
+  }
+
+  // Detected once for the chapter: a chunk may hold only a line or two, too
+  // little to recognise.
+  const source =
+    onDevice && sourceLang === 'auto'
+      ? await identifyChapterLanguage(segments)
+      : sourceLang;
+
+  if (onDevice) {
+    if (source === targetLang) {
+      return {
+        html,
+        totalChunks: 0,
+        failures: [],
+        complete: true,
+        empty: false,
+        inTargetLanguage: true,
+      };
+    }
+    // Inside a chunk this would be absorbed as a failure that no retry fixes.
+    const missing = await missingModels(source, targetLang);
+    if (missing.length) {
+      throw new TranslationError('config', missingModelsMessage(missing));
+    }
   }
 
   const chunks = splitIntoChunks(segments, chunkSize);
@@ -162,11 +204,11 @@ export const translateChapterHtml = async ({
   /** Translates one chunk, writing results in place. Never throws per-chunk. */
   const runChunk = async (chunk: TranslationChunk) => {
     try {
-      const result = await withTimeout(requestTimeoutMs, signal, chunkSignal =>
+      const result = await withTimeout(timeoutMs, signal, chunkSignal =>
         provider.translateBatch(chunk.texts, {
           config,
           apiKey,
-          sourceLang,
+          sourceLang: source,
           targetLang,
           signal: chunkSignal,
         }),
@@ -235,14 +277,19 @@ export const translateChapterHtml = async ({
 
       // Pace requests to the same provider, but never pay the delay after the
       // final chunk.
-      if (requestDelayMs > 0 && i < pending.length - 1) {
-        await sleep(requestDelayMs);
+      if (delayMs > 0 && i < pending.length - 1) {
+        await sleep(delayMs);
       }
     }
   }
 
+  const translatedHtml = rebuild(translations);
+
   return {
-    html: rebuild(translations),
+    html:
+      onDevice && failures.length < pending.length
+        ? withOfflineAttribution(translatedHtml)
+        : translatedHtml,
     totalChunks: chunks.length,
     failures,
     complete: failures.length === 0,
@@ -265,8 +312,13 @@ export const translateChapter = async (
 ): Promise<TranslateChapterResult> => {
   const result = await translateChapterHtml(options);
 
-  if (result.complete && !result.empty) {
-    await writeTranslatedChapter(location, options.targetLang, result.html);
+  if (result.complete && !result.empty && !result.inTargetLanguage) {
+    await writeTranslatedChapter(
+      location,
+      options.targetLang,
+      result.html,
+      providerOrigin(options.config.provider),
+    );
   }
 
   return result;

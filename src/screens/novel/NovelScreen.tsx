@@ -8,6 +8,7 @@ import Animated, {
 
 import { Portal, Appbar, Snackbar } from 'react-native-paper';
 import { useAppSettings, useTheme } from '@hooks/persisted';
+import { useTranslationSettings } from '@hooks/persisted/useTranslationSettings';
 import JumpToChapterModal from './components/JumpToChapterModal';
 import { Actionbar } from '../../components/Actionbar/Actionbar';
 import EditInfoModal from './components/EditInfoModal';
@@ -29,6 +30,7 @@ import { useNovelScreenActions } from './hooks/useNovelScreenActions';
 import { useNovelRefresh } from './hooks/useNovelRefresh';
 import SetCategoryModal from './components/SetCategoriesModal';
 import NovelTranslationModal from './components/NovelTranslationModal';
+import TranslateChaptersModal from './components/TranslateChaptersModal';
 import { backgroundTasks } from '@services/backgroundTasks';
 import {
   getPageChapterIds,
@@ -112,6 +114,17 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     setFalse: closeTranslationModal,
   } = useBoolean();
 
+  const { enabled: translationEnabled } = useTranslationSettings();
+  const {
+    value: translateSelectionVisible,
+    setTrue: showTranslateSelection,
+    setFalse: closeTranslateSelection,
+  } = useBoolean();
+  const finishTranslateSelection = useCallback(() => {
+    closeTranslateSelection();
+    clearSelection();
+  }, [clearSelection, closeTranslateSelection]);
+
   const headerOpacity = useSharedValue(0);
 
   const [jumpToChapterModal, showJumpToChapterModal] = useState(false);
@@ -132,6 +145,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     novel,
     selectedIds: selected,
     selectedChapters,
+    translateSelection: translationEnabled ? showTranslateSelection : undefined,
   });
   const downloadNextUnreadChapters = useCallback(
     (amount: number) =>
@@ -263,6 +277,15 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
             excludedScanlators={novelSettings.excludedScanlators}
             hideModal={closeTranslationModal}
             visible
+          />
+        ) : null}
+
+        {novel && translateSelectionVisible ? (
+          <TranslateChaptersModal
+            novel={novel}
+            chapterIds={selected}
+            hideModal={closeTranslateSelection}
+            onQueued={finishTranslateSelection}
           />
         ) : null}
 

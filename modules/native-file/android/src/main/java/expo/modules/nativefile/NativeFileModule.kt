@@ -639,6 +639,27 @@ class NativeFileModule : Module() {
             }
         }
 
+        AsyncFunction("findInSubdirectories") { directory: String, fileNames: List<String>, promise: Promise ->
+            coroutineScope.launch {
+                try {
+                    val found = ArrayList<String>()
+                    // Looking up each name costs the same however many files a folder holds,
+                    // where listing it would read every entry. A child that isn't a folder
+                    // just has no such file, so it needs no check of its own.
+                    for (child in File(directory).list().orEmpty()) {
+                        ensureActive()
+                        for (fileName in fileNames) {
+                            val path = "$child/$fileName"
+                            if (File(directory, path).isFile) found.add(path)
+                        }
+                    }
+                    promise.resolve(found)
+                } catch (e: Exception) {
+                    rejectFileOperation(promise, "search", directory, e)
+                }
+            }
+        }
+
         AsyncFunction("downloadFile") { url: String, destPath: String, method: String, headers: Map<String, String>, body: String?, promise: Promise ->
             coroutineScope.launch {
                 try {

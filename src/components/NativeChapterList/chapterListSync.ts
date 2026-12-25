@@ -3,6 +3,7 @@ import calendar from 'dayjs/plugin/calendar';
 import type { ChapterRow, ChapterRowFormat } from '@modules/nitro-chapter-list';
 import type { ChapterInfo } from '@database/types';
 import { getString, localization } from '@i18n/translations';
+import type { TranslationOrigin } from '@services/translation/types';
 import type { DateFormat } from '@utils/dateFormat';
 
 export interface ChapterRowSettings {
@@ -41,7 +42,26 @@ export const toChapterRow = (chapter: ChapterInfo): ChapterRow => {
     unread: !!chapter.unread,
     bookmarked: !!chapter.bookmark,
     downloaded: !!chapter.isDownloaded,
+    translatedOffline: false,
+    translatedOnline: false,
   };
+};
+
+/**
+ * `row` marked with the translations saved for its chapter. They come from the
+ * chapter's folder rather than from `ChapterInfo`, so they change on their own;
+ * a row that already carries the right marks is returned as is.
+ */
+export const markTranslations = (
+  row: ChapterRow,
+  origins: readonly TranslationOrigin[] = [],
+): ChapterRow => {
+  const translatedOffline = origins.includes('offline');
+  const translatedOnline = origins.includes('online');
+  return row.translatedOffline === translatedOffline &&
+    row.translatedOnline === translatedOnline
+    ? row
+    : { ...row, translatedOffline, translatedOnline };
 };
 
 dayjs.extend(calendar);
@@ -88,6 +108,9 @@ export const buildChapterRowFormat = ({
     monthsShort: Array.from({ length: 12 }, (_, month) =>
       dayjs(new Date(2024, month, 15)).format('MMM'),
     ),
+    translatedOffline: getString('translation.offline'),
+    translatedOnline: getString('translation.online'),
+    translatedBoth: getString('translation.offlineAndOnline'),
   };
 };
 
@@ -102,7 +125,9 @@ const sameRow = (a: ChapterRow, b: ChapterRow) =>
     a.progress === b.progress &&
     a.unread === b.unread &&
     a.bookmarked === b.bookmarked &&
-    a.downloaded === b.downloaded);
+    a.downloaded === b.downloaded &&
+    a.translatedOffline === b.translatedOffline &&
+    a.translatedOnline === b.translatedOnline);
 
 /** What the native store currently holds, as last synced. */
 export interface ChapterListSnapshot {

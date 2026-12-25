@@ -23,18 +23,26 @@ data class ChapterRowFormat(
   val lastWeek: List<String> = emptyList(),
   val nextWeek: List<String> = emptyList(),
   val monthsShort: List<String> = emptyList(),
+  val translatedOffline: String = "Translated offline",
+  val translatedOnline: String = "Translated online",
+  val translatedBoth: String = "Translated offline and online",
 ) {
   companion object {
     const val DEFAULT_DATE_FORMAT = "default"
   }
 }
 
+/** A translation of the chapter is saved, however it was made. */
+val ChapterRow.isTranslated: Boolean
+  get() = translatedOffline || translatedOnline
+
 /**
  * Builds a chapter row's title and subtitle the way `ChapterItem` does in JS:
  * the same relative-date rule as `formatDate` (calendar days -6..6 from today),
  * the same dayjs date patterns, and the same " •  " joins. Formatted dates are
  * cached per local calendar day; "today" follows the clock, so relative labels
- * stay right after midnight.
+ * stay right after midnight. The subtitle of a translated chapter starts with
+ * its translation label, which `ChapterItem` never had.
  *
  * Main-thread only. [shortDate] formats the locale's short date (JS
  * `Intl.DateTimeFormat(locale, { dateStyle: 'short' })`).
@@ -53,8 +61,10 @@ class ChapterRowFormatter(
   fun title(row: ChapterRow): String =
     if (format.showChapterTitles) row.name else format.chapterTitleTemplate.replace("%{num}", row.numberText)
 
+  /** The translation label comes first, so a long subtitle never truncates it away. */
   fun subtitle(row: ChapterRow): String {
     parts.setLength(0)
+    if (row.isTranslated) append(translationLabel(row))
     val releaseTime = row.releaseTime
     if (releaseTime != null) {
       append(releaseDate(releaseTime.toLong()))
@@ -67,6 +77,13 @@ class ChapterRowFormatter(
     }
     return parts.toString()
   }
+
+  private fun translationLabel(row: ChapterRow): String =
+    when {
+      !row.translatedOnline -> format.translatedOffline
+      !row.translatedOffline -> format.translatedOnline
+      else -> format.translatedBoth
+    }
 
   /** The release date alone (the reader drawer's subtitle): formatted, the raw text, or ''. */
   fun releaseLabel(row: ChapterRow): String {

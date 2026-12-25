@@ -11,6 +11,7 @@ const mockDownloadChapter = jest.fn();
 let mockDownloadingChapterIds = new Set<number>();
 let mockDownloadingNovelIds = new Set<number>();
 let mockDownloadQueue: any[] = [];
+let mockSavedTranslations = new Map<number, string[]>();
 
 jest.mock('../../NovelContext', () => ({
   useNovelValue: (key: string) => mockUseNovelValue(key),
@@ -40,6 +41,10 @@ jest.mock('@hooks/persisted/useBackgroundTasks', () => ({
   useBackgroundTasks: (selector: (tasks: unknown[]) => unknown) =>
     selector(mockDownloadQueue),
   useBackgroundTaskQueue: () => mockDownloadQueue,
+}));
+
+jest.mock('../../hooks/useSavedTranslations', () => ({
+  useSavedTranslations: () => mockSavedTranslations,
 }));
 
 jest.mock('@hooks/index', () => ({
@@ -491,6 +496,29 @@ describe('NovelScreenList native chapter list', () => {
     jest.clearAllMocks();
     mockDownloadingChapterIds = new Set<number>();
     mockDownloadingNovelIds = new Set<number>();
+    mockSavedTranslations = new Map();
+  });
+
+  it('marks translated chapters by patching only their rows', () => {
+    const store = createStore({
+      chapters: makeChapters(3),
+      batchInformation: { batch: 0, total: 1, totalChapters: 3 },
+    });
+    const { nativeStore, rerender } = renderWithStore(store);
+
+    mockSavedTranslations = new Map([[2, ['offline']]]);
+    rerender([]);
+
+    expect(nativeStore.reset).toHaveBeenCalledTimes(1);
+    expect(nativeStore.setRows).toHaveBeenCalledTimes(1);
+    expect(nativeStore.updateRows).toHaveBeenCalledTimes(1);
+    expect(nativeStore.updateRows).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: 2,
+        translatedOffline: true,
+        translatedOnline: false,
+      }),
+    ]);
   });
 
   it('keeps fast scrolling off while the first chapter batch is loading', () => {

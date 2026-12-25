@@ -98,6 +98,9 @@ class ChapterListViewManager :
         lastWeek = strings("lastWeek"),
         nextWeek = strings("nextWeek"),
         monthsShort = strings("monthsShort"),
+        translatedOffline = string("translatedOffline", defaults.translatedOffline),
+        translatedOnline = string("translatedOnline", defaults.translatedOnline),
+        translatedBoth = string("translatedBoth", defaults.translatedBoth),
       ),
     )
   }

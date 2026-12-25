@@ -1,4 +1,6 @@
+#include "../export/EpubContentProcessor.hpp"
 #include "../export/EpubExporter.hpp"
+#include "../export/TranslationBadge.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -6,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using namespace margelo::nitro::nitroepub;
@@ -88,6 +91,36 @@ int main(int argc, char** argv) {
   const std::string firstName(bytes.begin() + 30,
                               bytes.begin() + 30 + nameLength);
   assert(firstName == "mimetype");
+
+  const std::filesystem::path translatedPath =
+      fixtureDirectory / "translated.html";
+  const std::string badge =
+      std::string("<img class=\"translation-attribution\" alt=\"Badge\" ") +
+      "src=\"" + TRANSLATION_BADGE + "\"";
+  {
+    std::ofstream translated(translatedPath);
+    translated << "<!DOCTYPE html><html><head></head><body>" << badge
+               << " srcset=\"https://example.com/remote.png 1x\">"
+               << "<p>Text</p>"
+               << "<img src=\"data:image/png;base64,AAAA\">"
+               << "<img class=\"translation-attribution\" "
+               << "src=\"https://example.com/remote.png\">"
+               << "<img class=\"translation-attribution\" "
+               << "src=\"data:image/svg+xml;base64,AAAA\" "
+               << "srcset=\"https://example.com/remote.png 1x\">"
+               << "<img class=\"translation-attribution\" "
+               << "src=\"data:image/png;base64,AAAA\">"
+               << "<img src=\"file://" << imagePath.string() << "\">"
+               << "</body></html>";
+  }
+  ZipWriter zip(fixtureDirectory / "translated.epub");
+  std::unordered_map<std::string, EpubAsset> knownAssets;
+  std::vector<EpubAsset> assets;
+  const std::string body = prepareChapterBody(
+      EpubArchiveChapter{"Translated", translatedPath.string(), "1", "4"}, zip,
+      knownAssets, assets);
+  assert(body == badge + "/><p>Text</p><img src=\"../images/image-0.png\"/>");
+  assert(assets.size() == 1);
 
   return 0;
 }

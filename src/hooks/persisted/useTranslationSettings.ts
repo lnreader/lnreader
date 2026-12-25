@@ -31,6 +31,12 @@ export interface TranslationSettings {
    */
   enabled: boolean;
   config: TranslationConfig;
+  /**
+   * The online provider that was active before the on-device engine was
+   * chosen. Chapters can be translated either way, so picking the engine as
+   * the default must not lose the server or model the user typed in.
+   */
+  onlineConfig?: TranslationConfig;
   targetLang: string;
   sourceLang: SourceLanguage;
   chunkSize: number;
@@ -81,7 +87,15 @@ export const useTranslationSettings = () => {
   const setProvider = useCallback(
     (providerId: TranslationProviderId) => {
       if (providerId !== merged.config.provider) {
-        setSettings({ ...merged, config: getDefaultConfig(providerId) });
+        const { config, onlineConfig } = merged;
+        setSettings({
+          ...merged,
+          config:
+            onlineConfig?.provider === providerId
+              ? onlineConfig
+              : getDefaultConfig(providerId),
+          onlineConfig: providerId === 'ondevice' ? config : undefined,
+        });
       }
     },
     [merged, setSettings],

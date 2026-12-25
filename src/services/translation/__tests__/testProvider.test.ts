@@ -1,3 +1,5 @@
+import NativeTranslator from '@modules/native-translator';
+
 import { TEST_PHRASE, testProvider } from '../testProvider';
 import { getTranslationProvider } from '../providers';
 import { getApiKey } from '../secureStorage';
@@ -123,6 +125,56 @@ describe('testProvider', () => {
     await expect(testProvider(config, 'fr')).resolves.toMatchObject({
       ok: false,
       kind: 'config',
+    });
+  });
+});
+
+describe('testing the on-device engine', () => {
+  const onDevice: TranslationConfig = { provider: 'ondevice' };
+  /** The engine returns text already in the target language untouched. */
+  const echo = jest.fn(async (texts: string[]) => texts);
+
+  it('reports missing models although the phrase needs none', async () => {
+    install(echo);
+    jest.mocked(NativeTranslator.getDownloadedModels).mockResolvedValue(['en']);
+
+    await expect(testProvider(onDevice, 'en')).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining('No translation models'),
+    });
+  });
+
+  it.each([
+    ['en', 'auto', { sourceLang: 'en', targetLang: 'ko' }],
+    ['ko', 'auto', { sourceLang: 'auto', targetLang: 'ko' }],
+    ['en', 'ko', { sourceLang: 'ko', targetLang: 'en' }],
+  ])(
+    'makes the engine translate something into %s from %s',
+    async (targetLang, sourceLang, languages) => {
+      install(echo);
+      jest
+        .mocked(NativeTranslator.getDownloadedModels)
+        .mockResolvedValue(['en', 'ko']);
+
+      await expect(
+        testProvider(onDevice, targetLang, sourceLang),
+      ).resolves.toMatchObject({ ok: true });
+      expect(echo).toHaveBeenCalledWith(
+        [TEST_PHRASE],
+        expect.objectContaining(languages),
+      );
+    },
+  );
+
+  it('works without the key store', async () => {
+    install(echo);
+    mockedGetApiKey.mockRejectedValue(new Error('keystore down'));
+    jest
+      .mocked(NativeTranslator.getDownloadedModels)
+      .mockResolvedValue(['en', 'ko']);
+
+    await expect(testProvider(onDevice, 'en')).resolves.toMatchObject({
+      ok: true,
     });
   });
 });

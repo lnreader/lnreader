@@ -42,7 +42,9 @@ export function ChapterContextProvider({
   const { displayedHtml, translation } = useChapterTranslation(novel, {
     documentChapter: chapterContext.documentChapter,
     originalHtml: chapterContext.chapterText,
+    originalMissing: chapterContext.originalMissing,
     activeChapter: chapterContext.chapter,
+    activeOriginalMissing: chapterContext.activeOriginalMissing,
     loadChapter: chapterContext.getChapter,
   });
 

@@ -130,6 +130,13 @@ rebinds those. The work is split so that native never parses or translates:
   with `" •  "`. `'default'` dates use the locale's short date from Android's
   ICU, which Hermes' `Intl` is built on.
 
+A chapter with a saved translation has a translate icon and a label ("Translated
+offline", "Translated online" or both) at the start of its subtitle, so the
+label survives truncation and TalkBack reads it with the row. JS sets
+`translatedOffline` / `translatedOnline` on the row from the files in the
+chapter's folder (`markTranslations`), and only rows whose marks changed are
+patched. Rows without a translation, drawer rows and grouped rows have no mark.
+
 The parity fixture `fixtures/chapter-row-format.json` keeps the two in step.
 `chapterRowFormatParity.test.ts` checks it against the JS formatting, and
 `ChapterRowFormatterParityTest.kt` checks the Kotlin formatter against it in
@@ -191,6 +198,8 @@ Use a release build and a novel with 5,000+ chapters:
 - Header: every button works, pressing a header button and then dragging cancels
   the press, and the header resizes when the summary expands.
 - Theme switch, RTL, large font scale, TalkBack.
+- Translation marks: offline, online and both, on unread, read and bookmarked
+  rows; rows without one look the same as before.
 - Reader drawer: open it on a chapter deep in the list (no visible jump), fling
   and scrub, change chapters with it open (animated scroll, highlight moves),
   the footer buttons, swipe-to-close over the list.

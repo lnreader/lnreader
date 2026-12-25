@@ -10,6 +10,7 @@ import {
 } from '@database/queries/ChapterQueries';
 import { ChapterInfo, NovelInfo } from '@database/types';
 import { useDownload } from '@hooks/persisted';
+import { getString } from '@i18n/translations';
 import { resolveUrl } from '@services/plugin/fetch';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
@@ -20,6 +21,7 @@ import { useNovelActions } from '../NovelContext';
 type SelectionAction = {
   icon: MaterialDesignIconName;
   onPress: () => void;
+  accessibilityLabel?: string;
 };
 
 interface UseNovelScreenActionsOptions {
@@ -32,6 +34,8 @@ interface UseNovelScreenActionsOptions {
   novel?: NovelInfo;
   selectedIds: number[];
   selectedChapters: ChapterInfo[];
+  /** Opens the offline/online choice; absent while translation is turned off. */
+  translateSelection?: () => void;
 }
 
 export const useNovelScreenActions = ({
@@ -40,6 +44,7 @@ export const useNovelScreenActions = ({
   novel,
   selectedIds,
   selectedChapters,
+  translateSelection,
 }: UseNovelScreenActionsOptions) => {
   const {
     bookmarkChapters,
@@ -157,6 +162,16 @@ export const useNovelScreenActions = ({
       });
     }
 
+    if (translateSelection) {
+      // Selection mode ends when the job is queued, so that cancelling the
+      // dialog does not lose the selection.
+      actions.push({
+        icon: 'translate',
+        onPress: translateSelection,
+        accessibilityLabel: getString('translateChapters.action'),
+      });
+    }
+
     actions.push({
       icon: 'bookmark-outline',
       onPress: finish(() => bookmarkChapters(selectedIds)),
@@ -211,6 +226,7 @@ export const useNovelScreenActions = ({
     novel,
     selectedIds,
     selectedChapters,
+    translateSelection,
   ]);
 
   return {

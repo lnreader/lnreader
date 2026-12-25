@@ -620,7 +620,23 @@
       "selectFolder": "Select destination folder for EPUB file",
       "startChapter": "Start Chapter",
       "startGreaterThanEnd": "Start chapter must be less than or equal to end chapter",
-      "title": "Export Novel as EPUB"
+      "title": "Export Novel as EPUB",
+      "source": "Text to export",
+      "sourceOriginal": "Original",
+      "sourceTranslation": "Translation (%{language})",
+      "sourceTranslationChecking": "Translation (%{language}): checking…",
+      "sourceTranslationNone": "Translation (%{language}): none saved for this novel",
+      "sourceTranslationFailed": "Translation (%{language}): saved translations could not be read",
+      "preferred": "When a chapter has both translations",
+      "preferOffline": "Use the offline one",
+      "preferOnline": "Use the online one",
+      "translatedCount": "Chapters with a translation: %{translated} of %{total}",
+      "translationOnlyCount": "Translated but not downloaded: %{count}. Images may be missing in these chapters.",
+      "rangeCountsTranslated": "Chapter numbers count downloaded and translated chapters together: 1 to %{total}.",
+      "missing": "Chapters without a translation: %{count}",
+      "missingKeep": "Keep the original text",
+      "missingLeaveOut": "Leave them out",
+      "noneTranslated": "None of the chosen chapters has a translation. Choose other chapters or export the original text."
     },
     "epub": {
       "exportFailed": "Failed to export EPUB: %{error}",
@@ -629,7 +645,11 @@
       "noDownloadedChapters": "No downloaded chapters found. Please download chapters before exporting.",
       "noNovelSelected": "No novel selected for export",
       "preparingExport": "Preparing EPUB",
-      "savingExport": "Saving EPUB"
+      "savingExport": "Saving EPUB",
+      "exportSuccessTranslated": "Exported as EPUB. Translated chapters: %{translated}.",
+      "exportSuccessKept": "Exported as EPUB. Translated chapters: %{translated}. In the original language: %{original}.",
+      "exportSuccessLeftOut": "Exported as EPUB. Translated chapters: %{translated}. Left out without a translation: %{leftOut}.",
+      "exportFilesMissing": "Files not found: %{count}."
     },
     "coverSaved": "Cover saved",
     "coverNotSaved": "Cover not saved",
@@ -1044,7 +1064,17 @@
     "failed": "Translation failed",
     "nothingToTranslate": "Nothing to translate in this chapter",
     "partialFailure": "%{failed} of %{total} sections failed to translate. Turn translation off and on again to retry.",
-    "bulkFailures": "%{failed} of %{total} chapters failed to translate"
+    "bulkFailures": "%{failed} of %{total} chapters failed to translate",
+    "bulkSkipped": {
+      "one": "Skipped %{count} chapter that already appears to be in %{language}",
+      "other": "Skipped %{count} chapters that already appear to be in %{language}"
+    },
+    "alreadyInLanguage": "This chapter already appears to be in %{language}",
+    "offline": "Translated offline",
+    "online": "Translated online",
+    "offlineAndOnline": "Translated offline and online",
+    "originalUnavailable": "The original text could not be loaded, so it cannot be translated again",
+    "originalNotLoaded": "The original chapter could not be loaded"
   },
   "translationSettings": {
     "title": "Translation",
@@ -1093,7 +1123,8 @@
     "clearAllDesc": "Delete cached translated chapters. Originals are kept.",
     "clearAllConfirm": "Translated chapters will be deleted for every novel. Downloaded originals are not affected.",
     "cleared": "Deleted %{count} translated chapters",
-    "method": "Request method"
+    "method": "Request method",
+    "categoryOnDevice": "Offline, on this device"
   },
   "novelTranslation": {
     "title": "Translation",
@@ -1104,5 +1135,51 @@
     "translateAll": "Translate all",
     "queued": "Queued %{count} chapters for translation",
     "noChapters": "This novel has no chapters to translate"
+  },
+  "translateChapters": {
+    "action": "Translate",
+    "title": "Translate chapters",
+    "description": {
+      "one": "Translate %{count} chapter into %{language}.",
+      "other": "Translate %{count} chapters into %{language}."
+    },
+    "offline": "Offline",
+    "offlineDesc": "On this device, with downloaded Google Translate models",
+    "online": "Online",
+    "onlineDesc": "With %{provider}",
+    "skipsExisting": "Chapters that already have a translation of the chosen kind are skipped.",
+    "start": "Translate",
+    "noOnlineProvider": "No online provider is selected. Choose one in Settings → Translation.",
+    "noApiKey": "The selected provider needs an API key. Add it in Settings → Translation.",
+    "noModels": "No translation models are downloaded. Add them in Settings → Translation → Offline models.",
+    "openSettings": "Open settings",
+    "startOffline": "Translate with Google"
+  },
+  "onDeviceTranslation": {
+    "languageNotRecognised": "The language of the text could not be recognised",
+    "modelsMissing": "Offline model not downloaded: %{languages}. Add it in Settings → Translation → Offline models.",
+    "languageNotSupported": "Offline translation does not support %{language}",
+    "title": "Offline models",
+    "downloadedCount": "Languages downloaded: %{count}",
+    "downloaded": "Downloaded",
+    "available": "Available to download",
+    "builtIn": "Built in",
+    "sizeOnDevice": "%{size} MB on this device",
+    "download": "Download, about 35 to 50 MB",
+    "downloading": "Downloading…",
+    "wifiOnly": "Download over Wi-Fi only",
+    "wifiOnlyDesc": "Mobile data is not used for models",
+    "deleteTitle": "Delete %{language}?",
+    "deleteMessage": "Offline translation from or into %{language} will stop working until you download it again.",
+    "noNetwork": "Download failed: no internet connection",
+    "noWifi": "Download failed: not connected to Wi-Fi",
+    "noSpace": "Download failed: not enough free space",
+    "timedOut": "Download failed: it took too long",
+    "downloadFailed": "Download failed: %{reason}",
+    "privacy": "Chapter text is translated on this device and is not sent to Google. The translation engine does send Google usage and performance data, such as the device model, app version, languages used, text length, errors and an installation identifier.",
+    "googlePrivacyPolicy": "Google privacy policy",
+    "aboutTranslation": "Offline translation is powered by Google Translate",
+    "aboutTranslationDesc": "About Google Cloud Translation",
+    "testSuccess": "Offline translation works"
   }
 }

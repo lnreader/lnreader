@@ -63,6 +63,12 @@ jest.mock('@services/plugin/fetch', () => ({
   fetchPage: (...args: unknown[]) => mockFetchPage(...args),
 }));
 
+const mockLoadSavedTranslation = jest.fn();
+jest.mock('../../utils/loadSavedTranslation', () => ({
+  loadSavedTranslation: (...args: unknown[]) =>
+    mockLoadSavedTranslation(...args),
+}));
+
 jest.mock('../../utils/sanitizeChapterText', () => ({
   sanitizeChapterText: (...args: unknown[]) => mockSanitizeChapterText(...args),
 }));
@@ -205,6 +211,7 @@ describe('useChapter', () => {
     mockInsertChapters.mockResolvedValue(undefined);
     mockInsertHistory.mockResolvedValue(undefined);
     mockFetchChapter.mockResolvedValue('chapter body');
+    mockLoadSavedTranslation.mockResolvedValue(undefined);
     mockFetchPage.mockResolvedValue({ chapters: [] });
     mockSanitizeChapterText.mockImplementation(
       (
@@ -338,6 +345,50 @@ describe('useChapter', () => {
       initialChapter.name,
     );
     expect(updateAllTrackedNovels).toHaveBeenCalledWith({ progress: 5 });
+  });
+
+  it('opens the saved translation when the original cannot be loaded', async () => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockFetchChapter.mockRejectedValue(new Error('no network'));
+    mockLoadSavedTranslation.mockResolvedValue('<p>saved</p>');
+
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.chapterText).toBe('<p>saved</p>');
+    expect(result.current.originalMissing).toBe(true);
+    // The cache holds originals, so the next load has to try again.
+    expect(
+      store.state.chapterTextCache.read(initialChapter.id),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    '<a href="lnreader://refresh-chapter">Refresh</a>',
+    'Unknown plugin: local',
+  ])('opens the saved translation when the source returns %s', async page => {
+    const store = createStore();
+    mockUseNovelActions.mockReturnValue(store.state);
+    mockSanitizeChapterText.mockReturnValue(page);
+    mockLoadSavedTranslation.mockResolvedValueOnce('<p>saved</p>');
+
+    const { result } = renderHook(() => useFlatChapter(initialChapter));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.chapterText).toBe('<p>saved</p>');
+    expect(result.current.originalMissing).toBe(true);
+    // Kept, it would answer every later attempt to load the original.
+    expect(
+      store.state.chapterTextCache.read(initialChapter.id),
+    ).toBeUndefined();
+
+    // Without one, the page that offers to refresh the chapter stays.
+    await act(async () => {
+      await result.current.getChapter(initialChapter);
+    });
+    expect(result.current.chapterText).toBe(page);
+    expect(result.current.originalMissing).toBe(false);
   });
 
   it('sets error and drops the failed load from the cache so a retry refetches', async () => {
@@ -479,6 +530,68 @@ describe('useChapter', () => {
       mockFetchChapter.mockImplementation(
         async (_pluginId: string, path: string) => `body of ${path}`,
       );
+    });
+
+    it('knows which appended chapters are shown as their saved translation', async () => {
+      const store = createStore();
+      mockUseNovelActions.mockReturnValue(store.state);
+      mockFetchChapter.mockImplementation(async (_pluginId, path) => {
+        if (path === nextChapter.path) {
+          throw new Error('no network');
+        }
+        return `body of ${path}`;
+      });
+      mockLoadSavedTranslation.mockResolvedValue('<p>saved</p>');
+
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await act(async () => {
+        await result.current.loadChapterAfter(initialChapter.id);
+      });
+      expect(result.current.activeOriginalMissing).toBe(false);
+
+      act(() => result.current.activateChapter(nextChapter.id));
+      expect(result.current.activeOriginalMissing).toBe(true);
+      expect(result.current.originalMissing).toBe(false);
+
+      act(() => result.current.activateChapter(initialChapter.id));
+      expect(result.current.activeOriginalMissing).toBe(false);
+    });
+
+    it('keeps appended chapters when a retry of the original fails', async () => {
+      const store = createStore();
+      mockUseNovelActions.mockReturnValue(store.state);
+      mockFetchChapter.mockImplementation(async (_pluginId, path) => {
+        if (path === initialChapter.path) {
+          throw new Error('no network');
+        }
+        return `body of ${path}`;
+      });
+      mockLoadSavedTranslation.mockResolvedValue('<p>saved</p>');
+
+      const { result } = renderHook(() => useFlatChapter(initialChapter));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => {
+        await result.current.loadChapterAfter(initialChapter.id);
+      });
+      act(() => result.current.saveProgress(40));
+
+      await act(async () => {
+        await expect(
+          result.current.getChapter(result.current.documentChapter),
+        ).resolves.toMatchObject({ originalMissing: true });
+      });
+      expect(result.current.getRebuildTarget()?.chapter.progress).toBe(40);
+      await waitFor(() =>
+        expect(result.current.nextChapter).toEqual(nextChapter),
+      );
+
+      act(() => result.current.activateChapter(nextChapter.id));
+      expect(result.current.chapter).toEqual(nextChapter);
+      await expect(
+        result.current.loadChapterAfter(nextChapter.id),
+      ).resolves.toMatchObject({ chapter: thirdChapter });
     });
 
     it('appends the following chapters and makes them current without rebuilding the document', async () => {

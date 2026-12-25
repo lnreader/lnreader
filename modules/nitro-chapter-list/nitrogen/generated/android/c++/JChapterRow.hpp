@@ -52,6 +52,10 @@ namespace margelo::nitro::nitrochapterlist {
       jboolean bookmarked = this->getFieldValue(fieldBookmarked);
       static const auto fieldDownloaded = clazz->getField<jboolean>("downloaded");
       jboolean downloaded = this->getFieldValue(fieldDownloaded);
+      static const auto fieldTranslatedOffline = clazz->getField<jboolean>("translatedOffline");
+      jboolean translatedOffline = this->getFieldValue(fieldTranslatedOffline);
+      static const auto fieldTranslatedOnline = clazz->getField<jboolean>("translatedOnline");
+      jboolean translatedOnline = this->getFieldValue(fieldTranslatedOnline);
       return ChapterRow(
         id,
         name->toStdString(),
@@ -62,7 +66,9 @@ namespace margelo::nitro::nitrochapterlist {
         progress,
         static_cast<bool>(unread),
         static_cast<bool>(bookmarked),
-        static_cast<bool>(downloaded)
+        static_cast<bool>(downloaded),
+        static_cast<bool>(translatedOffline),
+        static_cast<bool>(translatedOnline)
       );
     }
 
@@ -72,7 +78,7 @@ namespace margelo::nitro::nitrochapterlist {
      */
     [[maybe_unused]]
     static jni::local_ref<JChapterRow::javaobject> fromCpp(const ChapterRow& value) {
-      using JSignature = JChapterRow(double, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, double, jboolean, jboolean, jboolean);
+      using JSignature = JChapterRow(double, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, double, jboolean, jboolean, jboolean, jboolean, jboolean);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
@@ -86,7 +92,9 @@ namespace margelo::nitro::nitrochapterlist {
         value.progress,
         value.unread,
         value.bookmarked,
-        value.downloaded
+        value.downloaded,
+        value.translatedOffline,
+        value.translatedOnline
       );
     }
   };
