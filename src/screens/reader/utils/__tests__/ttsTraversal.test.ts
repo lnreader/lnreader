@@ -370,6 +370,24 @@ describe('reader TTS traversal', () => {
     expect(getQueuedText(chapter)).toEqual(['Text with emphasis']);
   });
 
+  it('queues the whole paragraph around a footnote marker', () => {
+    const chapter = element(
+      'div',
+      element(
+        'p',
+        text('Text before'),
+        element('sup', element('a', text('[1]'))),
+        text(' and after the footnote'),
+      ),
+      element('p', text('Next paragraph')),
+    );
+
+    expect(getQueuedText(chapter)).toEqual([
+      'Text before 1 and after the footnote',
+      'Next paragraph',
+    ]);
+  });
+
   it('preserves separate paragraphs that intentionally have identical text', () => {
     const chapter = element(
       'div',
