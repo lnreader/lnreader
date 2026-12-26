@@ -27,9 +27,13 @@ describe('buildHistoryEntries', () => {
   it('keeps the key of a novel when another entry is removed', () => {
     const removed = chapter(1, '2024-05-02 21:00:00');
     const kept = chapter(2, '2024-05-02 09:00:00');
-    const keys = (history: History[]) =>
-      buildHistoryEntries(history, 'default', true).map(entry => entry.key);
+    const build = (history: History[]) =>
+      buildHistoryEntries(history, 'default', true);
 
-    expect(keys([removed, kept])).toEqual(expect.arrayContaining(keys([kept])));
+    expect(build([kept])).toEqual(
+      build([removed, kept]).filter(
+        entry => entry.type === 'header' || entry.history.novelId === 2,
+      ),
+    );
   });
 });
