@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@test-utils';
+import { AnimatedLegendList } from '@legendapp/list/reanimated';
+import { FastScrollbar } from '@components/FastScrollbar';
 import { History } from '@database/types';
 import { useHistory } from '@hooks/persisted';
 import HistoryScreen from '../HistoryScreen';
+
+const mockMetrics = {
+  listProps: { onScroll: () => {}, onScrollBeginDrag: () => {} },
+};
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ addListener: () => () => {}, navigate: () => {} }),
@@ -16,7 +22,7 @@ jest.mock('@legendapp/list/reanimated', () => ({
 }));
 jest.mock('@components/FastScrollbar', () => ({
   FastScrollbar: () => null,
-  useFastScrollMetrics: () => ({ listProps: {} }),
+  useFastScrollMetrics: () => mockMetrics,
 }));
 jest.mock('@hooks', () => ({
   useBoolean: jest.requireActual('@hooks/common/useBoolean').default,
@@ -74,6 +80,17 @@ const screenElement = () => (
 describe('HistoryScreen', () => {
   beforeEach(() => {
     showHistory(history);
+  });
+
+  it('connects the scrollbar to the list, counting date headers', () => {
+    render(screenElement());
+
+    const list = screen.UNSAFE_getByType(AnimatedLegendList);
+    const scrollbar = screen.UNSAFE_getByType(FastScrollbar);
+
+    expect(list.props).toMatchObject(mockMetrics.listProps);
+    expect(scrollbar.props.metrics).toBe(mockMetrics);
+    expect(scrollbar.props.itemCount).toBe(5);
   });
 
   it('shows only matching novels while searching', () => {
