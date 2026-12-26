@@ -53,6 +53,23 @@ gated (`ScrollEventGate`). They go out on every change only up to
 crosses one of `scrollEventThresholds` (the scroll-to-top FAB). Scrolling deeper
 than that does no JS work at all.
 
+## Header position
+
+RecyclerView scrolls the header natively, while Fabric keeps its frame at the top
+of the list. JS `measure()` and Pressable's press area come from Fabric's shadow
+tree, so `LNChapterListView` has its own shadow node
+(`android/src/main/jni/LNChapterListViewShadowNode`) that adds the header's
+scrolled position, the way ScrollView's does. Without it, a tap on a scrolled
+header button is cancelled as soon as the finger moves.
+
+`ListHostView.reportHeaderTop` sends the position as Fabric state once the list
+stops moving, not on every frame, and only while the header is in view.
+
+The component is `interfaceOnly` in `src/fabric`, so codegen leaves out its shadow
+node. `react-native.config.js` points autolinking at `android/src/main/jni`, which
+builds the hand-written node together with the generated code. Another list with a
+React header needs a shadow node like this one.
+
 ## Drawer variant
 
 `src/screens/reader/components/ChapterDrawer` renders `<NativeChapterList
@@ -188,8 +205,9 @@ Use a release build and a novel with 5,000+ chapters:
 - Fling. Fast-scrub top ↔ bottom. Scrub into batches that haven't loaded yet.
 - Jump to chapter, the scroll-to-top FAB, the app bar fade.
 - Pull-to-refresh, selection mode, download and delete (the native popup).
-- Header: every button works, pressing a header button and then dragging cancels
-  the press, and the header resizes when the summary expands.
+- Header: every button works, also with the header scrolled partway out of view,
+  pressing a header button and then dragging cancels the press, and the header
+  resizes when the summary expands.
 - Theme switch, RTL, large font scale, TalkBack.
 - Reader drawer: open it on a chapter deep in the list (no visible jump), fling
   and scrub, change chapters with it open (animated scroll, highlight moves),
@@ -199,10 +217,5 @@ Use a release build and a novel with 5,000+ chapters:
 
 ## Open risks (verify on a device)
 
-- **Header hosting.** Fabric keeps laying the header out at the top of the list
-  in its shadow tree and never learns that it scrolled. Hit-testing uses native
-  views, so taps land correctly. JS `measure()` and Pressable's press-retention
-  rect use the shadow tree, though, so they are off by the scroll offset while
-  the header is scrolled. Nothing in the header currently measures itself.
 - **Reanimated and a custom component's `topScroll`.** This relies on Reanimated
   matching the event by name (`onScroll`), as it does for ScrollView.

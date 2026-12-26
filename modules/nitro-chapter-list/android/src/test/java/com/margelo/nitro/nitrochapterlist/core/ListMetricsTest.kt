@@ -69,6 +69,17 @@ class ListMetricsTest {
   }
 
   @Test
+  fun headerTopFollowsTheScrollUntilTheHeaderIsOutOfView() {
+    val metrics = metrics(headerHeight = 500, headerCount = 1)
+
+    assertEquals(12, metrics.headerTop(offset = 0, paddingTop = 12))
+    assertEquals(-108, metrics.headerTop(offset = 120, paddingTop = 12))
+    assertEquals(-500, metrics.headerTop(offset = 512, paddingTop = 12))
+    assertEquals(-500, metrics.headerTop(offset = 9000, paddingTop = 12))
+    assertEquals(0, metrics(headerHeight = 500, headerCount = 0).headerTop(offset = 120, paddingTop = 12))
+  }
+
+  @Test
   fun rowOffsetsReplaceFixedHeights() {
     val metrics = metrics(headerHeight = 0, headerCount = 1).apply { rowOffsets = intArrayOf(0, 32, 96, 160) }
 

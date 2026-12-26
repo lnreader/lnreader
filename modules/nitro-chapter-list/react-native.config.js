@@ -3,7 +3,15 @@ module.exports = {
     platforms: {
       // Android only: the app maintains no iOS target.
       ios: null,
-      android: {},
+      android: {
+        // Autolinking skips `interfaceOnly` components, so LNChapterListView,
+        // whose shadow node is hand-written, has to be listed here.
+        componentDescriptors: [
+          'LNChapterListViewComponentDescriptor',
+          'LNGroupedChapterListViewComponentDescriptor',
+        ],
+        cmakeListsPath: 'src/main/jni/CMakeLists.txt',
+      },
     },
   },
 };
