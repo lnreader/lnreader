@@ -346,6 +346,22 @@ export const deleteCachedNovels = async () => {
   showToast(getString('advancedSettingsScreen.cachedNovelsDeletedToast'));
 };
 
+/**
+ * Update only the total pages count for a novel.
+ */
+export const updateNovelTotalPages = async (
+  novelId: number,
+  totalPages: number,
+) => {
+  await dbManager.write(async tx => {
+    await tx
+      .update(novelSchema)
+      .set({ totalPages })
+      .where(eq(novelSchema.id, novelId))
+      .run();
+  });
+};
+
 export const updateNovelInfo = async (info: NovelInfo) => {
   await dbManager.write(async tx => {
     await tx

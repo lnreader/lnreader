@@ -14,13 +14,13 @@ import {
   getPageChapters as defaultGetPageChapters,
   getPageChaptersBatched as defaultGetPageChaptersBatched,
   insertChapters as defaultInsertChapters,
-  restoreChapterReading as defaultRestoreChapterReading,
   getNovelScanlatorsSync as defaultGetNovelScanlatorsSync,
 } from '@database/queries/ChapterQueries';
 import {
   getNovelById as defaultGetNovelById,
   getNovelByPath as defaultGetNovelByPath,
   insertNovelAndChapters as defaultInsertNovelAndChapters,
+  updateNovelTotalPages as defaultUpdateNovelTotalPages,
 } from '@database/queries/NovelQueries';
 import { ChapterInfo, NovelInfo } from '@database/types';
 import {
@@ -100,7 +100,7 @@ const defaultBootstrapServiceDependencies = {
   fetchPage: defaultFetchPage,
   isUnpagedSource: defaultIsUnpagedSource,
   insertChapters: defaultInsertChapters,
-  restoreChapterReading: defaultRestoreChapterReading,
+  updateNovelTotalPages: defaultUpdateNovelTotalPages,
   getPageChapters: defaultGetPageChapters,
   getFirstUnreadChapter: defaultGetFirstUnreadChapter,
   getChapterByPathSync: defaultGetChapterByPathSync,
@@ -193,18 +193,16 @@ export const createBootstrapService = (
   };
 
   // Chapters fetched again start unread, while the last read one still has its
-  // reading state saved outside the database.
-  const insertMissingChapters = async (
+  // reading state saved outside the database. Stored chapters keep their own.
+  const insertMissingChapters = (
     novelId: number,
     chapters: ChapterItem[],
     lastRead: ChapterInfo | undefined,
-  ) => {
-    const isRefill = !hasStoredChapters(novelId);
-    await deps.insertChapters(novelId, chapters);
-    if (isRefill && lastRead?.path) {
-      await deps.restoreChapterReading(novelId, lastRead);
-    }
-  };
+  ) =>
+    deps.insertChapters(novelId, chapters, {
+      lastRead:
+        lastRead?.path && !hasStoredChapters(novelId) ? lastRead : undefined,
+    });
 
   const resolveNovel = async (
     storedNovel: NovelInfo | undefined,
@@ -220,7 +218,14 @@ export const createBootstrapService = (
     if (storedNovel) {
       // A novel and its chapters are saved in separate transactions, so a
       // failed save can leave the novel alone. Add only the chapters: the
-      // stored details may hold the reader's own edits.
+      // stored details may hold the reader's own edits. The page count goes
+      // first, because a novel that has chapters is not fetched again.
+      if (sourceNovel.totalPages) {
+        await deps.updateNovelTotalPages(
+          storedNovel.id,
+          sourceNovel.totalPages,
+        );
+      }
       await insertMissingChapters(
         storedNovel.id,
         sourceNovel.chapters,

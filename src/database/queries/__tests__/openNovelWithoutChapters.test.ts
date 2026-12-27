@@ -174,6 +174,19 @@ describe('opening a novel stored without chapters', () => {
     expect(parsePage.mock.calls).toEqual([[NOVEL_PATH, '1']]);
   });
 
+  it('offers every page when the source has more pages than were stored', async () => {
+    useSource({ paged: true });
+    parseNovel.mockResolvedValue(sourceNovel([], 2));
+    parsePage.mockResolvedValue({ chapters: sourceChapters(2) });
+    await storeNovel(0);
+
+    expect(await openNovel()).toMatchObject({
+      ok: true,
+      novel: { name: 'My title', summary: 'My notes', totalPages: 2 },
+      pages: ['1', '2'],
+    });
+  });
+
   it.each([{ paged: false }, { paged: true }])(
     'fetches the chapters even with a filter on (paged: $paged)',
     async ({ paged }) => {
@@ -281,6 +294,33 @@ describe('opening a novel stored without chapters', () => {
         chapters: [{ progress: null }, READING_STATE, { progress: null }],
         lastRead: READING_STATE,
       });
+    },
+  );
+
+  it.each([{ paged: false }, { paged: true }])(
+    'keeps the saved reading state when the repair is cut short (paged: $paged)',
+    async ({ paged }) => {
+      useSource({ paged });
+      parseNovel.mockResolvedValue(
+        sourceNovel(paged ? [] : sourceChapters(3), paged ? 2 : 0),
+      );
+      parsePage.mockResolvedValue({ chapters: sourceChapters(3) });
+      const novelId = await storeNovel(paged ? 2 : 0);
+      const lastRead = savedPlace(novelId);
+
+      getTestDb().sqlite.executeSync(`
+        CREATE TRIGGER cut_short BEFORE UPDATE OF progress ON Chapter
+        BEGIN SELECT RAISE(ABORT, 'cut short'); END`);
+      expect(await openNovel({ lastRead })).toMatchObject({ ok: false });
+      getTestDb().sqlite.executeSync('DROP TRIGGER cut_short');
+
+      expect(await openNovel({ lastRead })).toMatchObject({
+        ok: true,
+        lastRead: READING_STATE,
+      });
+      expect(rows('SELECT lastReadAt, chaptersUnread FROM Novel')).toEqual([
+        { lastReadAt: READING_STATE.readTime, chaptersUnread: 2 },
+      ]);
     },
   );
 
