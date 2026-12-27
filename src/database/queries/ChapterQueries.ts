@@ -173,6 +173,28 @@ export const insertChapters = async (
   );
 };
 
+/** Gives a chapter that was fetched again the reading state saved with it. */
+export const restoreChapterReading = async (
+  novelId: number,
+  { path, bookmark, unread, readTime, progress, timeSpent }: ChapterInfo,
+): Promise<void> => {
+  await dbManager.write(async tx => {
+    await tx
+      .update(chapterSchema)
+      .set({
+        bookmark,
+        unread,
+        readTime,
+        progress: progress ?? null,
+        timeSpent,
+      })
+      .where(
+        and(eq(chapterSchema.novelId, novelId), eq(chapterSchema.path, path)),
+      )
+      .run();
+  });
+};
+
 export const markChapterRead = async (chapterId: number): Promise<void> => {
   await dbManager.write(async tx => {
     await tx

@@ -66,6 +66,19 @@ const storeNovel = (totalPages = 0) =>
     totalPages,
   });
 
+const READING_STATE = {
+  path: '/novel/chapter/2',
+  bookmark: true,
+  unread: false,
+  readTime: '2025-01-02 10:00:00',
+  progress: 41,
+  timeSpent: 16150,
+};
+
+/** The last read chapter as saved outside the database, from a removed row. */
+const savedPlace = (novelId: number) =>
+  ({ id: 999, novelId, ...READING_STATE }) as ChapterInfo;
+
 /** What the novel screen does: read the database first, fetch if that fails. */
 const openNovel = async (
   options: {
@@ -251,12 +264,48 @@ describe('opening a novel stored without chapters', () => {
     ]);
     expect(rows('SELECT * FROM NovelCategory')).toEqual(categoriesBefore);
   });
+
+  it.each([{ paged: false }, { paged: true }])(
+    'gives the last read chapter its saved reading state back (paged: $paged)',
+    async ({ paged }) => {
+      useSource({ paged });
+      parseNovel.mockResolvedValue(
+        sourceNovel(paged ? [] : sourceChapters(3), paged ? 2 : 0),
+      );
+      parsePage.mockResolvedValue({ chapters: sourceChapters(3) });
+      const novelId = await storeNovel(paged ? 2 : 0);
+      const lastRead = savedPlace(novelId);
+
+      expect(await openNovel({ lastRead })).toMatchObject({
+        ok: true,
+        chapters: [{ progress: null }, READING_STATE, { progress: null }],
+        lastRead: READING_STATE,
+      });
+    },
+  );
+
+  it.each([{ paged: false }, { paged: true }])(
+    'does not mark a novel that was not stored as read (paged: $paged)',
+    async ({ paged }) => {
+      useSource({ paged });
+      parseNovel.mockResolvedValue(
+        sourceNovel(paged ? [] : sourceChapters(2), paged ? 2 : 0),
+      );
+      parsePage.mockResolvedValue({ chapters: sourceChapters(2) });
+
+      expect(await openNovel({ lastRead: savedPlace(1) })).toMatchObject({
+        ok: true,
+        chapters: [{ progress: null }, { progress: null }],
+      });
+    },
+  );
 });
 
 describe('opening a novel stored with chapters', () => {
   beforeEach(() => {
     setupTestDatabase();
     parseNovel.mockReset();
+    parsePage.mockReset();
   });
 
   it('opens without fetching when every scanlator is hidden', async () => {
@@ -269,5 +318,26 @@ describe('opening a novel stored with chapters', () => {
       names: [],
     });
     expect(parseNovel).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored reading state over the saved one', async () => {
+    useSource({ paged: true });
+    parsePage.mockResolvedValue({ chapters: sourceChapters(2) });
+    const novelId = await storeNovel();
+    await insertTestChapter(getTestDb(), novelId, {
+      path: READING_STATE.path,
+      scanlator: 'Group A',
+      progress: 70,
+    });
+
+    await openNovel({
+      excludedScanlators: ['Group A'],
+      lastRead: savedPlace(novelId),
+    });
+
+    expect(parsePage).toHaveBeenCalledTimes(1);
+    expect(
+      rows(`SELECT progress FROM Chapter WHERE path = '${READING_STATE.path}'`),
+    ).toEqual([{ progress: 70 }]);
   });
 });

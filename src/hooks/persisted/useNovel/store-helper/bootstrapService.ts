@@ -14,6 +14,7 @@ import {
   getPageChapters as defaultGetPageChapters,
   getPageChaptersBatched as defaultGetPageChaptersBatched,
   insertChapters as defaultInsertChapters,
+  restoreChapterReading as defaultRestoreChapterReading,
   getNovelScanlatorsSync as defaultGetNovelScanlatorsSync,
 } from '@database/queries/ChapterQueries';
 import {
@@ -27,6 +28,7 @@ import {
   fetchPage as defaultFetchPage,
   isUnpagedSource as defaultIsUnpagedSource,
 } from '@services/plugin/fetch';
+import { ChapterItem } from '@plugins/types';
 import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
@@ -98,6 +100,7 @@ const defaultBootstrapServiceDependencies = {
   fetchPage: defaultFetchPage,
   isUnpagedSource: defaultIsUnpagedSource,
   insertChapters: defaultInsertChapters,
+  restoreChapterReading: defaultRestoreChapterReading,
   getPageChapters: defaultGetPageChapters,
   getFirstUnreadChapter: defaultGetFirstUnreadChapter,
   getChapterByPathSync: defaultGetChapterByPathSync,
@@ -189,11 +192,26 @@ export const createBootstrapService = (
     };
   };
 
+  // Chapters fetched again start unread, while the last read one still has its
+  // reading state saved outside the database.
+  const insertMissingChapters = async (
+    novelId: number,
+    chapters: ChapterItem[],
+    lastRead: ChapterInfo | undefined,
+  ) => {
+    const isRefill = !hasStoredChapters(novelId);
+    await deps.insertChapters(novelId, chapters);
+    if (isRefill && lastRead?.path) {
+      await deps.restoreChapterReading(novelId, lastRead);
+    }
+  };
+
   const resolveNovel = async (
+    storedNovel: NovelInfo | undefined,
     novelPath: string,
     pluginId: string,
+    lastRead: ChapterInfo | undefined,
   ): Promise<NovelInfo | undefined> => {
-    const storedNovel = deps.getNovelByPath(novelPath, pluginId);
     if (storedNovel && hasStoredChapters(storedNovel.id)) {
       return storedNovel;
     }
@@ -203,7 +221,11 @@ export const createBootstrapService = (
       // A novel and its chapters are saved in separate transactions, so a
       // failed save can leave the novel alone. Add only the chapters: the
       // stored details may hold the reader's own edits.
-      await deps.insertChapters(storedNovel.id, sourceNovel.chapters);
+      await insertMissingChapters(
+        storedNovel.id,
+        sourceNovel.chapters,
+        lastRead,
+      );
     } else {
       await deps.insertNovelAndChapters(pluginId, sourceNovel);
     }
@@ -219,6 +241,7 @@ export const createBootstrapService = (
     settingsSort,
     settingsFilter,
     excludedScanlators,
+    lastRead,
   }: {
     novel: NovelInfo;
     novelPath: string;
@@ -228,6 +251,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     excludedScanlators?: string[];
+    lastRead?: ChapterInfo;
   }): Promise<ChapterLoadResult> => {
     const page = pages[pageIndex] ?? pages[0] ?? '1';
     let newChapters: ChapterInfo[] = [];
@@ -259,7 +283,7 @@ export const createBootstrapService = (
           page,
         };
       });
-      await deps.insertChapters(novel.id, sourceChapters);
+      await insertMissingChapters(novel.id, sourceChapters, lastRead);
       newChapters = await deps.getPageChapters(
         novel.id,
         settingsSort,
@@ -460,10 +484,16 @@ export const createBootstrapService = (
 
     const bootstrapPromise = (async () => {
       try {
-        const resolvedNovel =
+        const storedNovel =
           novel && hasStoredChapters(novel.id)
             ? novel
-            : await resolveNovel(novelPath, pluginId);
+            : deps.getNovelByPath(novelPath, pluginId);
+        const resolvedNovel = await resolveNovel(
+          storedNovel,
+          novelPath,
+          pluginId,
+          lastRead,
+        );
         if (!resolvedNovel) {
           return {
             ok: false,
@@ -482,6 +512,7 @@ export const createBootstrapService = (
           settingsSort,
           settingsFilter,
           excludedScanlators,
+          lastRead: storedNovel && lastRead,
         });
 
         const scanlators = deps.getNovelScanlatorsSync(resolvedNovel.id);
