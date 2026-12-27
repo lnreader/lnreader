@@ -10,7 +10,12 @@
 import Database from 'better-sqlite3';
 import './mockDb';
 import { setupTestDatabase, teardownTestDatabase } from './setup';
-import { insertNovelAndChapters } from '../NovelQueries';
+import {
+  insertNovelAndChapters,
+  switchNovelToLibraryQuery,
+} from '../NovelQueries';
+import { dbManager } from '@database/db';
+import { showToast } from '@utils/showToast';
 
 jest.mock('@hooks/persisted/useSettings', () => ({
   getLibraryDefaultCategoryId: () => undefined,
@@ -38,6 +43,7 @@ const mockWorker = {
   jobs: [] as Job[],
   turns: [] as number[],
   log: [] as string[],
+  failCommit: false,
 };
 let sqlite: InstanceType<typeof Database>;
 
@@ -49,6 +55,9 @@ const run = (
 ) => {
   const label = `${who}: ${query.trim().split(/\s+/).slice(0, 3).join(' ')}`;
   try {
+    if (mockWorker.failCommit && query === 'COMMIT') {
+      throw new Error('database or disk is full');
+    }
     const stmt = sqlite.prepare(query);
     const bound = params.map(p => (typeof p === 'boolean' ? Number(p) : p));
     const rows = stmt.reader
@@ -110,7 +119,8 @@ const chapters = Array.from({ length: 3 }, (_, i) => ({
   name: ['Down the Rabbit-Hole', 'The Pool of Tears', 'A Caucus-Race'][i],
 }));
 
-// The writes each transaction holds; one that ran outside any is marked.
+// The writes each committed transaction holds; a write that was rolled back or
+// ran outside any transaction is marked.
 const transactions = (log: string[]) => {
   const saves: string[] = [];
   let open: string[] | undefined;
@@ -119,8 +129,11 @@ const transactions = (log: string[]) => {
     const statement = entry.slice(entry.indexOf(': ') + 2);
     if (/^begin/i.test(statement)) {
       open = [];
-    } else if (/^(commit|rollback)/i.test(statement)) {
+    } else if (/^commit/i.test(statement)) {
       saves.push([...new Set(open)].join(' + '));
+      open = undefined;
+    } else if (/^rollback/i.test(statement)) {
+      saves.push(`rolled back: ${[...new Set(open)].join(' + ')}`);
       open = undefined;
     } else if (/^(insert|update)/i.test(statement)) {
       if (open) open.push(statement);
@@ -130,40 +143,63 @@ const transactions = (log: string[]) => {
   return saves;
 };
 
-const firstOpen = async (cover: string | undefined, turns: number[]) => {
+const resetDatabase = () => {
   mockWorker.jobs = [];
   mockWorker.turns = [];
+  mockWorker.failCommit = false;
   setupTestDatabase();
   mockWorker.log = [];
-  mockWorker.turns = [...turns];
-  let outcome = 'opened';
+  jest.mocked(showToast).mockClear();
+};
+
+// Runs a call to its end. The worker is only slower than JS here, never stuck:
+// it runs a statement whenever JS has nothing left to do.
+const settle = async (call: Promise<unknown>) => {
+  let error: { message: string; cause?: { message: string } } | undefined;
   let done = false;
-  const open = insertNovelAndChapters('classics', {
-    id: undefined,
-    path: 'alice',
-    name: 'Alice',
-    cover,
-    chapters,
-  } as any)
-    .catch((error: Error) => {
-      outcome = error.message;
+  const settled = call
+    .catch(thrown => {
+      error = thrown;
     })
     .finally(() => {
       done = true;
     });
-  // The worker is only slower than JS here, never stuck: it runs a statement
-  // whenever JS has nothing left to do.
-  for (let idle = 0; !done || mockWorker.jobs.length;) {
+  for (let step = 1; !done || mockWorker.jobs.length; step++) {
+    if (step > 1000) {
+      throw new Error(`stalled after\n${mockWorker.log.join('\n')}`);
+    }
     await new Promise(resolve => setImmediate(resolve));
-    if (++idle % 3 === 0) mockWorker.jobs.shift()?.();
+    if (step % 3 === 0) mockWorker.jobs.shift()?.();
   }
-  await open;
-  const stored = sqlite.prepare('SELECT count(*) AS n FROM Chapter').get() as {
-    n: number;
-  };
+  await settled;
+  return error;
+};
+
+const novel = (cover: string | undefined) =>
+  ({ id: undefined, path: 'alice', name: 'Alice', cover, chapters }) as any;
+
+const storedChapters = () =>
+  (
+    sqlite.prepare('SELECT count(*) AS n FROM Chapter').get() as {
+      n: number;
+    }
+  ).n;
+
+const firstOpen = async (cover: string | undefined, turns: number[]) => {
+  resetDatabase();
+  mockWorker.turns = [...turns];
+  const error = await settle(
+    insertNovelAndChapters('classics', novel(cover)),
+  ).catch((stall: Error) => {
+    throw new Error(`timing ${turns} ${stall.message}`);
+  });
+  const row = sqlite.prepare('SELECT cover FROM Novel').get() as
+    | { cover: string | null }
+    | undefined;
   return {
-    outcome,
-    stored: stored.n,
+    outcome: error?.message ?? 'opened',
+    stored: storedChapters(),
+    storedCover: row?.cover,
     saves: transactions(mockWorker.log),
     log: mockWorker.log,
   };
@@ -183,27 +219,33 @@ describe('first open of a novel', () => {
     [
       'with a cover',
       'https://example.com/cover.png',
+      'file:///mock/novel/storage/classics/1/cover.png',
       ['insert into "Novel"', 'update "Novel" set', 'insert into "Chapter"'],
     ],
     [
       'without a cover',
       undefined,
+      null,
       ['insert into "Novel"', 'insert into "Chapter"'],
     ],
   ])(
     '%s stores every chapter, each save in its own transaction, whatever the worker timing',
-    async (_, cover, expectedSaves) => {
+    async (_, cover, expectedCover, expectedSaves) => {
       const failures: Record<string, string[]> = {};
       let count = 0;
       for (const turns of timings(3, 3)) {
-        const { outcome, stored, saves, log } = await firstOpen(cover, turns);
+        const { outcome, stored, storedCover, saves, log } = await firstOpen(
+          cover,
+          turns,
+        );
         count++;
         if (
           outcome !== 'opened' ||
           stored !== chapters.length ||
+          storedCover !== expectedCover ||
           saves.join() !== expectedSaves.join()
         ) {
-          const problem = `${outcome} | ${stored} of 3 chapters stored | saves: ${saves.join(', ')}`;
+          const problem = `${outcome} | ${stored} of 3 chapters stored | cover ${storedCover} | saves: ${saves.join(', ')}`;
           (failures[problem] ??= []).push(
             `timing ${turns}\n      ${log.join('\n      ')}`,
           );
@@ -216,4 +258,63 @@ describe('first open of a novel', () => {
       expect(report.join('\n')).toBe('');
     },
   );
+
+  // SQLite ends the transaction itself on errors such as a full disk, which a
+  // RAISE(ROLLBACK) trigger reproduces.
+  const failWith = (event: string) =>
+    sqlite.exec(
+      `CREATE TRIGGER fail BEFORE ${event} BEGIN SELECT RAISE(ROLLBACK, 'database or disk is full'); END`,
+    );
+
+  it('reports a cover that cannot be saved and still stores the chapters', async () => {
+    resetDatabase();
+    failWith('UPDATE OF cover ON Novel');
+
+    const error = await settle(
+      insertNovelAndChapters(
+        'classics',
+        novel('https://example.com/cover.png'),
+      ),
+    );
+
+    expect(error).toBeUndefined();
+    expect(showToast).toHaveBeenCalledWith('novelScreen.coverDownloadError');
+    expect(storedChapters()).toBe(3);
+  });
+
+  it.each([
+    ['write', () => insertNovelAndChapters('classics', novel(undefined))],
+    [
+      'writeRaw',
+      () =>
+        dbManager.writeRaw(async tx => {
+          await tx.execute(
+            "INSERT INTO Novel (path, pluginId, name) VALUES ('alice', 'classics', 'Alice')",
+          );
+        }),
+    ],
+  ])(
+    '%s() rejects with the error that made SQLite roll back',
+    async (_, call) => {
+      resetDatabase();
+      failWith('INSERT ON Novel');
+
+      const error = await settle(call());
+
+      expect(error?.cause?.message ?? error?.message).toBe(
+        'database or disk is full',
+      );
+    },
+  );
+
+  it('does not announce a library change whose COMMIT fails', async () => {
+    resetDatabase();
+    await settle(insertNovelAndChapters('classics', novel(undefined)));
+    mockWorker.failCommit = true;
+
+    const error = await settle(switchNovelToLibraryQuery('alice', 'classics'));
+
+    expect(error?.message).toBe('database or disk is full');
+    expect(showToast).not.toHaveBeenCalled();
+  });
 });

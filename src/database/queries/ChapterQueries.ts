@@ -230,8 +230,7 @@ export const markChaptersUnread = async (
  *
  * The trigger recounts a novel's chapters once per changed row, which is
  * quadratic for large novels; callers must fix the affected aggregates
- * themselves. Uses `writeRaw` because Drizzle's op-sqlite transaction can
- * commit the DROP before an async body finishes.
+ * themselves. `fn` runs raw SQL, which hot bulk updates need.
  */
 export const withoutChapterUpdateTrigger = async (
   fn: (tx: Transaction) => Promise<void>,

@@ -39,7 +39,7 @@ import {
   categorySchema,
   chapterSchema,
 } from '@database/schema';
-import type { TransactionParameter } from '@database/manager/manager.d';
+import type { QueryExecutor } from '@database/manager/manager.d';
 import { getLibraryDefaultCategoryId } from '@hooks/persisted/useSettings';
 import NativeFile from '@modules/native-file';
 import { BUILT_IN_CATEGORY_IDS } from '@database/constants';
@@ -48,7 +48,7 @@ import {
   createNovelTriggerQueryInsert,
 } from '@database/queryStrings/triggers';
 
-const getBuiltInDefaultCategory = async (tx: TransactionParameter) => {
+const getBuiltInDefaultCategory = async (tx: QueryExecutor) => {
   const defaultCategory = await tx
     .select({ id: categorySchema.id })
     .from(categorySchema)
@@ -59,7 +59,7 @@ const getBuiltInDefaultCategory = async (tx: TransactionParameter) => {
 };
 
 const getCategoriesForNewNovel = async (
-  tx: TransactionParameter,
+  tx: QueryExecutor,
   categoryIds?: number[],
 ) => {
   if (categoryIds !== undefined) {
@@ -95,7 +95,7 @@ const getCategoriesForNewNovel = async (
   return getBuiltInDefaultCategory(tx);
 };
 
-const getCategoryForNewNovel = async (tx: TransactionParameter) =>
+const getCategoryForNewNovel = async (tx: QueryExecutor) =>
   (await getCategoriesForNewNovel(tx))[0];
 
 /**
@@ -245,7 +245,6 @@ export const switchNovelToLibraryQuery = async (
           .delete(novelCategorySchema)
           .where(eq(novelCategorySchema.novelId, novel.id))
           .run();
-        showToast(getString('browseScreen.removeFromLibrary'));
       } else {
         // Add to library with the selected or configured default categories.
         const categories = await getCategoriesForNewNovel(tx, categoryIds);
@@ -272,9 +271,15 @@ export const switchNovelToLibraryQuery = async (
             .onConflictDoNothing()
             .run();
         }
-        showToast(getString('browseScreen.addedToLibrary'));
       }
     });
+    showToast(
+      getString(
+        newInLibrary
+          ? 'browseScreen.addedToLibrary'
+          : 'browseScreen.removeFromLibrary',
+      ),
+    );
     if (newInLibrary) {
       await updateNovelSchedule(novel.id);
     }

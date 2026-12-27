@@ -4,7 +4,7 @@ import type {
   Scalar,
   Transaction,
 } from '@op-engineering/op-sqlite';
-import { IDbManager } from './manager.d';
+import type { IDbManager, QueryExecutor } from './manager.d';
 import { DbTaskQueue } from './queue';
 import { Schema } from '../schema';
 import { GetSelectTableName } from 'drizzle-orm/query-builders/select.types';
@@ -18,9 +18,6 @@ import {
 import { SQLitePreparedQuery } from 'drizzle-orm/sqlite-core';
 
 type DrizzleDb = typeof drizzleDb;
-type TransactionParameter = Parameters<
-  Parameters<DrizzleDb['transaction']>[0]
->[0];
 
 interface ExecutableSelect<TResult = any> {
   toSQL(): Query;
@@ -95,7 +92,7 @@ class DbManager implements IDbManager {
   public async batch<T extends Record<string, unknown>>(
     data: T[],
     fn: (
-      tx: TransactionParameter,
+      tx: QueryExecutor,
       ph: (arg: Extract<keyof T, string>) => Placeholder,
     ) => SQLitePreparedQuery<any>,
   ) {
@@ -104,7 +101,7 @@ class DbManager implements IDbManager {
     }
 
     const ph = (arg: Extract<keyof T, string>) => sql.placeholder(arg);
-    const prepared = fn(this.db as unknown as TransactionParameter, ph);
+    const prepared = fn(this.db, ph);
     const query = prepared.getQuery();
     const params = data.map(item => {
       const values = fillPlaceholders(query.params, item);
@@ -123,15 +120,28 @@ class DbManager implements IDbManager {
     });
   }
 
-  public async write<T>(
-    fn: (tx: TransactionParameter) => Promise<T>,
-  ): Promise<T> {
-    // Not Drizzle's transaction: on op-sqlite it returns before its COMMIT has
-    // run, and the next queued write then collides with it on the connection.
-    // Statements must be awaited, or they run after the COMMIT.
-    return await this.writeRaw(() =>
-      fn(this.db as unknown as TransactionParameter),
-    );
+  public async write<T>(fn: (tx: QueryExecutor) => Promise<T>): Promise<T> {
+    return await this.queue.enqueue({
+      id: 'write',
+      run: async () => {
+        const client = this.db.$client;
+        // Not Drizzle's transaction: on op-sqlite it returns before its COMMIT
+        // has run. Not op-sqlite's: it runs COMMIT on the JS thread, where a
+        // WAL checkpoint would stall the reader.
+        await client.execute('BEGIN TRANSACTION');
+        try {
+          const result = await fn(this.db);
+          await client.execute('COMMIT');
+          await client.flushPendingReactiveQueries();
+          return result;
+        } catch (error) {
+          // SQLite may already have rolled back (disk full, I/O error); the
+          // ROLLBACK then fails and must not replace the cause.
+          await client.execute('ROLLBACK').catch(() => {});
+          throw error;
+        }
+      },
+    });
   }
 
   public async writeRaw<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
@@ -139,14 +149,26 @@ class DbManager implements IDbManager {
       id: 'write',
       run: async () => {
         let result!: T;
+        let cause: { error: unknown } | undefined;
         // Drizzle's op-sqlite transaction issues COMMIT without awaiting an
         // async body; op-sqlite's own transaction awaits it before COMMIT.
-        await this.db.$client.transaction(async (tx: Transaction) => {
-          result = await fn(tx);
-          // op-sqlite's implicit commit is not awaited, so a failed COMMIT
-          // (disk full, I/O error) would be lost; committing here surfaces it.
-          await tx.commit();
-        });
+        try {
+          await this.db.$client.transaction(async (tx: Transaction) => {
+            try {
+              result = await fn(tx);
+              // op-sqlite's implicit commit is not awaited, so a failed COMMIT
+              // (disk full, I/O error) would be lost; committing here surfaces it.
+              await tx.commit();
+            } catch (error) {
+              cause = { error };
+              throw error;
+            }
+          });
+        } catch (error) {
+          // op-sqlite throws its ROLLBACK's failure in place of the cause when
+          // SQLite has already rolled back.
+          throw cause ? cause.error : error;
+        }
         return result;
       },
     });
