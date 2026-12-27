@@ -90,8 +90,9 @@ abstract class ListHostView(
     )
     // A jump within the header moves it in a layout pass that never calls onScrolled.
     recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> reportHeaderTop() }
-    // Not posted: Gesture Handler's root view holds a system cancel back until the
-    // next touch down, and that touch's press area already needs the new position.
+    // Not posted: after a system cancel, the first the list hears of it can be the
+    // cancel Gesture Handler's root view makes up right before the next touch down.
+    // The new position has to be queued before that press measures its area.
     // A jump that isn't laid out yet is reported by the layout listener above.
     fastScroller.onDragEnd = { if (!recyclerView.isLayoutRequested) reportHeaderTop() }
     header.onContentHeightChanged = { onContentChanged() }
