@@ -14,7 +14,8 @@ import {
 import { getPlugin } from '@plugins/pluginManager';
 import { createBootstrapService } from '@hooks/persisted/useNovel/store-helper/bootstrapService';
 import type { ChapterFilterKey } from '@database/constants';
-import type { ChapterInfo } from '@database/types';
+import { getNovelByPath } from '@database/queries/NovelQueries';
+import type { ChapterInfo, NovelInfo } from '@database/types';
 import type { ChapterItem } from '@plugins/types';
 
 jest.mock('@hooks/persisted/useSettings', () => ({
@@ -68,6 +69,7 @@ const storeNovel = (totalPages = 0) =>
 /** What the novel screen does: read the database first, fetch if that fails. */
 const openNovel = async (
   options: {
+    novel?: NovelInfo;
     settingsFilter?: ChapterFilterKey[];
     excludedScanlators?: string[];
     lastRead?: ChapterInfo;
@@ -110,6 +112,22 @@ describe('opening a novel stored without chapters', () => {
     expect(rows('SELECT totalChapters, chaptersUnread FROM Novel')).toEqual([
       { totalChapters: 3, chaptersUnread: 3 },
     ]);
+  });
+
+  it('fetches the chapters when the caller passes the stored novel', async () => {
+    useSource({ paged: false });
+    parseNovel.mockResolvedValue(sourceNovel(sourceChapters(3)));
+    await storeNovel();
+
+    // The library, the random pick and the widget open a novel this way.
+    const novel = getNovelByPath(NOVEL_PATH, PLUGIN_ID);
+    expect(novel).toMatchObject({ name: 'My title', totalChapters: 0 });
+    expect(await openNovel({ novel })).toMatchObject({
+      ok: true,
+      novel: { id: novel?.id, name: 'My title', totalChapters: 3 },
+      names: ['Chapter 1', 'Chapter 2', 'Chapter 3'],
+    });
+    expect(parseNovel).toHaveBeenCalledTimes(1);
   });
 
   it('opens the first group when the source groups its chapters', async () => {
