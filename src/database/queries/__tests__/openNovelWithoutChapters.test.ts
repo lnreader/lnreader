@@ -1,0 +1,255 @@
+/**
+ * Opens novels that were stored without chapters, against a real in-memory
+ * database and the real plugin fetch functions; only the plugin is fake.
+ */
+
+import './mockDb';
+import { setupTestDatabase, getTestDb } from './setup';
+import {
+  insertTestCategory,
+  insertTestChapter,
+  insertTestNovel,
+  insertTestNovelCategory,
+} from './testData';
+import { getPlugin } from '@plugins/pluginManager';
+import { createBootstrapService } from '@hooks/persisted/useNovel/store-helper/bootstrapService';
+import type { ChapterFilterKey } from '@database/constants';
+import type { ChapterInfo } from '@database/types';
+import type { ChapterItem } from '@plugins/types';
+
+jest.mock('@hooks/persisted/useSettings', () => ({
+  getLibraryDefaultCategoryId: () => undefined,
+}));
+jest.mock('@services/plugin/fetch', () =>
+  jest.requireActual('@services/plugin/fetch'),
+);
+
+const PLUGIN_ID = 'test-plugin';
+const NOVEL_PATH = '/novel';
+const NETWORK_ERROR = 'Network request failed';
+
+const parseNovel = jest.fn();
+const parsePage = jest.fn();
+
+const useSource = (options: { paged: boolean }) =>
+  (getPlugin as jest.Mock).mockReturnValue({
+    parseNovel,
+    ...(options.paged ? { parsePage } : {}),
+  });
+
+const sourceChapters = (count: number, page?: string): ChapterItem[] =>
+  Array.from({ length: count }, (_, index) => ({
+    name: `${page ?? 'Chapter'} ${index + 1}`,
+    path: `/novel/${page ?? 'chapter'}/${index + 1}`,
+    ...(page ? { page } : {}),
+  }));
+
+const sourceNovel = (chapters: ChapterItem[], totalPages?: number) => ({
+  name: 'Source title',
+  path: NOVEL_PATH,
+  summary: 'Source summary',
+  chapters,
+  totalPages,
+});
+
+const rows = (query: string) =>
+  getTestDb().sqlite.executeSync(query).rows as Record<string, unknown>[];
+
+const storeNovel = (totalPages = 0) =>
+  insertTestNovel(getTestDb(), {
+    name: 'My title',
+    path: NOVEL_PATH,
+    pluginId: PLUGIN_ID,
+    summary: 'My notes',
+    inLibrary: true,
+    totalPages,
+  });
+
+/** What the novel screen does: read the database first, fetch if that fails. */
+const openNovel = async (
+  options: {
+    settingsFilter?: ChapterFilterKey[];
+    excludedScanlators?: string[];
+    lastRead?: ChapterInfo;
+  } = {},
+) => {
+  const service = createBootstrapService();
+  const params = {
+    novel: undefined,
+    novelPath: NOVEL_PATH,
+    pluginId: PLUGIN_ID,
+    pageIndex: 0,
+    settingsSort: 'positionAsc' as const,
+    settingsFilter: [],
+    ...options,
+  };
+  const stored = service.bootstrapNovelSync(params);
+  const result = stored.ok ? stored : await service.bootstrapNovelAsync(params);
+  return result.ok
+    ? { ...result, names: result.chapters.map(chapter => chapter.name) }
+    : { ...result, message: (result.error as Error | undefined)?.message };
+};
+
+describe('opening a novel stored without chapters', () => {
+  beforeEach(() => {
+    setupTestDatabase();
+    parseNovel.mockReset();
+    parsePage.mockReset();
+  });
+
+  it('fetches the chapters once when the source has no parsePage', async () => {
+    useSource({ paged: false });
+    parseNovel.mockResolvedValue(sourceNovel(sourceChapters(3)));
+    await storeNovel();
+
+    const names = ['Chapter 1', 'Chapter 2', 'Chapter 3'];
+    expect(await openNovel()).toMatchObject({ ok: true, names });
+    expect(await openNovel()).toMatchObject({ ok: true, names });
+
+    expect(parseNovel).toHaveBeenCalledTimes(1);
+    expect(rows('SELECT totalChapters, chaptersUnread FROM Novel')).toEqual([
+      { totalChapters: 3, chaptersUnread: 3 },
+    ]);
+  });
+
+  it('opens the first group when the source groups its chapters', async () => {
+    useSource({ paged: false });
+    parseNovel.mockResolvedValue(
+      sourceNovel([
+        ...sourceChapters(2, 'Volume 1'),
+        ...sourceChapters(1, 'Volume 2'),
+      ]),
+    );
+    await storeNovel();
+
+    expect(await openNovel()).toMatchObject({
+      ok: true,
+      pages: ['Volume 1', 'Volume 2'],
+      names: ['Volume 1 1', 'Volume 1 2'],
+    });
+  });
+
+  it('fetches the first page when the source has parsePage', async () => {
+    useSource({ paged: true });
+    parseNovel.mockResolvedValue(sourceNovel([], 2));
+    parsePage.mockResolvedValue({ chapters: sourceChapters(2) });
+    await storeNovel(2);
+
+    expect(await openNovel()).toMatchObject({
+      ok: true,
+      pages: ['1', '2'],
+      names: ['Chapter 1', 'Chapter 2'],
+    });
+    expect(parsePage.mock.calls).toEqual([[NOVEL_PATH, '1']]);
+  });
+
+  it.each([{ paged: false }, { paged: true }])(
+    'fetches the chapters even with a filter on (paged: $paged)',
+    async ({ paged }) => {
+      useSource({ paged });
+      parseNovel.mockResolvedValue(
+        sourceNovel(paged ? [] : sourceChapters(2), paged ? 2 : 0),
+      );
+      parsePage.mockResolvedValue({ chapters: sourceChapters(2) });
+      await storeNovel(paged ? 2 : 0);
+
+      expect(await openNovel({ settingsFilter: ['not-read'] })).toMatchObject({
+        ok: true,
+        names: ['Chapter 1', 'Chapter 2'],
+      });
+    },
+  );
+
+  it.each([{ paged: false }, { paged: true }])(
+    'opens with an empty list until the source has chapters (paged: $paged)',
+    async ({ paged }) => {
+      useSource({ paged });
+      parseNovel.mockResolvedValue(sourceNovel([]));
+      parsePage.mockResolvedValue({ chapters: [] });
+      const lastRead = { id: 7, path: '/novel/chapter/2' } as ChapterInfo;
+
+      // Not stored yet, then stored without chapters.
+      for (const opens of [1, 2]) {
+        expect(await openNovel({ lastRead })).toMatchObject({
+          ok: true,
+          names: [],
+          lastRead,
+          lastReadChanged: false,
+        });
+        expect(parseNovel).toHaveBeenCalledTimes(opens);
+      }
+
+      parseNovel.mockResolvedValue(sourceNovel(sourceChapters(2)));
+      expect(await openNovel({ lastRead })).toMatchObject({
+        ok: true,
+        names: ['Chapter 1', 'Chapter 2'],
+        lastRead: { name: 'Chapter 2' },
+      });
+    },
+  );
+
+  it.each([{ paged: false }, { paged: true }])(
+    'reports the network error offline and recovers online (paged: $paged)',
+    async ({ paged }) => {
+      useSource({ paged });
+      parseNovel.mockRejectedValue(new Error(NETWORK_ERROR));
+      parsePage.mockRejectedValue(new Error(NETWORK_ERROR));
+      await storeNovel();
+      const before = rows('SELECT * FROM Novel');
+
+      expect(await openNovel()).toMatchObject({
+        ok: false,
+        message: NETWORK_ERROR,
+      });
+      expect(rows('SELECT * FROM Novel')).toEqual(before);
+
+      parseNovel.mockResolvedValue(sourceNovel(sourceChapters(1)));
+      expect(await openNovel()).toMatchObject({
+        ok: true,
+        names: ['Chapter 1'],
+      });
+    },
+  );
+
+  it('keeps the library entry, edited details and last read chapter', async () => {
+    useSource({ paged: false });
+    parseNovel.mockResolvedValue(sourceNovel(sourceChapters(3)));
+    const novelId = await storeNovel();
+    const categoryId = await insertTestCategory(getTestDb(), { name: 'Mine' });
+    await insertTestNovelCategory(getTestDb(), novelId, categoryId);
+    const [novelBefore] = rows('SELECT * FROM Novel');
+    const categoriesBefore = rows('SELECT * FROM NovelCategory');
+
+    const result = await openNovel({
+      lastRead: { id: 999, novelId, path: '/novel/chapter/2' } as ChapterInfo,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      lastRead: { name: 'Chapter 2', path: '/novel/chapter/2' },
+    });
+    expect(rows('SELECT * FROM Novel')).toEqual([
+      { ...novelBefore, totalChapters: 3, chaptersUnread: 3 },
+    ]);
+    expect(rows('SELECT * FROM NovelCategory')).toEqual(categoriesBefore);
+  });
+});
+
+describe('opening a novel stored with chapters', () => {
+  beforeEach(() => {
+    setupTestDatabase();
+    parseNovel.mockReset();
+  });
+
+  it('opens without fetching when every scanlator is hidden', async () => {
+    useSource({ paged: false });
+    const novelId = await storeNovel();
+    await insertTestChapter(getTestDb(), novelId, { scanlator: 'Group A' });
+
+    expect(await openNovel({ excludedScanlators: ['Group A'] })).toMatchObject({
+      ok: true,
+      names: [],
+    });
+    expect(parseNovel).not.toHaveBeenCalled();
+  });
+});
