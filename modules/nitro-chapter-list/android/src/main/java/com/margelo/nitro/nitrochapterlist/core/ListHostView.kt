@@ -90,6 +90,10 @@ abstract class ListHostView(
     )
     // A jump within the header moves it in a layout pass that never calls onScrolled.
     recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> reportHeaderTop() }
+    // Not posted: Gesture Handler's root view holds a system cancel back until the
+    // next touch down, and that touch's press area already needs the new position.
+    // A jump that isn't laid out yet is reported by the layout listener above.
+    fastScroller.onDragEnd = { if (!recyclerView.isLayoutRequested) reportHeaderTop() }
     header.onContentHeightChanged = { onContentChanged() }
     initialized = true
   }
@@ -148,11 +152,12 @@ abstract class ListHostView(
 
   /**
    * Tells Fabric where the header is on screen, for `measure()` and Pressable's
-   * press area. A press on the header can't start while the list is moving, so
-   * wait until it stops: one shadow tree commit per scroll instead of one per frame.
+   * press area. A press on the header can't start while the list is moving or its
+   * thumb is held, so wait until that ends: one shadow tree commit per scroll
+   * instead of one per frame.
    */
   private fun reportHeaderTop() {
-    if (recyclerView.scrollState != RecyclerView.SCROLL_STATE_IDLE) return
+    if (recyclerView.scrollState != RecyclerView.SCROLL_STATE_IDLE || fastScroller.isDragging) return
     val wrapper = stateWrapper ?: return
     val top = recyclerView.headerTop
     if (top == reportedHeaderTop) return

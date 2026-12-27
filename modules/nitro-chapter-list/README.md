@@ -63,11 +63,13 @@ scrolled position, the way ScrollView's does. Without it, a tap on a scrolled
 header button is cancelled as soon as the finger moves.
 
 `ListHostView.reportHeaderTop` sends the position as Fabric state once the list
-stops moving, not on every frame, and only while the header is in view.
+stops moving or the fast-scroll thumb is let go, not on every frame. Out of view,
+the header's position no longer changes, so scrolling through the rows sends
+nothing.
 
 The component is `interfaceOnly` in `src/fabric`, so codegen leaves out its shadow
 node. `react-native.config.js` points autolinking at `android/src/main/jni`, which
-builds the hand-written node together with the generated code. Another list with a
+adds the hand-written node to the target codegen generates. Another list with a
 React header needs a shadow node like this one.
 
 ## Drawer variant

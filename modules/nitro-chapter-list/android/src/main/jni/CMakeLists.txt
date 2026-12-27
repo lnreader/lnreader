@@ -1,36 +1,23 @@
-# Builds React Native codegen's output for this module together with the
-# hand-written shadow node. Autolinking uses this file instead of the generated
-# one (see react-native.config.js), so it defines the same target.
-cmake_minimum_required(VERSION 3.13)
-set(CMAKE_VERBOSE_MAKEFILE ON)
+# Adds the hand-written shadow node to the target that React Native's codegen
+# defines for this module. Autolinking runs this file right after that one (see
+# cxxModuleCMakeListsPath in react-native.config.js).
 
-set(CODEGEN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../build/generated/source/codegen/jni)
-set(CODEGEN_COMPONENTS_DIR ${CODEGEN_DIR}/react/renderer/components/NitroChapterListSpec)
+# `gradlew clean` deletes the generated code and then runs CMake once more;
+# autolinking skips the generated target in that run.
+if(NOT TARGET react_codegen_NitroChapterListSpec)
+  return()
+endif()
 
-file(GLOB CUSTOM_SRCS CONFIGURE_DEPENDS *.cpp)
-file(GLOB CODEGEN_SRCS CONFIGURE_DEPENDS ${CODEGEN_DIR}/*.cpp ${CODEGEN_COMPONENTS_DIR}/*.cpp)
-
-add_library(
+target_sources(
   react_codegen_NitroChapterListSpec
-  OBJECT
-  ${CUSTOM_SRCS}
-  ${CODEGEN_SRCS}
+  PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/LNChapterListViewShadowNode.cpp
 )
 
-# This directory comes first: its NitroChapterListSpec.h replaces the generated one.
+# BEFORE: this directory's NitroChapterListSpec.h has to be found first.
 target_include_directories(
   react_codegen_NitroChapterListSpec
+  BEFORE
   PUBLIC
-  .
-  ${CODEGEN_DIR}
-  ${CODEGEN_COMPONENTS_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}
 )
-
-target_link_libraries(
-  react_codegen_NitroChapterListSpec
-  fbjni
-  jsi
-  reactnative
-)
-
-target_compile_reactnative_options(react_codegen_NitroChapterListSpec PRIVATE)

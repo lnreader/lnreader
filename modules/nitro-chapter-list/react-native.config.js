@@ -10,7 +10,7 @@ module.exports = {
           'LNChapterListViewComponentDescriptor',
           'LNGroupedChapterListViewComponentDescriptor',
         ],
-        cmakeListsPath: 'src/main/jni/CMakeLists.txt',
+        cxxModuleCMakeListsPath: 'src/main/jni/CMakeLists.txt',
       },
     },
   },
