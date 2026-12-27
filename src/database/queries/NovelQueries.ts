@@ -142,7 +142,8 @@ export const insertNovelAndChapters = async (
           getPlugin(pluginId)?.imageRequestInit,
         );
         await dbManager.write(async tx => {
-          tx.update(novelSchema)
+          await tx
+            .update(novelSchema)
             .set({ cover: novelCoverUri })
             .where(eq(novelSchema.id, novelId))
             .run();

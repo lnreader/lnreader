@@ -126,15 +126,12 @@ class DbManager implements IDbManager {
   public async write<T>(
     fn: (tx: TransactionParameter) => Promise<T>,
   ): Promise<T> {
-    return await this.queue.enqueue({
-      id: 'write',
-      run: async () =>
-        await this.db.transaction(async tx => {
-          const result = await fn(tx);
-          this.db.$client?.flushPendingReactiveQueries();
-          return result;
-        }),
-    });
+    // Not Drizzle's transaction: on op-sqlite it returns before its COMMIT has
+    // run, and the next queued write then collides with it on the connection.
+    // Statements must be awaited, or they run after the COMMIT.
+    return await this.writeRaw(() =>
+      fn(this.db as unknown as TransactionParameter),
+    );
   }
 
   public async writeRaw<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
