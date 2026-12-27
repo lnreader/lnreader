@@ -178,12 +178,16 @@ const settle = async (call: Promise<unknown>) => {
 const novel = (cover: string | undefined) =>
   ({ id: undefined, path: 'alice', name: 'Alice', cover, chapters }) as any;
 
+// Only the chapters of the novel that was opened.
 const storedChapters = () =>
-  (
-    sqlite.prepare('SELECT count(*) AS n FROM Chapter').get() as {
-      n: number;
-    }
-  ).n;
+  sqlite
+    .prepare(
+      `SELECT Chapter.path, Chapter.name FROM Chapter
+       JOIN Novel ON Novel.id = Chapter.novelId
+       WHERE Novel.path = 'alice' AND Novel.pluginId = 'classics'
+       ORDER BY Chapter.id`,
+    )
+    .all();
 
 const firstOpen = async (cover: string | undefined, turns: number[]) => {
   resetDatabase();
@@ -241,11 +245,11 @@ describe('first open of a novel', () => {
         count++;
         if (
           outcome !== 'opened' ||
-          stored !== chapters.length ||
+          JSON.stringify(stored) !== JSON.stringify(chapters) ||
           storedCover !== expectedCover ||
           saves.join() !== expectedSaves.join()
         ) {
-          const problem = `${outcome} | ${stored} of 3 chapters stored | cover ${storedCover} | saves: ${saves.join(', ')}`;
+          const problem = `${outcome} | chapters ${JSON.stringify(stored)} | cover ${storedCover} | saves: ${saves.join(', ')}`;
           (failures[problem] ??= []).push(
             `timing ${turns}\n      ${log.join('\n      ')}`,
           );
@@ -279,7 +283,7 @@ describe('first open of a novel', () => {
 
     expect(error).toBeUndefined();
     expect(showToast).toHaveBeenCalledWith('novelScreen.coverDownloadError');
-    expect(storedChapters()).toBe(3);
+    expect(storedChapters()).toEqual(chapters);
   });
 
   it.each([
