@@ -1542,10 +1542,13 @@ var textOptions = (function () {
       // Swapped and infinite-scroll chapters arrive as sanitize-html wrote
       // them (`<br />`, raw U+00A0) instead of browser-serialized `innerHTML`
       // (`<br>`, `&nbsp;`). Match those spellings without parsing HTML twice,
-      // which would drop a leading blank line in `<pre>` blocks.
-      const normalized = html
-        .replace(/<br\s*\/>/g, '<br>')
-        .replace(/\u00a0/g, '&nbsp;');
+      // which would drop a leading blank line in `<pre>` blocks, and skip
+      // `<style>` blocks because browsers do not decode entities in CSS.
+      const normalized = html.replace(
+        /(<style\b[^>]*>[\s\S]*?(?:<\/style\s*>|$))|<br\s*\/>|\u00a0/gi,
+        (match, styleBlock) =>
+          styleBlock || (match === '\u00a0' ? '&nbsp;' : '<br>'),
+      );
       if (/<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(normalized)) {
         html = normalized
           .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')

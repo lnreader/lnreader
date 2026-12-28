@@ -657,6 +657,47 @@ describe('remove extra paragraph spacing', () => {
     pageOn.close();
   });
 
+  it('leaves raw non-breaking spaces and tags inside style blocks unchanged', async () => {
+    const source = sanitize(
+      '<style>p::before { content: "\u00a0"; }</style><p>One</p><br><br><p>&nbsp;</p><style class="chapter-css">p::after { content: "\u00a0<br />"; }</style><p>Two</p>',
+    );
+    const expected =
+      '<style>p::before { content: "\u00a0"; }</style><p>One</p><p></p><style class="chapter-css">p::after { content: "\u00a0<br />"; }</style><p>Two</p>';
+
+    const assertStylePreserved = (root: Element) => {
+      const styles = root.querySelectorAll('style');
+      expect(styles).toHaveLength(2);
+      expect(styles[0].textContent).toBe('p::before { content: "\u00a0"; }');
+      expect(styles[1].textContent).toBe(
+        'p::after { content: "\u00a0<br />"; }',
+      );
+      expect(root.innerHTML).toBe(expected);
+    };
+
+    const initialPage = await loadReader({
+      removeExtraParagraphSpacing: true,
+      initialHtml: source,
+    });
+    assertStylePreserved(initialPage.chapterElement());
+    initialPage.close();
+
+    const swappedPage = await loadReader({ removeExtraParagraphSpacing: true });
+    await swappedPage.setChapter(2, 0, source);
+    assertStylePreserved(swappedPage.chapterElement());
+
+    const { continuousScroll, document } = swappedPage.window;
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html: source,
+    });
+    assertStylePreserved(
+      document.querySelector('.LNReader-chapter-continued')!,
+    );
+    swappedPage.close();
+  });
+
   it('matches literal initial-load output across unchanged and mixed spacing cases', async () => {
     const cases: [string, string][] = [
       ['<p>One<br>Two</p>', '<p>One<br>Two</p>'],
