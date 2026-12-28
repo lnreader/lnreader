@@ -1532,36 +1532,43 @@ window.addEventListener('load', () => {
 
 // text options
 var textOptions = (function () {
+  // Swapped and infinite-scroll chapters arrive straight from sanitize-html
+  // (`<br />`, raw U+00A0) instead of browser-serialized `innerHTML` (`<br>`,
+  // `&nbsp;`). Inter-tag whitespace excludes U+00A0 so raw non-breaking spaces
+  // behave like `&nbsp;` and cannot backtrack in the repeated group.
+  const ws = '[^\\S\\u00a0]';
+  const br = `<br${ws}*\\/?>`;
+  const nbspOrZwsp = `(?:(?:&nbsp;|[\\u00a0\\u200b])${ws}*)+`;
+  const pBoundary = '<\\/?p[> ]';
+  const pTag = '<\\/?p(?: [^>]+)?>';
+
+  const extraSpacingCheck = new RegExp(`${br}|${nbspOrZwsp}${pBoundary}`);
+  const spacingBeforeP = new RegExp(`${nbspOrZwsp}(?=${pBoundary})`, 'g');
+  const excessBrRun = new RegExp(`${br}${ws}*${br}${ws}*(?:${br}${ws}*)+`, 'g');
+  const firstDoubleBr = new RegExp(`${br}${ws}*${br}[^]+`);
+  const doubleBrNearP = new RegExp(
+    `${br}${ws}*${br}(?:(?=${ws}*${pBoundary})|(?<=${pTag}${ws}*${br}${ws}*${br}))${ws}*`,
+    'g',
+  );
+  const singleBrNearP = new RegExp(
+    `${br}(?:(?=${ws}*${pBoundary})|(?<=${pTag}${ws}*(?:<[^>]+>${ws}*)*${br}))${ws}*`,
+    'g',
+  );
+
   const transformHTML = (rawHTML, settings) => {
     let html = rawHTML;
     if (settings.bionicReading) {
       html = textVide.textVide(rawHTML);
     }
 
-    if (
-      settings.removeExtraParagraphSpacing &&
-      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(html)
-    ) {
-      //the AND above↑ verifies if the targeted elements exist in the first place.
+    if (settings.removeExtraParagraphSpacing && extraSpacingCheck.test(html)) {
       html = html
-        .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
-        .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
-        .replace(
-          /<br>\s*<br>[^]+/,
-          _ =>
-            `${
-              /\/p>/.test(_)
-                ? _.replace(
-                    /<br>\s*<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*<br>\s*<br>))\s*/g,
-                    '',
-                  )
-                : _
-            }`,
-        ) //if p found, delete all double br near p
-        .replace(
-          /<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*(?:<[^>]+>\s*)*<br>))\s*/g,
-          '',
-        );
+        .replace(spacingBeforeP, '')
+        .replace(excessBrRun, '<br><br>')
+        .replace(firstDoubleBr, _ =>
+          /\/p>/.test(_) ? _.replace(doubleBrNearP, '') : _,
+        )
+        .replace(singleBrNearP, '');
     }
     return html;
   };
