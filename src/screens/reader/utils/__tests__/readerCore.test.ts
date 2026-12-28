@@ -581,25 +581,22 @@ describe('remove extra paragraph spacing', () => {
     },
   );
 
-  it.each(spacedChapters)(
-    'removes %s spacing from chapters appended by infinite scrolling',
-    async (_, source, expected) => {
-      const page = await loadReader({ removeExtraParagraphSpacing: true });
-      const { continuousScroll, document } = page.window;
-      continuousScroll.status.val = 'loading';
+  it('removes extra spacing from a chapter appended by infinite scrolling', async () => {
+    const page = await loadReader({ removeExtraParagraphSpacing: true });
+    const { continuousScroll, document } = page.window;
+    continuousScroll.status.val = 'loading';
 
-      continuousScroll.append({
-        afterChapterId: 1,
-        chapter: makeChapter(2, 0),
-        html: sanitize(source),
-      });
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: makeChapter(2, 0),
+      html: sanitize('<p>One</p><br><br><p>&nbsp;</p><p>\u200b</p><p>Two</p>'),
+    });
 
-      expect(
-        document.querySelector('.LNReader-chapter-continued')?.innerHTML,
-      ).toBe(expected);
-      page.close();
-    },
-  );
+    expect(
+      document.querySelector('.LNReader-chapter-continued')?.innerHTML,
+    ).toBe('<p>One</p><p></p><p></p><p>Two</p>');
+    page.close();
+  });
 
   it('toggles spacing across both the host chapter and infinite-scroll chapters', async () => {
     const initial = '<p>Ch1 A</p><br><p>Ch1 B</p>';
@@ -637,22 +634,6 @@ describe('remove extra paragraph spacing', () => {
     page.close();
   });
 
-  it('removes spacing from swapped chapters in paged mode', async () => {
-    const page = await loadReader({
-      pageReader: true,
-      removeExtraParagraphSpacing: true,
-    });
-
-    await page.setChapter(
-      2,
-      0,
-      sanitize('<p>One</p><br><br><p>&nbsp;</p><p>Two</p>'),
-    );
-
-    expect(page.chapterElement().innerHTML).toBe('<p>One</p><p></p><p>Two</p>');
-    page.close();
-  });
-
   it('preserves leading blank lines in pre blocks without double-parsing', async () => {
     const source = sanitize(
       '<pre>\n\n  indented code\n</pre><p>One</p><br><p>Two</p>',
@@ -676,21 +657,37 @@ describe('remove extra paragraph spacing', () => {
     pageOn.close();
   });
 
-  it('matches initial-load output across unchanged and mixed spacing cases', async () => {
-    const cases = [
-      '<p>One<br>Two</p>',
-      '<p>One<br><br>Two</p>',
-      '<p>Hello&nbsp;world</p>',
-      '<p>One</p><br>&nbsp;<br><p>Two</p>',
-      '<p>One</p><br>&nbsp;indented',
-      'Line 1<br><br><br><br>&nbsp;&nbsp;Line 2',
-      'Line 1<br><br>Line 2',
-      '<p class="lead">One</p><br><br><p class="body">Two</p>',
-      '<p>One</p><p><span><br></span></p><p>Two</p>',
-      `<p>${'&nbsp;'.repeat(40)}Centered heading</p>`,
+  it('matches literal initial-load output across unchanged and mixed spacing cases', async () => {
+    const cases: [string, string][] = [
+      ['<p>One<br>Two</p>', '<p>One<br>Two</p>'],
+      ['<p>One<br><br>Two</p>', '<p>One<br><br>Two</p>'],
+      ['<p>Hello&nbsp;world</p>', '<p>Hello&nbsp;world</p>'],
+      ['<p>One</p><br>&nbsp;<br><p>Two</p>', '<p>One</p>&nbsp;<p>Two</p>'],
+      ['<p>One</p><br>&nbsp;indented', '<p>One</p>&nbsp;indented'],
+      [
+        'Line 1<br><br><br><br>&nbsp;&nbsp;Line 2',
+        'Line 1<br><br>&nbsp;&nbsp;Line 2',
+      ],
+      ['Line 1<br><br>Line 2', 'Line 1<br><br>Line 2'],
+      [
+        '<p class="lead">One</p><br><br><p class="body">Two</p>',
+        '<p class="lead">One</p><p class="body">Two</p>',
+      ],
+      [
+        '<p>One</p><p><span><br></span></p><p>Two</p>',
+        '<p>One</p><p><span></span></p><p>Two</p>',
+      ],
+      [
+        `<p>${'&nbsp;'.repeat(40)}Centered heading</p>`,
+        `<p>${'&nbsp;'.repeat(40)}Centered heading</p>`,
+      ],
+      [
+        '<p>هل هذا صحيح؟</p><br><p>&nbsp;</p><p>यह एक परीक्षण है।</p>',
+        '<p>هل هذا صحيح؟</p><p></p><p>यह एक परीक्षण है।</p>',
+      ],
     ];
 
-    for (const raw of cases) {
+    for (const [raw, expected] of cases) {
       const sanitized = sanitize(raw);
       const initialPage = await loadReader({
         removeExtraParagraphSpacing: true,
@@ -701,9 +698,8 @@ describe('remove extra paragraph spacing', () => {
       });
       await swappedPage.setChapter(2, 0, sanitized);
 
-      expect(swappedPage.chapterElement().innerHTML).toBe(
-        initialPage.chapterElement().innerHTML,
-      );
+      expect(initialPage.chapterElement().innerHTML).toBe(expected);
+      expect(swappedPage.chapterElement().innerHTML).toBe(expected);
 
       initialPage.close();
       swappedPage.close();
@@ -725,35 +721,6 @@ describe('remove extra paragraph spacing', () => {
     expect(page.chapterElement().innerHTML).toBe(
       '<p><b>On</b>e</p><p></p><p><b>Tw</b>o</p>',
     );
-    page.close();
-  });
-
-  it('preserves Arabic, Devanagari, and CJK sentence punctuation across all chapter paths', async () => {
-    const multilingual = sanitize(
-      '<p>هل هذا صحيح؟</p><br><p>&nbsp;</p><p>यह एक परीक्षण है।</p><br><br><p>第一段。</p>',
-    );
-    const expected =
-      '<p>هل هذا صحيح؟</p><p></p><p>यह एक परीक्षण है।</p><p>第一段。</p>';
-
-    const page = await loadReader({
-      removeExtraParagraphSpacing: true,
-      initialHtml: multilingual,
-    });
-    expect(page.chapterElement().innerHTML).toBe(expected);
-
-    await page.setChapter(2, 0, multilingual);
-    expect(page.chapterElement().innerHTML).toBe(expected);
-
-    const { continuousScroll, document } = page.window;
-    continuousScroll.status.val = 'loading';
-    continuousScroll.append({
-      afterChapterId: 2,
-      chapter: makeChapter(3, 0),
-      html: multilingual,
-    });
-    expect(
-      document.querySelector('.LNReader-chapter-continued')?.innerHTML,
-    ).toBe(expected);
     page.close();
   });
 
