@@ -126,8 +126,8 @@ const loadAllPages = async (
 ) => {
   const totalPages = novel.totalPages ?? 0;
   const loadedPages = new Set(getCustomPages(novel.id).map(({ page }) => page));
-  // Some paged sources return their first page with the novel, others list it
-  // only by page. With the second kind nothing is stored at this point.
+  // Some paged sources list even their first page only by page, so a novel
+  // with no stored chapters still needs that page.
   for (let page = loadedPages.size ? 2 : 1; page <= totalPages; page++) {
     const pageName = String(page);
     if (loadedPages.has(pageName)) {

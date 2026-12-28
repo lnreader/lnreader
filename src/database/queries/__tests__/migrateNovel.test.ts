@@ -500,9 +500,9 @@ describe('migrateNovel', () => {
     expect(getChapterRows(toId).every(row => row.unread === 1)).toBe(true);
   });
 
-  // From the bug report: a destination stored without chapters was never
-  // fetched, so nothing matched and the source novel was deleted with its
-  // reading progress.
+  // Reading progress is never deleted unmatched: the destination's chapters are
+  // loaded first, or the migration stops with the source novel untouched and
+  // gives the reason.
   describe('when the destination has no stored chapters', () => {
     const sourceChapters = (first: number, last: number) =>
       Array.from({ length: last - first + 1 }, (_, index) => ({
