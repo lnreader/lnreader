@@ -254,6 +254,7 @@ export interface StringMap {
   'browseScreen.migration.dialogMessage': 'string';
   'browseScreen.migration.keepCurrent': 'string';
   'browseScreen.migration.metadata': 'string';
+  'browseScreen.migration.noDestinationChapters': 'string';
   'browseScreen.migration.novelAlreadyInLibrary': 'string';
   'browseScreen.migration.preservedState': 'string';
   'browseScreen.migration.redownloadChapters': 'string';

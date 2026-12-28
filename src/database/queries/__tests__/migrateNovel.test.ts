@@ -499,6 +499,170 @@ describe('migrateNovel', () => {
     expect(getChapterRows(fromId).every(row => row.unread === 0)).toBe(true);
     expect(getChapterRows(toId).every(row => row.unread === 1)).toBe(true);
   });
+
+  // From the bug report: a destination stored without chapters was never
+  // fetched, so nothing matched and the source novel was deleted with its
+  // reading progress.
+  describe('when the destination has no stored chapters', () => {
+    const sourceChapters = (first: number, last: number) =>
+      Array.from({ length: last - first + 1 }, (_, index) => ({
+        path: `/to/chapter/${first + index}`,
+        name: `Chapter ${first + index}`,
+        chapterNumber: first + index,
+      }));
+
+    const setupReadSource = async (destinationPages = 0) => {
+      const { fromId, toId } = await setupNovels(destinationPages);
+      insertChapters(fromId, 4, { readUpTo: 3 });
+      getTestDb().sqlite.executeSync(
+        `UPDATE Chapter SET bookmark = 1, progress = 41, timeSpent = 60000,
+                readTime = '2026-12-01 20:15:00'
+         WHERE novelId = ? AND name = 'Chapter 3'`,
+        [fromId],
+      );
+      return { fromId, toId };
+    };
+
+    const readingState = (novelId: number) =>
+      getChapterRows(novelId).map(({ id: _id, ...state }) => state);
+
+    const deleteNovel = (novelId: number) =>
+      getTestDb().sqlite.executeSync('DELETE FROM Novel WHERE id = ?', [
+        novelId,
+      ]);
+
+    const allRows = (novelId: number) => ({
+      novel: getNovelRow(novelId),
+      chapters: getTestDb().sqlite.executeSync(
+        'SELECT * FROM Chapter WHERE novelId = ? ORDER BY id',
+        [novelId],
+      ).rows,
+    });
+
+    afterEach(() => {
+      mockFetchNovel.mockReset();
+      mockFetchPage.mockReset();
+    });
+
+    it('fetches the chapters first and moves the reading state to them', async () => {
+      const { fromId, toId } = await setupReadSource();
+      mockFetchNovel.mockResolvedValue({
+        path: TO_PATH,
+        name: 'Novel',
+        chapters: sourceChapters(1, 5),
+      });
+
+      await run(fromId, toId);
+
+      expect(mockFetchNovel).toHaveBeenCalledWith('to-plugin', TO_PATH);
+      const untouched = {
+        bookmark: 0,
+        progress: null,
+        readTime: null,
+        timeSpent: 0,
+      };
+      expect(readingState(toId)).toEqual([
+        { name: 'Chapter 1', unread: 0, ...untouched },
+        { name: 'Chapter 2', unread: 0, ...untouched },
+        {
+          name: 'Chapter 3',
+          unread: 0,
+          bookmark: 1,
+          progress: 41,
+          readTime: '2026-12-01 20:15:00',
+          timeSpent: 60000,
+        },
+        { name: 'Chapter 4', unread: 1, ...untouched },
+        { name: 'Chapter 5', unread: 1, ...untouched },
+      ]);
+      expect(novelExists(fromId)).toBe(false);
+    });
+
+    it.each([
+      ['with the novel', 'a stored', sourceChapters(1, 2), ['2']],
+      ['only by page', 'a stored', [], ['1', '2']],
+      ['only by page', 'a new', [], ['1', '2']],
+    ])(
+      'loads every page of a source that lists its first page %s, for %s destination',
+      async (_, destination, chapters, pages) => {
+        const { fromId, toId } = await setupReadSource();
+        if (destination === 'a new') {
+          deleteNovel(toId);
+        }
+        mockFetchNovel.mockResolvedValue({
+          path: TO_PATH,
+          name: 'Novel',
+          totalPages: 2,
+          chapters,
+        });
+        mockFetchPage.mockImplementation(async (_plugin, _path, page) => ({
+          chapters: page === '1' ? sourceChapters(1, 2) : sourceChapters(3, 4),
+        }));
+
+        await run(fromId, toId);
+
+        expect(mockFetchPage.mock.calls.map(call => call[2])).toEqual(pages);
+        const { id, totalPages } = getTestDb().sqlite.executeSync(
+          'SELECT id, totalPages FROM Novel WHERE path = ?',
+          [TO_PATH],
+        ).rows[0] as { id: number; totalPages: number };
+        expect(getChapterRows(id).map(row => row.unread)).toEqual([0, 0, 0, 1]);
+        expect(totalPages).toBe(2);
+      },
+    );
+
+    it('loads the remaining pages when it is tried again after a page failed', async () => {
+      const { fromId, toId } = await setupReadSource();
+      mockFetchNovel.mockResolvedValue({
+        path: TO_PATH,
+        name: 'Novel',
+        totalPages: 2,
+        chapters: sourceChapters(1, 2),
+      });
+      mockFetchPage.mockRejectedValueOnce(new Error('page down'));
+      const before = allRows(fromId);
+
+      await expect(run(fromId, toId)).rejects.toThrow('page down');
+      expect(allRows(fromId)).toEqual(before);
+
+      mockFetchPage.mockResolvedValueOnce({ chapters: sourceChapters(3, 4) });
+      await run(fromId, toId);
+
+      expect(getChapterRows(toId).map(row => row.unread)).toEqual([0, 0, 0, 1]);
+    });
+
+    it('leaves the source novel untouched when the fetch fails', async () => {
+      const { fromId, toId } = await setupReadSource();
+      mockFetchNovel.mockRejectedValue(new Error('network down'));
+      const before = allRows(fromId);
+
+      await expect(run(fromId, toId)).rejects.toThrow('network down');
+
+      expect(allRows(fromId)).toEqual(before);
+    });
+
+    it.each(['a stored', 'a new'])(
+      'stops with a reason when the source lists no chapters for %s destination',
+      async destination => {
+        const { fromId, toId } = await setupReadSource();
+        if (destination === 'a new') {
+          deleteNovel(toId);
+        }
+        mockFetchNovel.mockResolvedValue({
+          path: TO_PATH,
+          name: 'Novel',
+          chapters: [],
+        });
+        const before = allRows(fromId);
+
+        await expect(run(fromId, toId)).rejects.toThrow(
+          'browseScreen.migration.noDestinationChapters',
+        );
+
+        expect(allRows(fromId)).toEqual(before);
+      },
+    );
+  });
 });
 
 describe('matchChapters', () => {

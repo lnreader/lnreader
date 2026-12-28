@@ -125,11 +125,10 @@ const loadAllPages = async (
   novel: { id: number; path: string; totalPages?: number | null },
 ) => {
   const totalPages = novel.totalPages ?? 0;
-  if (totalPages <= 1) {
-    return;
-  }
   const loadedPages = new Set(getCustomPages(novel.id).map(({ page }) => page));
-  for (let page = 2; page <= totalPages; page++) {
+  // Some paged sources return their first page with the novel, others list it
+  // only by page. With the second kind nothing is stored at this point.
+  for (let page = loadedPages.size ? 2 : 1; page <= totalPages; page++) {
     const pageName = String(page);
     if (loadedPages.has(pageName)) {
       continue;
@@ -176,9 +175,27 @@ export const migrateNovel = async (
   }
 
   let toNovel = await getNovelByPath(toNovelPath, pluginId);
-  if (!toNovel) {
+  // A novel and its chapters are saved separately, so a failed first open can
+  // leave a novel without chapters.
+  if (!toNovel || getCustomPages(toNovel.id).length === 0) {
     const fetchedNovel = await fetchNovel(pluginId, toNovelPath);
-    await insertNovelAndChapters(pluginId, fetchedNovel);
+    if (toNovel) {
+      // The page count goes first: once chapters are stored the novel is not
+      // fetched again, and a stale count would hide the remaining pages.
+      const { id } = toNovel;
+      const { totalPages, chapters } = fetchedNovel;
+      if (totalPages) {
+        await dbManager.writeRaw(tx =>
+          tx.execute('UPDATE Novel SET totalPages = ? WHERE id = ?', [
+            totalPages,
+            id,
+          ]),
+        );
+      }
+      await insertChapters(id, chapters);
+    } else {
+      await insertNovelAndChapters(pluginId, fetchedNovel);
+    }
     toNovel = await getNovelByPath(toNovelPath, pluginId);
   }
   if (!toNovel) {
@@ -187,6 +204,13 @@ export const migrateNovel = async (
   const destination = toNovel;
   await loadAllPages(pluginId, destination);
   const toChapters = await getAllNovelChapters(destination.id);
+  if (!toChapters.length) {
+    throw new Error(
+      getString('browseScreen.migration.noDestinationChapters', {
+        name: destination.name,
+      }),
+    );
+  }
 
   // One transaction, with the source novel deleted last: a failure rolls
   // everything back and leaves the source novel and its progress untouched.

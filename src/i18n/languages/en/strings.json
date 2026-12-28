@@ -288,6 +288,7 @@
       "dialogMessage": "Migrate %{url}?",
       "keepCurrent": "Keep current",
       "metadata": "Novel details",
+      "noDestinationChapters": "The new source lists no chapters for %{name}, so nothing was migrated.",
       "novelAlreadyInLibrary": "Novel already in library",
       "preservedState": "Categories, matched chapter progress and bookmarks, and reader settings will be preserved.",
       "redownloadChapters": "Re-download matching downloaded chapters",
