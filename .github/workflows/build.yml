@@ -80,28 +80,37 @@ jobs:
 
             try {
               const branch = context.payload.repository?.default_branch || 'master'
-              const { data: { workflow_runs: runs } } =
-                await github.rest.actions.listWorkflowRuns({
+              let lastBuiltSha = null
+              let pagesChecked = 0
+              const maxPages = 5
+
+              for await (const { data: runs } of github.paginate.iterator(
+                github.rest.actions.listWorkflowRuns,
+                {
                   owner,
                   repo,
                   workflow_id: 'build.yml',
                   branch,
                   status: 'success',
-                  per_page: 20,
-                })
-
-              let lastBuiltSha = null
-              for (const run of runs.slice(0, 10)) {
-                const { data: { jobs } } =
-                  await github.rest.actions.listJobsForWorkflowRun({
-                    owner,
-                    repo,
-                    run_id: run.id,
-                    per_page: 10,
-                  })
-                const apkJob = jobs.find(job => job.name === 'APK')
-                if (apkJob?.conclusion === 'success') {
-                  lastBuiltSha = run.head_sha
+                  per_page: 100,
+                },
+              )) {
+                for (const run of runs) {
+                  const { data: { jobs } } =
+                    await github.rest.actions.listJobsForWorkflowRun({
+                      owner,
+                      repo,
+                      run_id: run.id,
+                      per_page: 30,
+                    })
+                  const apkJob = jobs.find(job => job.name === 'APK')
+                  if (apkJob?.conclusion === 'success') {
+                    lastBuiltSha = run.head_sha
+                    break
+                  }
+                }
+                pagesChecked += 1
+                if (lastBuiltSha || pagesChecked >= maxPages) {
                   break
                 }
               }
