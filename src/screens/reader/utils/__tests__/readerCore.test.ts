@@ -406,7 +406,7 @@ describe('reader.setChapter', () => {
   });
 
   // Intent: limiting a chapter's styles must not blank its later pages in paged
-  // mode or lose a stylesheet it imports (review of pull request 2488).
+  // mode or lose a stylesheet it imports.
   it('keeps the reader layout and imports of a chapter with its own styles', async () => {
     const page = await loadReader();
     (page.window as any).CSSScopeRule = class {};

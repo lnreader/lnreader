@@ -1605,7 +1605,12 @@ var textOptions = (function () {
               if (
                 /^(?:overflow|(?:m(?:in|ax)-)?height|margin|padding)/.test(name)
               ) {
-                rule.style.setProperty(name, rule.style.getPropertyValue(name));
+                // Empty for a shorthand written with `var()`; setting that would
+                // remove the declaration.
+                const value = rule.style.getPropertyValue(name);
+                if (value) {
+                  rule.style.setProperty(name, value);
+                }
               }
             }
           }

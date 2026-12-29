@@ -63,7 +63,7 @@ describe('composeCSS', () => {
   });
 
   // Intent: only the chapter selector is widened; values that name the chapter
-  // keep their meaning (review of pull request 2488).
+  // keep their meaning.
   it('leaves quoted values, URLs and comments in Custom CSS alone', () => {
     const untouched =
       `/* don't */ a[href="#LNReader-chapter"], a[href='#LNReader-chapter'] ` +
