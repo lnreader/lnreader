@@ -168,9 +168,12 @@ window.reader = new (function () {
       '--readerSettings-lineHeight',
       settings.lineHeight,
     );
+    // An empty string would remove the property, uncovering the font the page
+    // was opened with. A space sets the same blank value as opening the page
+    // with the original font.
     document.documentElement.style.setProperty(
       '--readerSettings-fontFamily',
-      settings.fontFamily,
+      settings.fontFamily || ' ',
     );
     if (settings.fontFamily && settings.fontFamily !== loadedFontFamily) {
       loadedFontFamily = settings.fontFamily;
