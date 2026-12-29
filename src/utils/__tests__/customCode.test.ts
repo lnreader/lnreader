@@ -61,6 +61,27 @@ describe('composeCSS', () => {
       '<div class="LNReader-chapter-continued"><p></p></div>',
     ]);
   });
+
+  // Intent: only the chapter selector is widened; values that name the chapter
+  // keep their meaning (review of pull request 2488).
+  it('leaves quoted values, URLs and comments in Custom CSS alone', () => {
+    const untouched =
+      `/* don't */ a[href="#LNReader-chapter"], a[href='#LNReader-chapter'] ` +
+      '{ mask: url(#LNReader-chapter) } ';
+
+    expect(
+      composeCSS([
+        {
+          name: 'a',
+          code: `${untouched}#LNReader-chapter { color: red }`,
+          lang: 'css',
+          active: true,
+        },
+      ]),
+    ).toBe(
+      `${untouched}:is(#LNReader-chapter, .LNReader-chapter-continued) { color: red }`,
+    );
+  });
 });
 
 describe('composeJS', () => {

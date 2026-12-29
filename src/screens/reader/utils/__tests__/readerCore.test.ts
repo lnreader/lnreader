@@ -405,6 +405,30 @@ describe('reader.setChapter', () => {
     page.close();
   });
 
+  // Intent: limiting a chapter's styles must not blank its later pages in paged
+  // mode or lose a stylesheet it imports (review of pull request 2488).
+  it('keeps the reader layout and imports of a chapter with its own styles', async () => {
+    const page = await loadReader();
+    (page.window as any).CSSScopeRule = class {};
+
+    await page.setChapter(
+      2,
+      0,
+      '<style>@import url("https://example.com/a.css"); body { overflow: hidden !important; height: 50px !important; color: red !important }</style>',
+    );
+
+    expect(
+      page
+        .chapterElement()
+        .querySelector('style')!
+        .textContent!.replace(/\s+/g, ' '),
+    ).toBe(
+      '@import url(https://example.com/a.css); @scope ([data-chapter-id="2"]) { ' +
+        ':where(:scope) {overflow: hidden; height: 50px; color: red !important;} }',
+    );
+    page.close();
+  });
+
   // Intent: rewriting a chapter's styles must not let it run scripts. Browsers
   // decode CSS escapes when they write rules out and jsdom does not, so an SVG
   // style supplies the decoded text.

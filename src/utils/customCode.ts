@@ -17,7 +17,8 @@ export type CodeSnippet = {
  *
  * Only the first chapter in the reader page has the documented
  * `#LNReader-chapter` id; those added by infinite scrolling have a class.
- * `:is()` matches both and keeps the id's specificity.
+ * `:is()` matches both and keeps the id's specificity. Comments are matched
+ * too, so an apostrophe in one cannot pass for the start of a quoted value.
  */
 export const composeCSS = (snippets: CodeSnippet[]): string =>
   snippets
@@ -25,8 +26,11 @@ export const composeCSS = (snippets: CodeSnippet[]): string =>
     .map(s => s.code)
     .join('\n')
     .replace(
-      /#LNReader-chapter(?![\w-])/g,
-      ':is(#LNReader-chapter, .LNReader-chapter-continued)',
+      /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\(\s*(?!["'])[^)]*\)|#LNReader-chapter(?![\w-])/gi,
+      match =>
+        match === '#LNReader-chapter'
+          ? ':is(#LNReader-chapter, .LNReader-chapter-continued)'
+          : match,
     );
 
 /**

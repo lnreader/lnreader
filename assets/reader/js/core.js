@@ -1574,7 +1574,8 @@ var textOptions = (function () {
    * properties: `body` already overrode their text size, colour, font, line
    * height and alignment, and the rest styled the page, not one chapter. The
    * result is written back as text because Custom JS and paged mode copy
-   * chapters as markup.
+   * chapters as markup. Imports are only valid outside the scope, so an
+   * imported stylesheet stays page-wide like a linked one.
    * WebViews before 118 have no `@scope` and keep page-wide styles.
    */
   const scopeChapterStyles = ({ element, chapter }) => {
@@ -1597,13 +1598,24 @@ var textOptions = (function () {
             /(?<![\w.#"-])(?:(?:(?:html|:root) (?:> )?)?body(?![\w"-])|(?:html|:root)(?= ))/gi,
             ':where(:scope)',
           );
+          // An important page size or clipping would beat the reader's layout of
+          // the chapter element and blank the later pages of paged mode.
+          if (/:where\(:scope\)(?:,|$)/.test(rule.selectorText)) {
+            for (const name of Array.from(rule.style)) {
+              if (
+                /^(?:overflow|(?:m(?:in|ax)-)?height|margin|padding)/.test(name)
+              ) {
+                rule.style.setProperty(name, rule.style.getPropertyValue(name));
+              }
+            }
+          }
         }
         retargetRoot(rule.cssRules ?? []);
       }
     };
     for (const style of element.querySelectorAll('style')) {
       // Text removal keeps the scoped markup as the chapter's raw HTML.
-      if (style.textContent.startsWith(scope)) {
+      if (style.textContent.includes(scope)) {
         continue;
       }
       // An appended chapter is not in the page yet, so its styles have no sheet.
@@ -1616,9 +1628,16 @@ var textOptions = (function () {
       retargetRoot(rules);
       // `cssText` decodes escapes such as `\3c`, and a literal `</style` would
       // end the element when the markup is copied, running what follows it.
-      style.textContent = `${scope}"${chapter.id}"]) {\n${rules
-        .map(rule => rule.cssText)
-        .join('\n')}\n}`.replace(/<\/(?=style)/gi, '<\\/');
+      const text = imports =>
+        rules
+          .filter(rule => rule.cssText.startsWith('@import') === imports)
+          .map(rule => `${rule.cssText}\n`)
+          .join('');
+      style.textContent =
+        `${text(true)}${scope}"${chapter.id}"]) {\n${text(false)}}`.replace(
+          /<\/(?=style)/gi,
+          '<\\/',
+        );
     }
   };
 
