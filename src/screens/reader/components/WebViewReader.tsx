@@ -775,6 +775,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
    * Builds the reader page. Handing the WebView a different `source` reloads
    * the page, so this depends on the shell alone: chapters are swapped in with
    * `reader.setChapter`, and settings pushed with `injectJavaScript`.
+   *
+   * The saved font sits on the root element, where core.js replaces it, and
+   * stays blank in `:root`: Original removes the root element's value, which
+   * must uncover no font but one set by Custom CSS.
    */
   const source = useMemo(() => {
     const {
@@ -797,6 +801,10 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
             chapterGeneralSettings.pageReaderDisableAnimation
               ? 'no-animation'
               : ''
+          }" style="${
+            initialReaderSettings.fontFamily
+              ? `--readerSettings-fontFamily: ${initialReaderSettings.fontFamily}`
+              : ''
           }">
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
@@ -815,9 +823,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
                 --readerSettings-lineHeight: ${
                   initialReaderSettings.lineHeight
                 };
-                --readerSettings-fontFamily: ${
-                  initialReaderSettings.fontFamily
-                };
+                --readerSettings-fontFamily: ;
                 --theme-primary: ${shellTheme.primary};
                 --theme-onPrimary: ${shellTheme.onPrimary};
                 --theme-secondary: ${shellTheme.secondary};

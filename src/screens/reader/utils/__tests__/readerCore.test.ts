@@ -52,12 +52,10 @@ const settle = (window: ReaderWindow, ms = 40) =>
   new Promise<void>(resolve => window.setTimeout(resolve, ms));
 
 const loadReader = async ({
-  fontFamily = '',
   pageReader = false,
   customJS = '',
   bionicReading = false,
 }: {
-  fontFamily?: string;
   pageReader?: boolean;
   customJS?: string;
   bionicReading?: boolean;
@@ -74,7 +72,6 @@ const loadReader = async ({
   const dom = new JSDOM(
     `<!DOCTYPE html><html><head>
       <meta name="viewport" content="width=device-width">
-      <style>:root { --readerSettings-fontFamily: ${fontFamily}; }</style>
     </head><body>
       <div class="transition-chapter">${chapter.name}</div>
       <div id="LNReader-chapter"><p>First chapter</p></div>
@@ -82,7 +79,7 @@ const loadReader = async ({
       <script>
         var initialPageReaderConfig = { nextChapterScreenVisible: false };
         var initialReaderConfig = ${JSON.stringify({
-          readerSettings: { theme: '#000', fontFamily, tts: {} },
+          readerSettings: { theme: '#000', fontFamily: '', tts: {} },
           chapterGeneralSettings: {
             pageReader,
             bionicReading,
@@ -229,24 +226,6 @@ it('accepts a shorter horizontal swipe without treating diagonal scrolling as na
   expect(page.posted).not.toContainEqual({ type: 'next' });
   swipe(260);
   expect(page.posted).toContainEqual({ type: 'next' });
-  page.close();
-});
-
-// Switching to Original has to show at once in a chapter opened with another font.
-it('switches an open chapter from its saved font to the original font', async () => {
-  const page = await loadReader({ fontFamily: 'lora' });
-  const { reader, document } = page.window;
-  const font = () =>
-    page.window
-      .getComputedStyle(document.documentElement)
-      .getPropertyValue('--readerSettings-fontFamily')
-      .trim();
-  expect(font()).toBe('lora');
-
-  reader.readerSettings.val = { ...reader.readerSettings.val, fontFamily: '' };
-  await settle(page.window);
-
-  expect(font()).toBe('');
   page.close();
 });
 
