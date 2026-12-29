@@ -1569,9 +1569,12 @@ var textOptions = (function () {
 
   /**
    * Limits the `<style>` blocks a chapter carries to that chapter; several
-   * chapters can share the page. `html`, `body` and `:root` lie outside the
-   * scope, so rules for them go to the chapter element. The result is written
-   * back as text because Custom JS and paged mode copy chapters as markup.
+   * chapters can share the page. `body` lies outside the scope, so rules for it
+   * go to the chapter element. Rules for the root only pass on their custom
+   * properties: `body` already overrode their text size, colour, font, line
+   * height and alignment, and the rest styled the page, not one chapter. The
+   * result is written back as text because Custom JS and paged mode copy
+   * chapters as markup.
    * WebViews before 118 have no `@scope` and keep page-wide styles.
    */
   const scopeChapterStyles = ({ element, chapter }) => {
@@ -1582,9 +1585,16 @@ var textOptions = (function () {
     }
     const retargetRoot = rules => {
       for (const rule of rules) {
-        if (rule.selectorText) {
+        if (/^(?:html|:root)(?:, (?:html|:root))*$/i.test(rule.selectorText)) {
+          rule.selectorText = ':where(:scope)';
+          for (const name of Array.from(rule.style)) {
+            if (!name.startsWith('--')) {
+              rule.style.removeProperty(name);
+            }
+          }
+        } else if (rule.selectorText) {
           rule.selectorText = rule.selectorText.replace(
-            /(?<![\w.#"-])(?:(?:html|:root) (?:> )?)?(?:html|body|:root)(?![\w"-])/gi,
+            /(?<![\w.#"-])(?:(?:(?:html|:root) (?:> )?)?body(?![\w"-])|(?:html|:root)(?= ))/gi,
             ':where(:scope)',
           );
         }
@@ -1604,9 +1614,11 @@ var textOptions = (function () {
       const rules = [...parsed.sheet.cssRules];
       parsed.remove();
       retargetRoot(rules);
+      // `cssText` decodes escapes such as `\3c`, and a literal `</style` would
+      // end the element when the markup is copied, running what follows it.
       style.textContent = `${scope}"${chapter.id}"]) {\n${rules
         .map(rule => rule.cssText)
-        .join('\n')}\n}`;
+        .join('\n')}\n}`.replace(/<\/(?=style)/gi, '<\\/');
     }
   };
 

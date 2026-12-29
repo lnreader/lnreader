@@ -367,7 +367,7 @@ describe('reader.setChapter', () => {
       '@scope ([data-chapter-id="2"]) { p {font-size: 24px;} ' +
       ':where(:scope), :where(:scope) p, .body {color: red;} }';
     const third =
-      '@scope ([data-chapter-id="3"]) { @media all {:where(:scope) {margin: 0;}} }';
+      '@scope ([data-chapter-id="3"]) { @media all {:where(:scope) {--gap: 1px;}} :where(:scope) p {margin: 0;} }';
 
     await page.setChapter(
       2,
@@ -378,7 +378,7 @@ describe('reader.setChapter', () => {
     continuousScroll.append({
       afterChapterId: 2,
       chapter: makeChapter(3, 0),
-      html: '<style>@media all { :root { margin: 0 } }</style><br><p>Three</p>',
+      html: '<style>@media all { :root { font-size: 10px; --gap: 1px } } html p { margin: 0 }</style><br><p>Three</p>',
     });
     expect(scopes()).toEqual([
       ['2', second],
@@ -402,6 +402,25 @@ describe('reader.setChapter', () => {
     continuousScroll.activeIndex = 1;
     continuousScroll.collapse();
     expect(scopes()).toEqual([['3', third]]);
+    page.close();
+  });
+
+  // Intent: rewriting a chapter's styles must not let it run scripts. Browsers
+  // decode CSS escapes when they write rules out and jsdom does not, so an SVG
+  // style supplies the decoded text.
+  it('never writes a closing tag into the styles a chapter carries', async () => {
+    const page = await loadReader();
+    (page.window as any).CSSScopeRule = class {};
+
+    await page.setChapter(
+      2,
+      0,
+      '<svg><style>p::before { content: "&lt;/STYLE&gt;" }</style></svg>',
+    );
+
+    expect(page.chapterElement().querySelector('style')!.textContent).toContain(
+      'content: "<\\/STYLE>"',
+    );
     page.close();
   });
 
