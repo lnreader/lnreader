@@ -14,12 +14,20 @@ export type CodeSnippet = {
 
 /**
  * Build a concatenated CSS string from active snippets.
+ *
+ * Only the first chapter in the reader page has the documented
+ * `#LNReader-chapter` id; those added by infinite scrolling have a class.
+ * `:is()` matches both and keeps the id's specificity.
  */
 export const composeCSS = (snippets: CodeSnippet[]): string =>
   snippets
     .filter(s => s.active)
     .map(s => s.code)
-    .join('\n');
+    .join('\n')
+    .replace(
+      /#LNReader-chapter(?![\w-])/g,
+      ':is(#LNReader-chapter, .LNReader-chapter-continued)',
+    );
 
 /**
  * Build a concatenated JS string from active snippets,

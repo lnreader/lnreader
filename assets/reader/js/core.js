@@ -1070,6 +1070,7 @@ window.continuousScroll = new (function () {
     }
     if (current !== host) {
       host.element.innerHTML = current.element.innerHTML;
+      host.element.dataset.chapterId = current.chapter.id;
       host.chapter = current.chapter;
       host.rawHTML = current.rawHTML;
       host.appliedHTML = current.appliedHTML;
@@ -1567,6 +1568,49 @@ var textOptions = (function () {
   };
 
   /**
+   * Limits the `<style>` blocks a chapter carries to that chapter; several
+   * chapters can share the page. `html`, `body` and `:root` lie outside the
+   * scope, so rules for them go to the chapter element. The result is written
+   * back as text because Custom JS and paged mode copy chapters as markup.
+   * WebViews before 118 have no `@scope` and keep page-wide styles.
+   */
+  const scopeChapterStyles = ({ element, chapter }) => {
+    element.dataset.chapterId = chapter.id;
+    const scope = '@scope ([data-chapter-id=';
+    if (!window.CSSScopeRule) {
+      return;
+    }
+    const retargetRoot = rules => {
+      for (const rule of rules) {
+        if (rule.selectorText) {
+          rule.selectorText = rule.selectorText.replace(
+            /(?<![\w.#"-])(?:(?:html|:root) (?:> )?)?(?:html|body|:root)(?![\w"-])/gi,
+            ':where(:scope)',
+          );
+        }
+        retargetRoot(rule.cssRules ?? []);
+      }
+    };
+    for (const style of element.querySelectorAll('style')) {
+      // Text removal keeps the scoped markup as the chapter's raw HTML.
+      if (style.textContent.startsWith(scope)) {
+        continue;
+      }
+      // An appended chapter is not in the page yet, so its styles have no sheet.
+      const parsed = document.createElement('style');
+      parsed.media = 'not all';
+      parsed.textContent = style.textContent;
+      document.head.append(parsed);
+      const rules = [...parsed.sheet.cssRules];
+      parsed.remove();
+      retargetRoot(rules);
+      style.textContent = `${scope}"${chapter.id}"]) {\n${rules
+        .map(rule => rule.cssText)
+        .join('\n')}\n}`;
+    }
+  };
+
+  /**
    * Writes a chapter's transformed markup into its element. `appliedHTML` is
    * what the element currently holds: the document is delivered with the
    * untransformed chapter already parsed, so writing the same markup back
@@ -1583,10 +1627,12 @@ var textOptions = (function () {
     }
     segment.element.innerHTML = html;
     segment.appliedHTML = html;
+    scopeChapterStyles(segment);
     return true;
   };
 
   reader.segments[0].appliedHTML = reader.segments[0].rawHTML;
+  scopeChapterStyles(reader.segments[0]);
 
   van.derive(() => {
     const settings = reader.generalSettings.val;
