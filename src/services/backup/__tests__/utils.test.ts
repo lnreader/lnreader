@@ -132,9 +132,11 @@ describe('selective backup data', () => {
   });
 
   it('writes the selected sections to the v2 manifest', async () => {
-    jest.mocked(getRepositoriesFromDb).mockResolvedValueOnce([
-      { id: 1, url: 'https://example.com/repo.json', enabled: true },
-    ]);
+    jest
+      .mocked(getRepositoriesFromDb)
+      .mockResolvedValueOnce([
+        { id: 1, url: 'https://example.com/repo.json', enabled: true },
+      ]);
 
     await prepareBackupData('/cache', pluginOnlyOptions);
 
