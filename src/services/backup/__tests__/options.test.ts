@@ -1,7 +1,9 @@
 import {
   areAllBackupOptionsSelected,
+  DEFAULT_AUTOMATIC_BACKUP_OPTIONS,
   DEFAULT_BACKUP_OPTIONS,
   hasSelectedBackupOption,
+  resolveAutomaticBackupOptions,
   resolveBackupOptions,
 } from '../options';
 import { getSelectedBackupFileSections } from '../fileSections';
@@ -16,6 +18,44 @@ describe('backup options', () => {
   it('preserves the existing full-backup behavior by default', () => {
     expect(resolveBackupOptions()).toEqual(DEFAULT_BACKUP_OPTIONS);
     expect(areAllBackupOptionsSelected(resolveBackupOptions())).toBe(true);
+  });
+
+  it('excludes downloaded files from automatic backups by default', () => {
+    expect(DEFAULT_AUTOMATIC_BACKUP_OPTIONS).toEqual({
+      library: true,
+      settings: true,
+      plugins: true,
+      downloadedFiles: false,
+    });
+    expect(resolveAutomaticBackupOptions()).toEqual(
+      DEFAULT_AUTOMATIC_BACKUP_OPTIONS,
+    );
+    expect(
+      resolveAutomaticBackupOptions({
+        library: true,
+        settings: true,
+        plugins: true,
+        downloadedFiles: true,
+      }),
+    ).toEqual({
+      library: true,
+      settings: true,
+      plugins: true,
+      downloadedFiles: true,
+    });
+    expect(
+      resolveAutomaticBackupOptions({
+        library: false,
+        settings: true,
+        plugins: false,
+        downloadedFiles: true,
+      }),
+    ).toEqual({
+      library: false,
+      settings: true,
+      plugins: false,
+      downloadedFiles: false,
+    });
   });
 
   it('prevents downloaded files from being selected without library data', () => {

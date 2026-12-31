@@ -6,7 +6,13 @@ export {
 } from './libraryUpdateSchedule';
 export {
   AUTOMATIC_BACKUP_INTERVALS,
+  AUTOMATIC_BACKUP_MAX_COUNTS,
+  DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT,
+  UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT,
   configureAutomaticBackups,
+  getAutomaticBackupIntervalSettingsUpdate,
+  getDefaultAutomaticBackupMaxCount,
+  resolveAutomaticBackupMaxCount,
 } from './automaticBackupSchedule';
 export { runHeadlessBackgroundTask } from './headlessTask';
 export { getDownloadProgressKey } from './taskDefinitions';
@@ -28,4 +34,8 @@ export type {
   TaskProgressUpdater,
 } from './contracts';
 export type { AutomaticLibraryUpdateInterval } from './libraryUpdateSchedule';
-export type { AutomaticBackupInterval } from './automaticBackupSchedule';
+export type {
+  AutomaticBackupInterval,
+  AutomaticBackupMaxCount,
+  AutomaticBackupRetentionSettings,
+} from './automaticBackupSchedule';

@@ -15,6 +15,7 @@ import type { DateFormat } from '@utils/dateFormat';
 import type { BackupOptions } from '@services/backup/options';
 import type {
   AutomaticBackupInterval,
+  AutomaticBackupMaxCount,
   AutomaticLibraryUpdateInterval,
 } from '@services/backgroundTasks';
 
@@ -105,6 +106,7 @@ export interface AppSettings {
   automaticBackupIntervalHours?: AutomaticBackupInterval;
   automaticBackupDirectoryUri?: string;
   automaticBackupDirectoryName?: string;
+  automaticBackupMaxCount?: AutomaticBackupMaxCount;
   automaticBackupOptions?: BackupOptions;
   lastAutomaticBackupAt?: number;
   updateLibraryOnLaunch: boolean;

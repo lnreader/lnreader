@@ -108,6 +108,13 @@
     "automaticBackupEvery2Days": "Every 2 days",
     "automaticBackupWeekly": "Weekly",
     "automaticBackupLocation": "Automatic backup location",
+    "automaticBackupMaxCount": "Maximum automatic backups",
+    "automaticBackupMaxCountDescription": "Older automatic backups in the backup folder are deleted automatically after a new backup succeeds.",
+    "automaticBackupMaxCountUnlimited": "Unlimited",
+    "automaticBackupMaxCountValue": {
+      "one": "Keep %{count} backup",
+      "other": "Keep %{count} backups"
+    },
     "automaticBackupContents": "Automatic backup contents",
     "automaticBackupContentsDescription": "Choose what to include in scheduled backups.",
     "lastAutomaticBackup": "Last automatically backed up: %{time}",
