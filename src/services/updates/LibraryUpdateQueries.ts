@@ -195,13 +195,13 @@ const updateNovel = async (
   const releaseSiteCheck = options.skipSiteCheck
     ? suppressSiteCheckForPlugin(pluginId)
     : undefined;
+  // Read options.skipSiteCheck dynamically so a coalesced manual refresh
+  // clears suppression for subsequent page fetches.
+  const getFetchOptions = () =>
+    options.skipSiteCheck ? { skipSiteCheck: true } : undefined;
 
   try {
-    const novel = await fetchNovel(
-      pluginId,
-      novelPath,
-      options.skipSiteCheck ? { skipSiteCheck: true } : undefined,
-    );
+    const novel = await fetchNovel(pluginId, novelPath, getFetchOptions());
     const { totalPages: oldTotalPages, totalChapters: oldTotalChapters } =
       await getStoredNovelCounts(novelId);
     let newChapters = 0;
@@ -222,6 +222,7 @@ const updateNovel = async (
     );
 
     // For paged novels: re-fetch the last known page and fetch any new pages
+    let hasPageFetchError = false;
     if (novel.totalPages && novel.totalPages > 1) {
       const plugin = getPlugin(pluginId);
       if (plugin?.parsePage) {
@@ -232,7 +233,7 @@ const updateNovel = async (
               pluginId,
               novelPath,
               String(oldTotalPages),
-              options.skipSiteCheck ? { skipSiteCheck: true } : undefined,
+              getFetchOptions(),
             );
             newChapters += await updateNovelChapters(
               pluginId,
@@ -243,7 +244,9 @@ const updateNovel = async (
               String(oldTotalPages),
               enqueue,
             );
-          } catch {}
+          } catch {
+            hasPageFetchError = true;
+          }
         }
 
         // Fetch any new pages that were added
@@ -253,7 +256,7 @@ const updateNovel = async (
               pluginId,
               novelPath,
               String(page),
-              options.skipSiteCheck ? { skipSiteCheck: true } : undefined,
+              getFetchOptions(),
             );
             newChapters += await updateNovelChapters(
               pluginId,
@@ -264,7 +267,9 @@ const updateNovel = async (
               String(page),
               enqueue,
             );
-          } catch {}
+          } catch {
+            hasPageFetchError = true;
+          }
         }
       }
     }
@@ -284,7 +289,9 @@ const updateNovel = async (
         manual: true,
       });
     }
-    markNovelRefreshed(pluginId, novelPath);
+    if (!hasPageFetchError) {
+      markNovelRefreshed(pluginId, novelPath);
+    }
   } finally {
     releaseSiteCheck?.();
   }

@@ -7,6 +7,7 @@ type RefreshTimestampMap = Record<string, number>;
 
 let cachedTimestamps: RefreshTimestampMap | null = null;
 let oldestTimestamp = Infinity;
+let newestTimestamp = -Infinity;
 
 const getNovelKey = (pluginId: string, novelPath: string): string =>
   `${pluginId}\0${novelPath}`;
@@ -23,6 +24,7 @@ const loadTimestamps = (): RefreshTimestampMap => {
   }
   const map: RefreshTimestampMap = {};
   let minTs = Infinity;
+  let maxTs = -Infinity;
   try {
     const raw = MMKVStorage.getString(NOVEL_REFRESH_TIMESTAMPS_KEY);
     if (raw) {
@@ -34,6 +36,9 @@ const loadTimestamps = (): RefreshTimestampMap => {
             if (ts < minTs) {
               minTs = ts;
             }
+            if (ts > maxTs) {
+              maxTs = ts;
+            }
           }
         }
       }
@@ -43,6 +48,7 @@ const loadTimestamps = (): RefreshTimestampMap => {
   }
   cachedTimestamps = map;
   oldestTimestamp = minTs;
+  newestTimestamp = maxTs;
   return map;
 };
 
@@ -62,23 +68,33 @@ export const markNovelRefreshed = (
 ): void => {
   const timestamps = loadTimestamps();
   if (
-    now < oldestTimestamp ||
+    now < newestTimestamp ||
     now - oldestTimestamp >= AUTO_REFRESH_COOLDOWN_MS
   ) {
     let minTs = Infinity;
+    let maxTs = -Infinity;
     for (const key of Object.keys(timestamps)) {
       const ts = timestamps[key];
       if (!isWithinCooldown(ts, now)) {
         delete timestamps[key];
-      } else if (ts < minTs) {
-        minTs = ts;
+      } else {
+        if (ts < minTs) {
+          minTs = ts;
+        }
+        if (ts > maxTs) {
+          maxTs = ts;
+        }
       }
     }
     oldestTimestamp = minTs;
+    newestTimestamp = maxTs;
   }
   timestamps[getNovelKey(pluginId, novelPath)] = now;
   if (now < oldestTimestamp) {
     oldestTimestamp = now;
+  }
+  if (now > newestTimestamp) {
+    newestTimestamp = now;
   }
   MMKVStorage.set(NOVEL_REFRESH_TIMESTAMPS_KEY, JSON.stringify(timestamps));
 };
@@ -86,4 +102,5 @@ export const markNovelRefreshed = (
 export const resetRefreshCooldownCacheForTests = (): void => {
   cachedTimestamps = null;
   oldestTimestamp = Infinity;
+  newestTimestamp = -Infinity;
 };

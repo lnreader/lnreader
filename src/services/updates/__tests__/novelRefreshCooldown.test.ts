@@ -127,4 +127,19 @@ describe('novelRefreshCooldown', () => {
       'plugin-a\0/novel/3': afterExpiry,
     });
   });
+
+  it('prunes future entries after a backward clock jump between cached timestamps', () => {
+    const t0 = 1_000_000;
+    markNovelRefreshed('plugin-a', '/novel/1', t0);
+    markNovelRefreshed('plugin-a', '/novel/2', t0 + 1_000);
+
+    markNovelRefreshed('plugin-a', '/novel/3', t0 + 500);
+
+    expect(
+      JSON.parse(mockStore.get(NOVEL_REFRESH_TIMESTAMPS_KEY) ?? '{}'),
+    ).toEqual({
+      'plugin-a\0/novel/1': t0,
+      'plugin-a\0/novel/3': t0 + 500,
+    });
+  });
 });

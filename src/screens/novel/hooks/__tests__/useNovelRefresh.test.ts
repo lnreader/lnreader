@@ -3,10 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { useNovelRefresh } from '../useNovelRefresh';
 import { updateNovel } from '@services/updates/LibraryUpdateQueries';
 import { useLibraryActions } from '@components/Context/LibraryContext';
-import {
-  isNovelRecentlyRefreshed,
-  markNovelRefreshed,
-} from '@services/updates/novelRefreshCooldown';
+import { isNovelRecentlyRefreshed } from '@services/updates/novelRefreshCooldown';
 import { withInteractiveSiteCheck } from '@plugins/helpers/challengeVerification';
 import { showToast } from '@utils/showToast';
 import { NovelInfo } from '@database/types';
@@ -17,7 +14,6 @@ jest.mock('@services/updates/LibraryUpdateQueries', () => ({
 
 jest.mock('@services/updates/novelRefreshCooldown', () => ({
   isNovelRecentlyRefreshed: jest.fn(() => false),
-  markNovelRefreshed: jest.fn(),
 }));
 
 jest.mock('@plugins/helpers/challengeVerification', () => ({
@@ -50,9 +46,6 @@ const mockIsNovelRecentlyRefreshed =
   isNovelRecentlyRefreshed as jest.MockedFunction<
     typeof isNovelRecentlyRefreshed
   >;
-const mockMarkNovelRefreshed = markNovelRefreshed as jest.MockedFunction<
-  typeof markNovelRefreshed
->;
 const mockWithInteractiveSiteCheck =
   withInteractiveSiteCheck as jest.MockedFunction<
     typeof withInteractiveSiteCheck
@@ -81,7 +74,6 @@ describe('useNovelRefresh', () => {
     mockShowToast.mockClear();
     mockIsNovelRecentlyRefreshed.mockReset();
     mockIsNovelRecentlyRefreshed.mockReturnValue(false);
-    mockMarkNovelRefreshed.mockClear();
     mockWithInteractiveSiteCheck.mockClear();
     mockUpdateNovel.mockClear();
     mockUpdateNovel.mockResolvedValue(undefined);
@@ -180,7 +172,6 @@ describe('useNovelRefresh', () => {
         skipSiteCheck: true,
       },
     );
-    expect(mockMarkNovelRefreshed).not.toHaveBeenCalled();
     expect(result.current.updating).toBe(false);
 
     await act(async () => {
@@ -262,7 +253,6 @@ describe('useNovelRefresh', () => {
 
     await act(flushPromises);
 
-    expect(mockMarkNovelRefreshed).not.toHaveBeenCalled();
     expect(reloadNovel).not.toHaveBeenCalled();
     expect(mockShowToast).not.toHaveBeenCalled();
   });
@@ -549,5 +539,65 @@ describe('useNovelRefresh', () => {
     expect(reloadNovelSecond).toHaveBeenCalledTimes(1);
     expect(reloadNovelSecond).toHaveBeenCalledWith({ silent: true });
     unmountSecond();
+  });
+
+  it('disables downloadNewChapters during background auto-refresh for cached non-library novels', async () => {
+    renderHook(() =>
+      useNovelRefresh({
+        novel: { ...novel, id: 101, inLibrary: false },
+        downloadNewChapters: true,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel,
+      }),
+    );
+
+    await act(flushPromises);
+
+    expect(mockUpdateNovel).toHaveBeenCalledWith(
+      novel.pluginId,
+      novel.path,
+      101,
+      expect.objectContaining({
+        downloadNewChapters: false,
+        manual: false,
+        skipSiteCheck: true,
+      }),
+    );
+  });
+
+  it('refetches the library if a non-library novel is added while background auto-refresh is in flight', async () => {
+    let resolveUpdate!: () => void;
+    mockUpdateNovel.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveUpdate = resolve;
+        }),
+    );
+    const nonLibraryNovel: NovelInfo = { ...novel, id: 102, inLibrary: false };
+
+    const { rerender } = renderHook(
+      ({ targetNovel }: { targetNovel: NovelInfo }) =>
+        useNovelRefresh({
+          novel: targetNovel,
+          downloadNewChapters: false,
+          refreshNovelMetadata: false,
+          refreshNovelOnOpen: true,
+          enqueue,
+          reloadNovel,
+        }),
+      { initialProps: { targetNovel: nonLibraryNovel } },
+    );
+
+    rerender({ targetNovel: { ...nonLibraryNovel, inLibrary: true } });
+
+    await act(async () => {
+      resolveUpdate();
+      await flushPromises();
+    });
+
+    expect(reloadNovel).toHaveBeenCalledWith({ silent: true });
+    expect(refetchLibrary).toHaveBeenCalledTimes(1);
   });
 });

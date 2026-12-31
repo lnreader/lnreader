@@ -486,7 +486,6 @@ describe('@libs/pluginError bridge', () => {
     });
 
     const originalFetch = globalThis.fetch;
-    let passedChallenge = false;
     const challengeResp = (url: string) => ({
       status: 403,
       url,
@@ -510,12 +509,9 @@ describe('@libs/pluginError bridge', () => {
       text: async () => body,
       clone: () => okResp(url, body),
     });
-    globalThis.fetch = jest.fn(async (url: string) => {
-      if (!passedChallenge) {
-        return challengeResp(url);
-      }
-      return okResp(url, url.includes('popular') ? 'Popular OK' : 'Search OK');
-    }) as unknown as typeof fetch;
+    globalThis.fetch = jest.fn(async (url: string) =>
+      challengeResp(url),
+    ) as unknown as typeof fetch;
 
     const release = suppressSiteCheckForPlugin('site-check-plugin');
     try {
@@ -529,7 +525,6 @@ describe('@libs/pluginError bridge', () => {
         if (seen.length === 0) {
           return challengeResp(url);
         }
-        passedChallenge = true;
         return okResp(
           url,
           url.includes('popular') ? 'Popular OK' : 'Search OK',
@@ -542,7 +537,6 @@ describe('@libs/pluginError bridge', () => {
       expect(seen).toEqual(['https://example.com/popular']);
 
       seen.length = 0;
-      passedChallenge = false;
       await expect(plugin!.searchNovels('term', 1)).resolves.toEqual([
         { name: 'Search OK', path: '/s' },
       ]);

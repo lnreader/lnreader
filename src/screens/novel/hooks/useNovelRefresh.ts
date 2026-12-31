@@ -45,7 +45,14 @@ export const useNovelRefresh = ({
   const { refetchLibrary } = useLibraryActions();
   const mountedRef = useRef(true);
   const autoRefreshedNovelIdRef = useRef<number | null>(null);
-  const manualOwnedPromiseRef = useRef<Promise<void> | null>(null);
+  // Tracks manual reload ownership per screen instance so a reopened screen
+  // still reloads silently after the previous screen joined and unmounted.
+  const activeManualUpdateRef = useRef<Promise<void> | null>(null);
+  const novelInLibraryRef = useRef(Boolean(novel?.inLibrary));
+
+  useEffect(() => {
+    novelInLibraryRef.current = Boolean(novel?.inLibrary);
+  }, [novel?.inLibrary]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -61,7 +68,9 @@ export const useNovelRefresh = ({
       }
       await Promise.all([
         reloadNovel(options),
-        targetNovel.inLibrary ? refetchLibrary() : Promise.resolve(),
+        targetNovel.inLibrary || novelInLibraryRef.current
+          ? refetchLibrary()
+          : Promise.resolve(),
       ]);
     },
     [refetchLibrary, reloadNovel],
@@ -78,7 +87,9 @@ export const useNovelRefresh = ({
         return existing;
       }
       const updateOptions: UpdateNovelOptions = {
-        downloadNewChapters,
+        downloadNewChapters: manual
+          ? downloadNewChapters
+          : downloadNewChapters && Boolean(targetNovel.inLibrary),
         refreshNovelMetadata,
         enqueue,
         manual,
@@ -130,7 +141,7 @@ export const useNovelRefresh = ({
     const entry = startUpdate(targetNovel, false);
     void entry.promise
       .then(async () => {
-        if (manualOwnedPromiseRef.current === entry.promise) {
+        if (activeManualUpdateRef.current === entry.promise) {
           return;
         }
         await reloadAfterUpdate(targetNovel, { silent: true });
@@ -156,7 +167,7 @@ export const useNovelRefresh = ({
       await withInteractiveSiteCheck(novel.pluginId, () => {
         const entry = startUpdate(novel, true);
         ownedPromise = entry.promise;
-        manualOwnedPromiseRef.current = entry.promise;
+        activeManualUpdateRef.current = entry.promise;
         return entry.promise;
       });
       await reloadAfterUpdate(novel);
@@ -172,8 +183,8 @@ export const useNovelRefresh = ({
         );
       }
     } finally {
-      if (manualOwnedPromiseRef.current === ownedPromise) {
-        manualOwnedPromiseRef.current = null;
+      if (activeManualUpdateRef.current === ownedPromise) {
+        activeManualUpdateRef.current = null;
       }
       if (mountedRef.current) {
         setUpdating(false);

@@ -18,19 +18,30 @@ function formatChapters<T extends ChapterItem[] | undefined>(chapters: T): T {
   }) as T;
 }
 
+export interface PluginFetchOptions {
+  skipSiteCheck?: boolean;
+}
+
+const runPluginFetch = <T>(
+  pluginId: string,
+  run: () => Promise<T>,
+  options?: PluginFetchOptions,
+) => (options?.skipSiteCheck ? run() : withInteractiveSiteCheck(pluginId, run));
+
 export const fetchNovel = async (
   pluginId: string,
   novelPath: string,
-  options?: { skipSiteCheck?: boolean },
+  options?: PluginFetchOptions,
 ) => {
   const plugin = getPlugin(pluginId);
   if (!plugin) {
     throw new Error(`Unknown plugin: ${pluginId}`);
   }
-  const run = () => plugin.parseNovel(novelPath);
-  const res = options?.skipSiteCheck
-    ? await run()
-    : await withInteractiveSiteCheck(pluginId, run);
+  const res = await runPluginFetch(
+    pluginId,
+    () => plugin.parseNovel(novelPath),
+    options,
+  );
   if (res?.chapters) {
     res.chapters = formatChapters(res.chapters);
   }
@@ -52,7 +63,7 @@ export const fetchPage = async (
   pluginId: string,
   novelPath: string,
   page: string,
-  options?: { skipSiteCheck?: boolean },
+  options?: PluginFetchOptions,
 ) => {
   const plugin = getPlugin(pluginId);
 
@@ -63,10 +74,11 @@ export const fetchPage = async (
   if (!plugin.parsePage) {
     throw new Error(`Could not fetch chapters for page ${page}`);
   }
-  const run = () => plugin.parsePage!(novelPath, page);
-  const res = options?.skipSiteCheck
-    ? await run()
-    : await withInteractiveSiteCheck(pluginId, run);
+  const res = await runPluginFetch(
+    pluginId,
+    () => plugin.parsePage!(novelPath, page),
+    options,
+  );
   if (res?.chapters) {
     res.chapters = formatChapters(res.chapters);
   }
