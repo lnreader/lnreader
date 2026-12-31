@@ -238,6 +238,7 @@ window.tts = new (function () {
     'STRONG',
     'A',
     'MARK',
+    'SUP',
   ];
   this.prevElement = null;
   this.currentElement = reader.chapterElement;

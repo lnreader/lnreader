@@ -11,6 +11,7 @@ const INLINE_NODE_NAMES = new Set([
   'STRONG',
   'A',
   'MARK',
+  'SUP',
 ]);
 
 const nodeName = (node: AnyNode) =>

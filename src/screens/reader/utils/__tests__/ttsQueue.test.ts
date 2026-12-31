@@ -9,6 +9,14 @@ describe('background TTS queue', () => {
     ).toEqual(['First paragraph', 'Second']);
   });
 
+  it('queues the whole paragraph around a footnote marker', () => {
+    expect(
+      buildTtsQueueFromHtml(
+        '<p>Text before<sup><a href="#note-1">[1]</a></sup> and after the footnote</p><p>Next paragraph</p>',
+      ),
+    ).toEqual(['Text before 1 and after the footnote', 'Next paragraph']);
+  });
+
   it('preserves intentionally repeated paragraphs', () => {
     expect(buildTtsQueueFromHtml('<p>Same</p><p>Same</p>')).toEqual([
       'Same',
