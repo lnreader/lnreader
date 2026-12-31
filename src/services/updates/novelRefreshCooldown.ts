@@ -5,6 +5,9 @@ export const AUTO_REFRESH_COOLDOWN_MS = 60 * 60 * 1000;
 
 type RefreshTimestampMap = Record<string, number>;
 
+let cachedTimestamps: RefreshTimestampMap | null = null;
+let oldestTimestamp = Infinity;
+
 const getNovelKey = (pluginId: string, novelPath: string): string =>
   `${pluginId}\0${novelPath}`;
 
@@ -14,20 +17,33 @@ const isWithinCooldown = (ts: unknown, now: number): ts is number =>
   now - ts >= 0 &&
   now - ts < AUTO_REFRESH_COOLDOWN_MS;
 
-const readTimestamps = (): RefreshTimestampMap => {
+const loadTimestamps = (): RefreshTimestampMap => {
+  if (cachedTimestamps !== null) {
+    return cachedTimestamps;
+  }
+  const map: RefreshTimestampMap = {};
+  let minTs = Infinity;
   try {
     const raw = MMKVStorage.getString(NOVEL_REFRESH_TIMESTAMPS_KEY);
-    if (!raw) {
-      return {};
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [key, ts] of Object.entries(parsed)) {
+          if (typeof ts === 'number' && Number.isFinite(ts)) {
+            map[key] = ts;
+            if (ts < minTs) {
+              minTs = ts;
+            }
+          }
+        }
+      }
     }
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {};
-    }
-    return parsed as RefreshTimestampMap;
   } catch {
-    return {};
+    // Ignore malformed persisted JSON and start fresh.
   }
+  cachedTimestamps = map;
+  oldestTimestamp = minTs;
+  return map;
 };
 
 export const isNovelRecentlyRefreshed = (
@@ -35,7 +51,7 @@ export const isNovelRecentlyRefreshed = (
   novelPath: string,
   now: number = Date.now(),
 ): boolean => {
-  const last = readTimestamps()[getNovelKey(pluginId, novelPath)];
+  const last = loadTimestamps()[getNovelKey(pluginId, novelPath)];
   return isWithinCooldown(last, now);
 };
 
@@ -44,13 +60,30 @@ export const markNovelRefreshed = (
   novelPath: string,
   now: number = Date.now(),
 ): void => {
-  const current = readTimestamps();
-  const next: RefreshTimestampMap = {};
-  for (const [key, ts] of Object.entries(current)) {
-    if (isWithinCooldown(ts, now)) {
-      next[key] = ts;
+  const timestamps = loadTimestamps();
+  if (
+    now < oldestTimestamp ||
+    now - oldestTimestamp >= AUTO_REFRESH_COOLDOWN_MS
+  ) {
+    let minTs = Infinity;
+    for (const key of Object.keys(timestamps)) {
+      const ts = timestamps[key];
+      if (!isWithinCooldown(ts, now)) {
+        delete timestamps[key];
+      } else if (ts < minTs) {
+        minTs = ts;
+      }
     }
+    oldestTimestamp = minTs;
   }
-  next[getNovelKey(pluginId, novelPath)] = now;
-  MMKVStorage.set(NOVEL_REFRESH_TIMESTAMPS_KEY, JSON.stringify(next));
+  timestamps[getNovelKey(pluginId, novelPath)] = now;
+  if (now < oldestTimestamp) {
+    oldestTimestamp = now;
+  }
+  MMKVStorage.set(NOVEL_REFRESH_TIMESTAMPS_KEY, JSON.stringify(timestamps));
+};
+
+export const resetRefreshCooldownCacheForTests = (): void => {
+  cachedTimestamps = null;
+  oldestTimestamp = Infinity;
 };

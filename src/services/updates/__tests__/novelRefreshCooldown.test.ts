@@ -4,6 +4,7 @@ import {
   NOVEL_REFRESH_TIMESTAMPS_KEY,
   isNovelRecentlyRefreshed,
   markNovelRefreshed,
+  resetRefreshCooldownCacheForTests,
 } from '../novelRefreshCooldown';
 
 const mockStore = new Map<string, string>();
@@ -23,6 +24,7 @@ jest.mock('@utils/mmkv/mmkv', () => ({
 describe('novelRefreshCooldown', () => {
   beforeEach(() => {
     mockStore.clear();
+    resetRefreshCooldownCacheForTests();
     jest.clearAllMocks();
   });
 
@@ -60,11 +62,12 @@ describe('novelRefreshCooldown', () => {
       false,
     );
 
-    jest
-      .mocked(MMKVStorage.getString)
-      .mockReturnValueOnce('{invalid-json')
-      .mockReturnValueOnce('null');
+    resetRefreshCooldownCacheForTests();
+    jest.mocked(MMKVStorage.getString).mockReturnValueOnce('{invalid-json');
     expect(isNovelRecentlyRefreshed('plugin-a', '/novel/1', start)).toBe(false);
+
+    resetRefreshCooldownCacheForTests();
+    jest.mocked(MMKVStorage.getString).mockReturnValueOnce('null');
     expect(isNovelRecentlyRefreshed('plugin-a', '/novel/1', start)).toBe(false);
   });
 
@@ -92,6 +95,36 @@ describe('novelRefreshCooldown', () => {
     expect(stored).toEqual({
       'plugin-b\0/novel/1': t0 + 100,
       'plugin-a\0/novel/2': later,
+    });
+  });
+
+  it('reuses the in-memory cache across reads and writes and prunes once expired', () => {
+    const t0 = 1_000_000;
+    mockStore.set(
+      NOVEL_REFRESH_TIMESTAMPS_KEY,
+      JSON.stringify({ 'plugin-a\0/novel/1': t0 }),
+    );
+
+    expect(isNovelRecentlyRefreshed('plugin-a', '/novel/1', t0 + 10)).toBe(
+      true,
+    );
+    expect(isNovelRecentlyRefreshed('plugin-a', '/novel/2', t0 + 10)).toBe(
+      false,
+    );
+    markNovelRefreshed('plugin-a', '/novel/2', t0 + 100);
+    expect(isNovelRecentlyRefreshed('plugin-a', '/novel/2', t0 + 150)).toBe(
+      true,
+    );
+    expect(MMKVStorage.getString).toHaveBeenCalledTimes(1);
+
+    const afterExpiry = t0 + AUTO_REFRESH_COOLDOWN_MS;
+    markNovelRefreshed('plugin-a', '/novel/3', afterExpiry);
+    expect(MMKVStorage.getString).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse(mockStore.get(NOVEL_REFRESH_TIMESTAMPS_KEY) ?? '{}'),
+    ).toEqual({
+      'plugin-a\0/novel/2': t0 + 100,
+      'plugin-a\0/novel/3': afterExpiry,
     });
   });
 });

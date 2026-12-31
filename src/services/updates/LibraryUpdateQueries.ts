@@ -190,27 +190,25 @@ const updateNovel = async (
   if (pluginId === LOCAL_PLUGIN_ID) {
     return;
   }
-  const { downloadNewChapters, refreshNovelMetadata, enqueue, skipSiteCheck } =
-    options;
+  const { downloadNewChapters, refreshNovelMetadata, enqueue } = options;
 
-  const releaseSiteCheck = skipSiteCheck
+  const releaseSiteCheck = options.skipSiteCheck
     ? suppressSiteCheckForPlugin(pluginId)
     : undefined;
 
   try {
+    const novel = await fetchNovel(
+      pluginId,
+      novelPath,
+      options.skipSiteCheck ? { skipSiteCheck: true } : undefined,
+    );
     const { totalPages: oldTotalPages, totalChapters: oldTotalChapters } =
       await getStoredNovelCounts(novelId);
     let newChapters = 0;
 
-    const novel = await fetchNovel(
-      pluginId,
-      novelPath,
-      skipSiteCheck ? { skipSiteCheck: true } : undefined,
-    );
-
     if (refreshNovelMetadata) {
       await updateNovelMetadata(pluginId, novelId, novel);
-    } else if (novel.totalPages) {
+    } else if (novel.totalPages && novel.totalPages !== oldTotalPages) {
       await updateNovelTotalPages(novelId, novel.totalPages);
     }
     newChapters += await updateNovelChapters(
@@ -234,7 +232,7 @@ const updateNovel = async (
               pluginId,
               novelPath,
               String(oldTotalPages),
-              skipSiteCheck ? { skipSiteCheck: true } : undefined,
+              options.skipSiteCheck ? { skipSiteCheck: true } : undefined,
             );
             newChapters += await updateNovelChapters(
               pluginId,
@@ -255,7 +253,7 @@ const updateNovel = async (
               pluginId,
               novelPath,
               String(page),
-              skipSiteCheck ? { skipSiteCheck: true } : undefined,
+              options.skipSiteCheck ? { skipSiteCheck: true } : undefined,
             );
             newChapters += await updateNovelChapters(
               pluginId,

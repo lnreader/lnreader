@@ -2,6 +2,7 @@ import { fetchNovel, fetchPage } from '@services/plugin/fetch';
 import { getPlugin } from '@plugins/pluginManager';
 import { dbManager } from '@database/db';
 import { insertChapters } from '@database/queries/ChapterQueries';
+import { updateNovelTotalPages } from '@database/queries/NovelQueries';
 import { suppressSiteCheckForPlugin } from '@plugins/helpers/challengeVerification';
 import { updateNovel, type UpdateNovelOptions } from '../LibraryUpdateQueries';
 import { updateNovelSchedule } from '../novelSchedule';
@@ -66,6 +67,7 @@ const mockGetPlugin = getPlugin as jest.MockedFunction<typeof getPlugin>;
 const mockInsertChapters = insertChapters as jest.MockedFunction<
   typeof insertChapters
 >;
+const mockUpdateNovelTotalPages = jest.mocked(updateNovelTotalPages);
 const mockUpdateNovelSchedule = updateNovelSchedule as jest.MockedFunction<
   typeof updateNovelSchedule
 >;
@@ -119,6 +121,72 @@ describe('LibraryUpdateQueries.updateNovel', () => {
     ).rejects.toThrow('network error');
 
     expect(release).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips updateNovelTotalPages when the stored page count is unchanged', async () => {
+    mockGet.mockReturnValue({ totalPages: 2, totalChapters: 5 });
+    mockFetchNovel.mockResolvedValue({
+      id: undefined,
+      name: 'Novel',
+      path: '/novel',
+      totalPages: 2,
+      chapters: [],
+    });
+
+    await updateNovel('plugin-a', '/novel', 1, { manual: true });
+    expect(mockUpdateNovelTotalPages).not.toHaveBeenCalled();
+
+    mockFetchNovel.mockResolvedValue({
+      id: undefined,
+      name: 'Novel',
+      path: '/novel',
+      totalPages: 3,
+      chapters: [],
+    });
+
+    await updateNovel('plugin-a', '/novel', 1, { manual: true });
+    expect(mockUpdateNovelTotalPages).toHaveBeenCalledWith(1, 3);
+  });
+
+  it('stops skipping site checks on subsequent page fetches after options.skipSiteCheck flips to false', async () => {
+    mockGet.mockReturnValue({ totalPages: 2, totalChapters: 5 });
+    mockGetPlugin.mockReturnValue({ parsePage: jest.fn() } as never);
+    const options: UpdateNovelOptions = {
+      manual: false,
+      skipSiteCheck: true,
+    };
+    mockFetchNovel.mockImplementationOnce(async () => {
+      options.manual = true;
+      options.skipSiteCheck = false;
+      return {
+        id: undefined,
+        name: 'Novel',
+        path: '/novel',
+        totalPages: 3,
+        chapters: [],
+      };
+    });
+
+    await updateNovel('plugin-a', '/novel', 1, options);
+
+    expect(mockFetchNovel).toHaveBeenCalledWith('plugin-a', '/novel', {
+      skipSiteCheck: true,
+    });
+    expect(mockFetchPage).toHaveBeenNthCalledWith(
+      1,
+      'plugin-a',
+      '/novel',
+      '2',
+      undefined,
+    );
+    expect(mockFetchPage).toHaveBeenNthCalledWith(
+      2,
+      'plugin-a',
+      '/novel',
+      '3',
+      undefined,
+    );
   });
 
   it('runs a follow-up manual schedule recalculation if options.manual flips while updateNovelSchedule is awaiting with no new chapters', async () => {

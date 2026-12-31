@@ -538,6 +538,11 @@ describe('challengeVerification', () => {
       try {
         const release = suppressSiteCheckForPlugin('plugin-a');
         try {
+          jest.mocked(getSiteCheckPromptEnabled).mockClear();
+          const challengeRes = challenge('https://site.test/ch');
+          const cloneSpy = jest.spyOn(challengeRes, 'clone');
+          fetchMock.mockResolvedValueOnce(challengeRes);
+
           await expect(
             requestChallengeVerification(
               'https://site.test/a',
@@ -549,6 +554,8 @@ describe('challengeVerification', () => {
           await expect(
             fetchApi('https://site.test/a', undefined, 'plugin-a'),
           ).resolves.toMatchObject({ status: 403 });
+          expect(cloneSpy).not.toHaveBeenCalled();
+          expect(getSiteCheckPromptEnabled).not.toHaveBeenCalled();
 
           await expect(
             fetchViaWebviewForSite(

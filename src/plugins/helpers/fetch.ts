@@ -3,6 +3,7 @@ import NativeFile from '@modules/native-file';
 import { parse as parseProto } from 'protobufjs';
 import {
   isChallengeResponse,
+  isPluginSiteCheckSuppressed,
   noteSiteCheckDidNotHelp,
   requestChallengeVerification,
 } from './challengeVerification';
@@ -72,7 +73,10 @@ const fetchPassingSiteCheck = async (
   pluginId?: string,
 ): Promise<Response> => {
   const res = await fetch(url, init);
-  if (!(await isChallengeResponse(res))) {
+  if (
+    isPluginSiteCheckSuppressed(pluginId) ||
+    !(await isChallengeResponse(res))
+  ) {
     return res;
   }
   // The check is on the page the request ended on: after a redirect (to

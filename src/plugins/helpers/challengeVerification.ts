@@ -39,6 +39,23 @@ const timers = new Map<number, ReturnType<typeof setTimeout>>();
 const suppressedPlugins = new Map<string, number>();
 const interactivePlugins = new Map<string, number>();
 
+const decrementPluginCounter = (
+  counts: Map<string, number>,
+  pluginId: string,
+) => {
+  const count = (counts.get(pluginId) ?? 0) - 1;
+  if (count > 0) {
+    counts.set(pluginId, count);
+  } else {
+    counts.delete(pluginId);
+  }
+};
+
+export const isPluginSiteCheckSuppressed = (pluginId?: string): boolean =>
+  pluginId !== undefined &&
+  (suppressedPlugins.get(pluginId) ?? 0) > 0 &&
+  (interactivePlugins.get(pluginId) ?? 0) === 0;
+
 export const suppressSiteCheckForPlugin = (pluginId: string): (() => void) => {
   suppressedPlugins.set(pluginId, (suppressedPlugins.get(pluginId) ?? 0) + 1);
   let released = false;
@@ -47,12 +64,7 @@ export const suppressSiteCheckForPlugin = (pluginId: string): (() => void) => {
       return;
     }
     released = true;
-    const count = (suppressedPlugins.get(pluginId) ?? 0) - 1;
-    if (count > 0) {
-      suppressedPlugins.set(pluginId, count);
-    } else {
-      suppressedPlugins.delete(pluginId);
-    }
+    decrementPluginCounter(suppressedPlugins, pluginId);
   };
 };
 
@@ -64,12 +76,7 @@ export const withInteractiveSiteCheck = async <T>(
   try {
     return await task();
   } finally {
-    const count = (interactivePlugins.get(pluginId) ?? 0) - 1;
-    if (count > 0) {
-      interactivePlugins.set(pluginId, count);
-    } else {
-      interactivePlugins.delete(pluginId);
-    }
+    decrementPluginCounter(interactivePlugins, pluginId);
   }
 };
 
@@ -183,13 +190,11 @@ export const requestChallengeVerification = (
   const origin = originOf(url);
   if (
     !origin ||
+    isPluginSiteCheckSuppressed(pluginId) ||
     !getSiteCheckPromptEnabled() ||
     listeners.size === 0 ||
     AppState.currentState !== 'active' ||
-    (declinedUntil.get(origin) ?? 0) > Date.now() ||
-    (pluginId !== undefined &&
-      (suppressedPlugins.get(pluginId) ?? 0) > 0 &&
-      (interactivePlugins.get(pluginId) ?? 0) === 0)
+    (declinedUntil.get(origin) ?? 0) > Date.now()
   ) {
     return Promise.resolve(false);
   }

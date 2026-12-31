@@ -25,6 +25,7 @@ jest.mock('@services/updates/novelRefreshCooldown', () => ({
   markNovelRefreshed: jest.fn(),
 }));
 jest.mock('@plugins/helpers/challengeVerification', () => ({
+  isPluginSiteCheckSuppressed: () => false,
   withInteractiveSiteCheck: <T>(_pluginId: string, run: () => Promise<T>) =>
     run(),
 }));

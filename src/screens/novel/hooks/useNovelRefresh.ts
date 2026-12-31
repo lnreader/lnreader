@@ -25,7 +25,6 @@ interface UseNovelRefreshOptions {
 }
 
 interface InFlightUpdateEntry {
-  novelId: number;
   promise: Promise<void>;
   options: UpdateNovelOptions;
 }
@@ -96,7 +95,6 @@ export const useNovelRefresh = ({
         }
       });
       const entry: InFlightUpdateEntry = {
-        novelId: targetNovel.id,
         promise,
         options: updateOptions,
       };
@@ -121,8 +119,10 @@ export const useNovelRefresh = ({
 
     autoRefreshedNovelIdRef.current = novel.id;
 
-    const hasInFlight = inFlightUpdates.has(novel.id);
-    if (!hasInFlight && isNovelRecentlyRefreshed(novel.pluginId, novel.path)) {
+    if (
+      !inFlightUpdates.has(novel.id) &&
+      isNovelRecentlyRefreshed(novel.pluginId, novel.path)
+    ) {
       return;
     }
 

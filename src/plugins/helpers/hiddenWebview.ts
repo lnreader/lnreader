@@ -1,4 +1,5 @@
 import {
+  isPluginSiteCheckSuppressed,
   noteSiteCheckDidNotHelp,
   requestChallengeVerification,
 } from './challengeVerification';
@@ -228,7 +229,7 @@ export const fetchViaWebviewForSite = (
   pluginId?: string,
 ): Promise<HiddenWebviewResponse> =>
   enqueueHiddenWebviewRequest(url, site, options).then(async res => {
-    if (!isChallengeHtml(res.html)) {
+    if (isPluginSiteCheckSuppressed(pluginId) || !isChallengeHtml(res.html)) {
       return res;
     }
     const passed = await requestChallengeVerification(
