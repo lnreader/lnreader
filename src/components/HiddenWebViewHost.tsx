@@ -11,6 +11,7 @@ import type {
 } from 'react-native-webview/lib/WebViewTypes';
 
 import { getUserAgent } from '@hooks/persisted/useUserAgent';
+import { pluginWebViewSource } from '@plugins/helpers/pluginWebViewSource';
 import {
   completeHiddenWebviewRequest,
   failHiddenWebviewRequest,
@@ -254,7 +255,7 @@ const HiddenWebViewHost = () => {
   );
 
   const source = useMemo(
-    () => (activeRequest ? { uri: activeRequest.url } : undefined),
+    () => (activeRequest ? pluginWebViewSource(activeRequest.url) : undefined),
     [activeRequest],
   );
 

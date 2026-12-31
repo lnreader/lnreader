@@ -6,6 +6,7 @@ import { ProgressBar } from 'react-native-paper';
 import { Appbar } from '@components';
 import { useTheme } from '@hooks/persisted';
 import { getUserAgent } from '@hooks/persisted/useUserAgent';
+import { pluginWebViewSource } from '@plugins/helpers/pluginWebViewSource';
 import { getString } from '@i18n/translations';
 import {
   ChallengeVerificationRequest,
@@ -103,7 +104,7 @@ const ChallengeVerificationHost = () => {
   }, [request]);
 
   const source = useMemo(
-    () => (request ? { uri: request.url } : undefined),
+    () => (request ? pluginWebViewSource(request.url) : undefined),
     [request],
   );
 
