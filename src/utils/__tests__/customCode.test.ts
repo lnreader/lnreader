@@ -1,3 +1,5 @@
+import { JSDOM } from 'jsdom';
+
 import {
   composeCSS,
   composeJS,
@@ -35,6 +37,50 @@ describe('composeCSS', () => {
       { name: 'c', code: 'third', lang: 'css', active: true },
     ];
     expect(composeCSS(snippets)).toBe('first\nsecond\nthird');
+  });
+
+  // Intent: CSS for #LNReader-chapter also styles chapters added by scrolling.
+  it('applies chapter rules to every chapter on the page, and only those', () => {
+    const { document } = new JSDOM(`
+      <div id="LNReader-chapter"><p></p></div>
+      <div class="LNReader-chapter-continued"><p></p></div>
+      <div id="LNReader-chapter-note"><p></p></div>`).window;
+    const css = composeCSS([
+      {
+        name: 'a',
+        code: '#LNReader-chapter > p { margin: 0; }',
+        lang: 'css',
+        active: true,
+      },
+    ]);
+
+    const matched = document.querySelectorAll(css.split(' {')[0]);
+
+    expect([...matched].map(p => p.parentElement!.outerHTML)).toEqual([
+      '<div id="LNReader-chapter"><p></p></div>',
+      '<div class="LNReader-chapter-continued"><p></p></div>',
+    ]);
+  });
+
+  // Intent: only the chapter selector is widened; values that name the chapter
+  // keep their meaning.
+  it('leaves quoted values, URLs and comments in Custom CSS alone', () => {
+    const untouched =
+      `/* don't */ a[href="#LNReader-chapter"], a[href='#LNReader-chapter'] ` +
+      '{ mask: url(#LNReader-chapter) } ';
+
+    expect(
+      composeCSS([
+        {
+          name: 'a',
+          code: `${untouched}#LNReader-chapter { color: red }`,
+          lang: 'css',
+          active: true,
+        },
+      ]),
+    ).toBe(
+      `${untouched}:is(#LNReader-chapter, .LNReader-chapter-continued) { color: red }`,
+    );
   });
 });
 

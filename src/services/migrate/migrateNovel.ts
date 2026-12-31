@@ -190,8 +190,6 @@ export const migrateNovel = async (
 
   // One transaction, with the source novel deleted last: a failure rolls
   // everything back and leaves the source novel and its progress untouched.
-  // writeRaw, not write: Drizzle's op-sqlite transaction commits before an
-  // async body finishes, so it would not roll anything back.
   const { fromChapters, matches } = await dbManager.writeRaw(async tx => {
     // Read inside the transaction: progress saved while the destination was
     // being fetched must not be lost when the source chapters are deleted.

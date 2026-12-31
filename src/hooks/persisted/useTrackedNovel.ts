@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMMKVString } from 'react-native-mmkv';
 import { SearchResult, TrackerName, UserListEntry } from '@services/Trackers';
 import { TrackerMetadata, getTracker } from './useTracker';
+import { TRACKED_NOVEL_MIGRATION } from './migrations/trackerMigration';
 import { getErrorMessage } from '@utils/error';
 import { getMMKVObject, setMMKVObject, MMKVStorage } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
 
 export const TRACKED_NOVEL_PREFIX = 'TRACKED_NOVEL_PREFIX';
-const TRACKED_NOVEL_MIGRATION = 'TRACKED_NOVEL_MIGRATION_V1';
 
 type TrackedNovel = SearchResult & UserListEntry;
 

@@ -67,7 +67,7 @@ import {
 } from '../utils/ttsControllerPosition';
 import { buildReaderChromeScript } from '../utils/buildReaderChromeScript';
 import { createReaderLinkHandlers } from '../utils/handleReaderLink';
-import { inlineReaderAssets } from '../utils/readerAssets';
+import { inlineReaderAssets, readerFontScript } from '../utils/readerAssets';
 import { recordNonFatalError } from '@services/crashLogs/recentErrors';
 
 // currentHeight is Android-only, iOS uses the top inset
@@ -517,11 +517,16 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
   }, [chapter.name, nextChapter, prevChapter, webViewRef]);
 
   useEffect(() => {
+    let pageFontFamily = readerSettingsRef.current.fontFamily;
     const mmkvListener = MMKVStorage.addOnValueChangedListener(key => {
       switch (key) {
         case CHAPTER_READER_SETTINGS: {
           // Update reader settings
           const newReaderSettings = readReaderSettings();
+          const { fontFamily } = newReaderSettings;
+          const fontScript =
+            fontFamily !== pageFontFamily ? readerFontScript(fontFamily) : '';
+          pageFontFamily = fontFamily;
           setReaderSettings(newReaderSettings);
           if (
             !areTTSSettingsEqual(
@@ -534,6 +539,7 @@ const WebViewReader: React.FC<WebViewReaderProps> = ({
           // Update WebView settings
           webViewRef.current?.injectJavaScript(
             `
+            ${fontScript}
             reader.readerSettings.val = ${JSON.stringify(newReaderSettings)}
             `,
           );
