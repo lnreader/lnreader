@@ -14,10 +14,70 @@ export type AutomaticBackupMaxCount =
 
 export const DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT: AutomaticBackupMaxCount = 5;
 
-export const resolveAutomaticBackupMaxCount = (maxCount?: number): number =>
-  typeof maxCount === 'number' && Number.isInteger(maxCount) && maxCount >= 0
-    ? maxCount
+export const UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT: AutomaticBackupMaxCount = 0;
+
+export type AutomaticBackupRetentionSettings = {
+  automaticBackupIntervalHours?: number;
+  automaticBackupMaxCount?: number;
+  lastAutomaticBackupAt?: number;
+};
+
+const isValidAutomaticBackupMaxCount = (
+  maxCount?: number,
+): maxCount is number =>
+  typeof maxCount === 'number' && Number.isInteger(maxCount) && maxCount >= 0;
+
+export const hasExistingAutomaticBackupSetup = (
+  settings?: Pick<
+    AutomaticBackupRetentionSettings,
+    'automaticBackupIntervalHours' | 'lastAutomaticBackupAt'
+  >,
+): boolean =>
+  (settings?.automaticBackupIntervalHours ?? 0) > 0 ||
+  typeof settings?.lastAutomaticBackupAt === 'number';
+
+export const getDefaultAutomaticBackupMaxCount = (
+  settings?: Pick<
+    AutomaticBackupRetentionSettings,
+    'automaticBackupIntervalHours' | 'lastAutomaticBackupAt'
+  >,
+): AutomaticBackupMaxCount =>
+  hasExistingAutomaticBackupSetup(settings)
+    ? UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT
     : DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT;
+
+export const resolveAutomaticBackupMaxCount = (
+  maxCount?: number,
+  defaultMaxCount: AutomaticBackupMaxCount = DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT,
+): number =>
+  isValidAutomaticBackupMaxCount(maxCount) ? maxCount : defaultMaxCount;
+
+export const getAutomaticBackupIntervalSettingsUpdate = (
+  intervalHours: AutomaticBackupInterval,
+  currentSettings?: AutomaticBackupRetentionSettings,
+): {
+  automaticBackupIntervalHours: AutomaticBackupInterval;
+  automaticBackupMaxCount?: AutomaticBackupMaxCount;
+} => {
+  if (
+    isValidAutomaticBackupMaxCount(currentSettings?.automaticBackupMaxCount)
+  ) {
+    return { automaticBackupIntervalHours: intervalHours };
+  }
+
+  const defaultMaxCount = getDefaultAutomaticBackupMaxCount(currentSettings);
+  if (
+    intervalHours > 0 ||
+    defaultMaxCount === UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT
+  ) {
+    return {
+      automaticBackupIntervalHours: intervalHours,
+      automaticBackupMaxCount: defaultMaxCount,
+    };
+  }
+
+  return { automaticBackupIntervalHours: intervalHours };
+};
 
 export const configureAutomaticBackups = async (
   intervalHours: AutomaticBackupInterval,

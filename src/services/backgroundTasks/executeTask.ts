@@ -5,7 +5,10 @@ import {
   restoreBackup,
 } from '../backup/local';
 import { resolveAutomaticBackupOptions } from '../backup/options';
-import { resolveAutomaticBackupMaxCount } from './automaticBackupSchedule';
+import {
+  UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT,
+  resolveAutomaticBackupMaxCount,
+} from './automaticBackupSchedule';
 import { createS3Backup, s3Restore } from '../backup/s3';
 import { createSelfHostBackup, selfHostRestore } from '../backup/selfhost';
 import { createWebDavBackup, webDavRestore } from '../backup/webdav';
@@ -142,8 +145,11 @@ export const executeBackgroundTask = async (
       if (hasBackupWarnings) {
         return;
       }
+      // New setups persist automaticBackupMaxCount when enabling the schedule,
+      // so an unset value here means an existing upgraded setup.
       const maxCount = resolveAutomaticBackupMaxCount(
         latestSettings?.automaticBackupMaxCount,
+        UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT,
       );
       const target = resolveAutomaticBackupTarget(
         taskData,

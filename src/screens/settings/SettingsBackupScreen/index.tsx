@@ -11,6 +11,8 @@ import { useWebDavBackup } from '@hooks/persisted/useWebDavBackup';
 import {
   backgroundTasks,
   configureAutomaticBackups,
+  getAutomaticBackupIntervalSettingsUpdate,
+  getDefaultAutomaticBackupMaxCount,
   resolveAutomaticBackupMaxCount,
   type AutomaticBackupInterval,
   type AutomaticBackupMaxCount,
@@ -47,8 +49,13 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
     lastAutomaticBackupAt,
     setAppSettings,
   } = useAppSettings();
+  const defaultAutomaticBackupMaxCount = getDefaultAutomaticBackupMaxCount({
+    automaticBackupIntervalHours,
+    lastAutomaticBackupAt,
+  });
   const resolvedAutomaticBackupMaxCount = resolveAutomaticBackupMaxCount(
     automaticBackupMaxCount,
+    defaultAutomaticBackupMaxCount,
   );
   const [backupOptions, setBackupOptions] = useState<BackupOptions>({
     ...DEFAULT_BACKUP_OPTIONS,
@@ -75,7 +82,13 @@ const BackupSettings = ({ navigation }: BackupSettingsScreenProps) => {
         intervalHours,
         automaticBackupDirectoryUri,
       );
-      setAppSettings({ automaticBackupIntervalHours: intervalHours });
+      setAppSettings(
+        getAutomaticBackupIntervalSettingsUpdate(intervalHours, {
+          automaticBackupIntervalHours,
+          automaticBackupMaxCount,
+          lastAutomaticBackupAt,
+        }),
+      );
       automaticBackupDialog.setFalse();
     } catch (error) {
       showToast(error instanceof Error ? error.message : String(error));

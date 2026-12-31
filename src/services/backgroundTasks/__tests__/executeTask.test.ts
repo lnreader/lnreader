@@ -114,10 +114,29 @@ describe('local backup task execution', () => {
       { ...data, options: fullOptions },
       updateProgress,
     );
-    expect(pruneAutomaticBackups).toHaveBeenCalledWith('/storage/Backups', 5, {
-      uri: undefined,
-      fileName: 'lnreader_backup_1000.zip',
-    });
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
+  });
+
+  it('keeps existing upgraded setups unlimited when automaticBackupMaxCount is unset', async () => {
+    setMMKVObject(APP_SETTINGS, { automaticBackupIntervalHours: 24 });
+    const data = {
+      automatic: true,
+      directoryUri: '/storage/Backups',
+      fileName: 'lnreader_backup_1500.zip',
+    };
+
+    await executeBackgroundTask(
+      { name: 'LOCAL_BACKUP', data },
+      updateProgress,
+      jest.fn(),
+      context,
+    );
+
+    expect(createBackup).toHaveBeenCalledWith(
+      { ...data, options: DEFAULT_AUTOMATIC_BACKUP_OPTIONS },
+      updateProgress,
+    );
+    expect(pruneAutomaticBackups).not.toHaveBeenCalled();
   });
 
   it('respects configured automaticBackupMaxCount and skips pruning when unlimited', async () => {
@@ -150,6 +169,7 @@ describe('local backup task execution', () => {
   });
 
   it('does not prune old backups when createBackup fails or finishes with warnings', async () => {
+    setMMKVObject(APP_SETTINGS, { automaticBackupMaxCount: 5 });
     jest.mocked(createBackup).mockRejectedValueOnce(new Error('disk full'));
     const data = {
       automatic: true,
@@ -193,6 +213,7 @@ describe('local backup task execution', () => {
   });
 
   it('derives directory and file name for legacy automatic backup payloads', async () => {
+    setMMKVObject(APP_SETTINGS, { automaticBackupMaxCount: 5 });
     await executeBackgroundTask(
       {
         name: 'LOCAL_BACKUP',
@@ -213,6 +234,7 @@ describe('local backup task execution', () => {
     jest.mocked(pruneAutomaticBackups).mockClear();
     setMMKVObject(APP_SETTINGS, {
       automaticBackupDirectoryUri: 'content://tree/other',
+      automaticBackupMaxCount: 5,
     });
     await executeBackgroundTask(
       {
@@ -281,6 +303,7 @@ describe('local backup task execution', () => {
   });
 
   it('passes the same generated file name to createBackup and pruneAutomaticBackups when omitted', async () => {
+    setMMKVObject(APP_SETTINGS, { automaticBackupMaxCount: 5 });
     jest.mocked(createBackup).mockResolvedValueOnce({
       uri: '/storage/Backups/returned-name.zip',
       backupResult: { failedNovelCount: 0, failedSectionCount: 0 },
