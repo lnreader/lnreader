@@ -12,6 +12,8 @@ export type BackupSource = {
   readDir(path: string): Promise<{ name: string; isDirectory: boolean }[]>;
   /** Puts the file at `destinationPath`; the source may no longer have it. */
   takeFile(path: string, destinationPath: string): Promise<void>;
+  /** Where native code finds the same contents. */
+  location: { folder: string } | { archive: number };
 };
 
 export const createFolderBackupSource = (root: string): BackupSource => ({
@@ -22,6 +24,7 @@ export const createFolderBackupSource = (root: string): BackupSource => ({
   // Unpacked files are working copies, so they are moved rather than copied.
   takeFile: (path, destinationPath) =>
     NativeFile.moveFile(`${root}/${path}`, destinationPath),
+  location: { folder: root },
 });
 
 export const createArchiveBackupSource = (handle: number): BackupSource => ({
@@ -31,4 +34,5 @@ export const createArchiveBackupSource = (handle: number): BackupSource => ({
   readDir: path => NativeZipArchive.readArchiveDir(handle, path),
   takeFile: (path, destinationPath) =>
     NativeZipArchive.extractArchiveFile(handle, path, destinationPath),
+  location: { archive: handle },
 });

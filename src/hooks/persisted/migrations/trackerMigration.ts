@@ -24,6 +24,7 @@ import { TrackerMetadata } from '../useTracker';
 export const TRACKER_MIGRATION_V1_KEY = 'TRACKER_MIGRATION_V1_COMPLETED';
 export const OLD_TRACKER_KEY = 'TRACKER';
 export const OLD_TRACKED_NOVEL_PREFIX = 'TRACKED_NOVEL_PREFIX';
+export const TRACKED_NOVEL_MIGRATION = 'TRACKED_NOVEL_MIGRATION_V1';
 
 export function migrateTrackerAuth(
   oldTracker: TrackerMetadata | undefined,

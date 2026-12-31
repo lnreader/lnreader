@@ -137,6 +137,10 @@ class DbManager implements IDbManager {
     });
   }
 
+  public async runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    return await this.queue.enqueue({ id: 'write', run: fn });
+  }
+
   public async writeRaw<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
     return await this.queue.enqueue({
       id: 'write',
