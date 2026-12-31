@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import WebView, { WebViewNavigation } from 'react-native-webview';
+import WebView, {
+  WebViewMessageEvent,
+  WebViewNavigation,
+} from 'react-native-webview';
 import type { WebViewProgressEvent } from 'react-native-webview/lib/WebViewTypes';
 import { ProgressBar } from 'react-native-paper';
 
@@ -16,6 +19,7 @@ import {
 } from '@plugins/helpers/storage';
 import Appbar from './components/Appbar';
 import Menu from './components/Menu';
+import { isOnSite } from './utils';
 
 type StorageData = {
   localStorage?: Record<string, string>;
@@ -24,7 +28,8 @@ type StorageData = {
 
 const WebviewScreen = ({ route, navigation }: WebviewScreenProps) => {
   const { name, url, pluginId, isNovel } = route.params;
-  const isSave = getPlugin(pluginId)?.webStorageUtilized;
+  const plugin = getPlugin(pluginId);
+  const isSave = plugin?.webStorageUtilized;
   const uri = useMemo(
     () => resolveUrl(pluginId, url, isNovel),
     [isNovel, pluginId, url],
@@ -92,8 +97,32 @@ const WebviewScreen = ({ route, navigation }: WebviewScreenProps) => {
   const injectJavaScriptCode =
     'window.ReactNativeWebView.postMessage(JSON.stringify({localStorage, sessionStorage}))';
 
-  // A new `source` reloads the page, so keep it stable across progress updates.
-  const source = useMemo(() => ({ uri }), [uri]);
+  // A new `source` reloads the page, so keep it stable across progress updates
+  // and only replace it when the route or the address bar asks for a new page.
+  const [source, setSource] = useState(() => ({ uri }));
+  const [routeUri, setRouteUri] = useState(uri);
+  if (routeUri !== uri) {
+    setRouteUri(uri);
+    setSource({ uri });
+  }
+
+  const navigateTo = useCallback(
+    (target: string) => {
+      if (source.uri !== target) {
+        setSource({ uri: target });
+        setCurrentUrl(target);
+      } else if (target === currentUrl) {
+        webViewRef.current?.reload();
+      } else {
+        // `source` already holds this address, so a new prop would be diffed
+        // away before reaching the native side; navigate from inside the page.
+        webViewRef.current?.injectJavaScript(
+          `window.location.href = ${JSON.stringify(target)}; true;`,
+        );
+      }
+    },
+    [currentUrl, source.uri],
+  );
 
   return (
     <>
@@ -105,6 +134,7 @@ const WebviewScreen = ({ route, navigation }: WebviewScreenProps) => {
         canGoForward={canGoForward}
         webView={webViewRef}
         setMenuVisible={setMenuVisible}
+        navigateTo={navigateTo}
         goBack={() => {
           saveData();
           navigation.goBack();
@@ -125,9 +155,14 @@ const WebviewScreen = ({ route, navigation }: WebviewScreenProps) => {
         injectedJavaScript={injectJavaScriptCode}
         onNavigationStateChange={handleNavigation}
         onLoadProgress={handleLoadProgress}
-        onMessage={({ nativeEvent }: { nativeEvent: { data: string } }) =>
-          setTempData(JSON.parse(nativeEvent.data))
-        }
+        onMessage={({ nativeEvent }: WebViewMessageEvent) => {
+          // The user can browse (or type) their way off the source, and a
+          // sign-in may pass through other domains: only storage from the
+          // source's own pages belongs to the plugin.
+          if (isOnSite(nativeEvent.url, [plugin?.site, uri])) {
+            setTempData(JSON.parse(nativeEvent.data));
+          }
+        }}
       />
       {menuVisible ? (
         <Menu
