@@ -846,6 +846,35 @@ describe('ChapterQueries', () => {
         }
       });
 
+      it('recounts the novel once for several rename batches', async () => {
+        const { sqlite } = getTestDb();
+        const novelId = await insertTestNovel(getTestDb());
+        const chapters = Array.from({ length: 501 }, (_, index) => ({
+          path: `/chapter/${index}`,
+          name: `Locked ${index}`,
+        }));
+        await insertChapters(novelId, chapters, touch);
+
+        sqlite.executeSync('CREATE TABLE recounts (novelId INTEGER)');
+        sqlite.executeSync(
+          `CREATE TRIGGER log_recount AFTER UPDATE OF lastUpdatedAt ON Novel
+           BEGIN INSERT INTO recounts VALUES (NEW.id); END`,
+        );
+        try {
+          await insertChapters(
+            novelId,
+            chapters.map(({ path }) => ({ path, name: `Unlocked ${path}` })),
+            touch,
+          );
+          expect(sqlite.executeSync('SELECT * FROM recounts').rows).toEqual([
+            { novelId },
+          ]);
+        } finally {
+          sqlite.executeSync('DROP TRIGGER log_recount');
+          sqlite.executeSync('DROP TABLE recounts');
+        }
+      });
+
       it('rolls back a failed rename batch and preserves reader state after retry', async () => {
         const testDb = getTestDb();
         const novelId = await insertTestNovel(testDb, { inLibrary: true });
