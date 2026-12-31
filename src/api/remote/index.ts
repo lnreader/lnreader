@@ -16,6 +16,10 @@ const commonHeaders = {
 export const isValidBackupName = (backupName: string) =>
   !backupName.includes('?');
 
+function normalizeHost(host: string): string {
+  return host.trim().replace(/\/+$/, '');
+}
+
 export const upload = (
   host: string,
   backupFolder: string,
@@ -27,13 +31,17 @@ export const upload = (
       new Error(`Invalid backup folder name: ${backupFolder}`),
     );
   }
-  const url = `${host}/upload/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
+  const url = `${normalizeHost(host)}/upload/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${encodeURIComponent(filename)}`;
   return NativeZipArchive.remoteZip(sourceDirPath, url, {});
 };
 
-export const list = (host: string): Promise<string[]> => {
-  const url = host + '/list';
-  return fetchTimeout(url, { headers: commonHeaders }).then(res => res.json());
+export const list = async (host: string): Promise<string[]> => {
+  const url = `${normalizeHost(host)}/list`;
+  const res = await fetchTimeout(url, { headers: commonHeaders });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.json();
 };
 
 export const download = async (
@@ -42,6 +50,6 @@ export const download = async (
   filename: string,
   distDirPath: string,
 ) => {
-  const url = `${host}/download/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${filename}`;
+  const url = `${normalizeHost(host)}/download/${encodeURIComponent(backupFolder)}${PATH_SEPARATOR}${encodeURIComponent(filename)}`;
   return NativeZipArchive.remoteUnzip(distDirPath, url, {});
 };

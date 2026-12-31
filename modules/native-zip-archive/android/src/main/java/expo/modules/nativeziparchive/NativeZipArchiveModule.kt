@@ -358,8 +358,13 @@ class NativeZipArchiveModule : Module() {
         val connection = URL(urlString).openConnection() as HttpURLConnection
         try {
           connection.requestMethod = "GET"
+          connection.connectTimeout = 15_000
+          connection.readTimeout = 60_000
           headers.forEach { (key, value) ->
             connection.setRequestProperty(key, value)
+          }
+          if (connection.responseCode !in 200..299) {
+            throw Exception("HTTP ${connection.responseCode}")
           }
           val createdDirectories = mutableSetOf<String>()
           ZipInputStream(connection.inputStream).use { zis ->
@@ -389,6 +394,8 @@ class NativeZipArchiveModule : Module() {
         val connection = URL(urlString).openConnection() as HttpURLConnection
         try {
           connection.requestMethod = "POST"
+          connection.connectTimeout = 15_000
+          connection.readTimeout = 60_000
           headers.forEach { (key, value) ->
             connection.setRequestProperty(key, value)
           }
