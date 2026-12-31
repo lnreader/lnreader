@@ -141,6 +141,8 @@ window.reader = new (function () {
     }
   };
 
+  // iOS pages can't fetch app files, so the app sends fonts in as data URIs
+  this.fontUrls = {};
   let loadedFontFamily = readerSettings.fontFamily || '';
   van.derive(() => {
     const settings = this.readerSettings.val;
@@ -176,7 +178,10 @@ window.reader = new (function () {
       loadedFontFamily = settings.fontFamily;
       new FontFace(
         settings.fontFamily,
-        'url("file:///android_asset/fonts/' + settings.fontFamily + '.ttf")',
+        'url("' +
+          (this.fontUrls[settings.fontFamily] ||
+            'file:///android_asset/fonts/' + settings.fontFamily + '.ttf') +
+          '")',
       )
         .load()
         .then(function (loadedFont) {
