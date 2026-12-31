@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, SectionList, Text } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { LegendListRenderItemProps } from '@legendapp/list/react-native';
+import { AnimatedLegendList } from '@legendapp/list/reanimated';
 
 import {
   EmptyView,
@@ -7,12 +9,11 @@ import {
   SafeAreaView,
   SearchbarV2,
 } from '@components';
+import { FastScrollbar, useFastScrollMetrics } from '@components/FastScrollbar';
 import HistoryCard from './components/HistoryCard/HistoryCard';
 
 import { useSearch, useBoolean } from '@hooks';
 import { useAppSettings, useTheme, useHistory } from '@hooks/persisted';
-
-import { convertDateToISOString } from '@database/utils/convertDateToISOString';
 
 import { History } from '@database/types';
 import { getString } from '@i18n/translations';
@@ -20,7 +21,10 @@ import ClearHistoryDialog from './components/ClearHistoryDialog';
 import HistorySkeletonLoading from './components/HistorySkeletonLoading';
 import RemoveHistoryDialog from './components/RemoveHistoryDialog';
 import { HistoryScreenProps } from '@navigators/types';
-import { formatDate } from '@utils/dateFormat';
+import {
+  buildHistoryEntries,
+  type HistoryEntry,
+} from './utils/buildHistoryEntries';
 
 const HistoryScreen = ({ navigation }: HistoryScreenProps) => {
   const theme = useTheme();
@@ -52,32 +56,24 @@ const HistoryScreen = ({ navigation }: HistoryScreenProps) => {
     [history, searchText],
   );
 
-  const groupHistoryByDate = (rawHistory: History[]) => {
-    const dateGroups = rawHistory.reduce<Record<string, History[]>>(
-      (groups, item) => {
-        if (!item.readTime) return groups;
-        const date = convertDateToISOString(item.readTime);
+  const entries = useMemo(
+    () => buildHistoryEntries(displayedHistory, dateFormat, relativeTimestamps),
+    [displayedHistory, dateFormat, relativeTimestamps],
+  );
 
-        if (!groups[date]) {
-          groups[date] = [];
-        }
+  const renderItem = useCallback(
+    ({ item }: LegendListRenderItemProps<HistoryEntry>) =>
+      item.type === 'header' ? (
+        <Text style={[styles.dateHeader, { color: theme.onSurface }]}>
+          {item.title}
+        </Text>
+      ) : (
+        <HistoryCard history={item.history} onRemove={setHistoryToRemove} />
+      ),
+    [theme],
+  );
 
-        groups[date].push(item);
-
-        return groups;
-      },
-      {},
-    );
-
-    const groupedHistory = Object.keys(dateGroups).map(date => {
-      return {
-        date,
-        data: dateGroups[date],
-      };
-    });
-
-    return groupedHistory;
-  };
+  const fastScrollMetrics = useFastScrollMetrics();
 
   const {
     value: clearHistoryDialogVisible,
@@ -139,26 +135,34 @@ const HistoryScreen = ({ navigation }: HistoryScreenProps) => {
         <ErrorScreenV2 error={error} />
       ) : (
         <>
-          <SectionList
-            contentContainerStyle={styles.listContainer}
-            sections={groupHistoryByDate(displayedHistory)}
-            keyExtractor={(item, index) => 'history' + index}
-            renderSectionHeader={({ section: { date } }) => (
-              <Text style={[styles.dateHeader, { color: theme.onSurface }]}>
-                {formatDate(date, dateFormat, relativeTimestamps)}
-              </Text>
-            )}
-            renderItem={({ item }) => (
-              <HistoryCard history={item} onRemove={setHistoryToRemove} />
-            )}
-            ListEmptyComponent={
-              <EmptyView
-                icon="(˘･_･˘)"
-                description={getString('historyScreen.nothingReadRecently')}
-                theme={theme}
-              />
-            }
-          />
+          <View style={styles.listContainer}>
+            <AnimatedLegendList
+              contentContainerStyle={
+                !entries.length ? styles.emptyList : undefined
+              }
+              data={entries}
+              estimatedItemSize={96}
+              // Mounted rows only re-render when the data or extraData changes.
+              extraData={theme}
+              getItemType={item => item.type}
+              keyExtractor={item => item.key}
+              ListEmptyComponent={
+                <EmptyView
+                  icon="(˘･_･˘)"
+                  description={getString('historyScreen.nothingReadRecently')}
+                  theme={theme}
+                />
+              }
+              recycleItems
+              renderItem={renderItem}
+              showsVerticalScrollIndicator={false}
+              {...fastScrollMetrics.listProps}
+            />
+            <FastScrollbar
+              metrics={fastScrollMetrics}
+              itemCount={entries.length}
+            />
+          </View>
           <ClearHistoryDialog
             visible={clearHistoryDialogVisible}
             onSubmit={clearAllHistory}
@@ -182,7 +186,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  listContainer: {
+  emptyList: {
     flexGrow: 1,
+  },
+  listContainer: {
+    flex: 1,
   },
 });
