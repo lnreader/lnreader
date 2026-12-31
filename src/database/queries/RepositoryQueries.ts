@@ -5,6 +5,10 @@ import { repositorySchema, type RepositoryRow } from '@database/schema';
 export const getRepositoriesQuery = () =>
   dbManager.select().from(repositorySchema);
 
+export const getRepositoriesFromDb = async (): Promise<RepositoryRow[]> => {
+  return getRepositoriesQuery().orderBy(repositorySchema.id).all();
+};
+
 export const getEnabledRepositoriesFromDb = async (): Promise<
   RepositoryRow[]
 > => {
@@ -68,6 +72,24 @@ export const setRepositoryEnabled = async (
       .update(repositorySchema)
       .set({ enabled })
       .where(eq(repositorySchema.id, id))
+      .run();
+  });
+};
+
+export const _restoreRepository = async (repo: {
+  url: string;
+  enabled?: boolean;
+}): Promise<void> => {
+  if (await isRepoUrlDuplicated(repo.url)) {
+    return;
+  }
+  await dbManager.write(async tx => {
+    await tx
+      .insert(repositorySchema)
+      .values({
+        url: repo.url,
+        enabled: repo.enabled ?? true,
+      })
       .run();
   });
 };
