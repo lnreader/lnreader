@@ -23,7 +23,7 @@ describe('Reader text actions', () => {
     } as unknown as ReturnType<typeof useChapterReaderSettings>);
   });
 
-  it.each(['remove', 'replace'] as const)(
+  it.each(['remove', 'replace', 'glossary'] as const)(
     'leaves the chapter and settings untouched when the user cancels %s',
     type => {
       const { result } = renderHook(() =>

@@ -552,6 +552,26 @@
     "secureScreen": "Secure screen",
     "secureScreenDesc": "Hide app content in recent apps and block screenshots and screen recordings"
   },
+  "glossary": {
+    "title": "Glossary",
+    "add": "Add to glossary",
+    "empty": "No terms yet. Select text in the reader and tap Glossary, or add one here.",
+    "term": "Term in the text",
+    "replacement": "Show as",
+    "import": "Import from clipboard",
+    "export": "Copy to clipboard",
+    "imported": "Imported %{count} terms",
+    "importFailed": "Clipboard has no glossary. Use JSON {\"term\": \"replacement\"} or one \"term = replacement\" per line.",
+    "exported": "Copied %{count} terms",
+    "readerNote": "Tap an underlined replacement to edit it.",
+    "editTerm": "Edit glossary term",
+    "searchTerms": "Search originals and replacements",
+    "hidden": "Hidden",
+    "hideHint": "Leave blank to hide this term.",
+    "duplicate": "This term already exists in this list. Edit its entry instead.",
+    "noMatches": "No matching terms",
+    "removeTerm": "Delete this glossary entry?"
+  },
   "globalSearch": {
     "allSources": "all sources",
     "searchIn": "Search a novel in",

@@ -11,6 +11,7 @@ import { useAppSettings, useTheme } from '@hooks/persisted';
 import JumpToChapterModal from './components/JumpToChapterModal';
 import { Actionbar } from '../../components/Actionbar/Actionbar';
 import EditInfoModal from './components/EditInfoModal';
+import GlossaryModal from './components/GlossaryModal';
 import DownloadCustomChapterModal from './components/DownloadCustomChapterModal';
 import { useBoolean } from '@hooks';
 import NovelScreenLoading from './components/LoadingAnimation/NovelScreenLoading';
@@ -98,6 +99,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     selectAll,
   } = useChapterSelection(chapters, getAllChapterIds);
   const [editInfoModal, showEditInfoModal] = useState(false);
+  const [glossaryModal, showGlossaryModal] = useState(false);
 
   const chapterListRef = useRef<NativeChapterListRef | null>(null);
 
@@ -155,6 +157,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     [],
   );
   const hideEditInfoModal = useCallback(() => showEditInfoModal(false), []);
+  const hideGlossaryModal = useCallback(() => showGlossaryModal(false), []);
   const snackbarTheme = useMemo(() => ({ colors: theme }), [theme]);
   const titleStyle = useMemo(
     () => ({ color: theme.onSurface }),
@@ -184,6 +187,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
               deleteChapters={deleteDownloadedChapters}
               downloadChapters={downloadAvailableChapters}
               showEditInfoModal={showEditInfoModal}
+              showGlossaryModal={showGlossaryModal}
               setCustomNovelCover={setCustomNovelCover}
               downloadCustomChapterModal={openDlChapterModal}
               showJumpToChapterModal={showJumpToChapterModal}
@@ -296,6 +300,12 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
                 hideModal={hideEditInfoModal}
                 novel={novel}
                 setNovel={setNovel}
+                theme={theme}
+              />
+              <GlossaryModal
+                modalVisible={glossaryModal}
+                hideModal={hideGlossaryModal}
+                novel={novel}
                 theme={theme}
               />
               <DownloadCustomChapterModal

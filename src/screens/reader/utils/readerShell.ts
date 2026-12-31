@@ -15,6 +15,7 @@ export type ChapterPayload = {
     retry: string;
     removeText: string;
     replaceText: string;
+    glossaryText: string;
     saveImage: string;
     close: string;
   };
@@ -43,6 +44,7 @@ export const buildChapterPayload = ({
     retry: getString('common.retry'),
     removeText: getString('common.remove'),
     replaceText: getString('customCodeSettings.replace'),
+    glossaryText: getString('glossary.title'),
     saveImage: getString('readerScreen.saveImage'),
     close: getString('common.close'),
   },

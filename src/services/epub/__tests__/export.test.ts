@@ -89,6 +89,62 @@ describe('exportEpub', () => {
     });
   });
 
+  it('exports glossary-applied copies and removes them afterwards', async () => {
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValue('<p class="Lin">Lin met Linda</p>');
+    jest.mocked(NativeFile.writeFile).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
+    const progress = createProgressUpdater();
+
+    await exportEpub(
+      { ...data, glossary: { Lin: 'Rin' } },
+      progress.updateProgress,
+    );
+
+    const copy = `${NativeFile.ExternalCachesDirectoryPath}/epub-glossary-1234/1.html`;
+    expect(NativeFile.readFile).toHaveBeenCalledWith('/novels/1/1/index.html');
+    expect(NativeFile.writeFile).toHaveBeenCalledWith(
+      copy,
+      '<p class="Lin">Rin met Linda</p>',
+    );
+    expect(jest.mocked(epub.exportEpub).mock.calls.at(-1)?.[1]).toEqual([
+      { ...data.chapters[0], htmlPath: copy },
+    ]);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(
+      `${NativeFile.ExternalCachesDirectoryPath}/epub-glossary-1234`,
+    );
+  });
+
+  it('removes the glossary copies even when removing the EPUB fails', async () => {
+    jest.mocked(NativeFile.readFile).mockResolvedValue('<p>Lin</p>');
+    jest.mocked(NativeFile.writeFile).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
+    jest
+      .mocked(NativeFile.unlink)
+      .mockRejectedValueOnce(new Error('Busy'))
+      .mockResolvedValue(undefined);
+
+    await exportEpub(
+      { ...data, glossary: { Lin: 'Rin' } },
+      createProgressUpdater().updateProgress,
+    );
+
+    expect(NativeFile.unlink).toHaveBeenLastCalledWith(
+      `${NativeFile.ExternalCachesDirectoryPath}/epub-glossary-1234`,
+    );
+  });
+
+  it('reads the original files when there is no glossary', async () => {
+    const progress = createProgressUpdater();
+
+    await exportEpub({ ...data, glossary: {} }, progress.updateProgress);
+
+    expect(jest.mocked(epub.exportEpub).mock.calls.at(-1)?.[1]).toEqual(
+      data.chapters,
+    );
+  });
+
   it('rejects an empty destination copy instead of reporting success', async () => {
     jest.mocked(NativeFile.copyFileToDirectory).mockResolvedValue({
       uri: '/storage/emulated/0/Download/Example Novel.epub',

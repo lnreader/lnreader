@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { getGlossary } from '@services/glossary/glossary';
 import { Portal } from 'react-native-paper';
 import { StatusBar } from 'react-native';
 
@@ -156,6 +157,7 @@ const ExportNovelAsEpubButton: React.FC<ExportNovelAsEpubButtonProps> = ({
           destinationUri: resolvedDestinationUri,
           fileName,
           chapters: epubChapters,
+          glossary: getGlossary(novel),
           metadata: {
             title: novel.name,
             language: 'en',

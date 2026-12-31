@@ -4,7 +4,7 @@ import { useMemo, useState, type RefObject } from 'react';
 import type WebView from 'react-native-webview';
 import type { WebViewPostEvent } from '../WebViewReader';
 
-type TextAction = { type: 'remove' | 'replace'; text: string };
+type TextAction = { type: 'remove' | 'replace' | 'glossary'; text: string };
 
 export default function useTextModifications(
   chapterText: string,
@@ -73,7 +73,7 @@ export default function useTextModifications(
     if (!event.data || typeof event.data !== 'object') return;
 
     const [type, text] = Object.entries(event.data)[0] ?? [];
-    if (type !== 'remove' && type !== 'replace') return;
+    if (type !== 'remove' && type !== 'replace' && type !== 'glossary') return;
     if (typeof text !== 'string' || !text.trim()) return;
 
     setPendingTextAction(current => current ?? { type, text });
