@@ -1,6 +1,7 @@
 import { sleep } from '@utils/sleep';
 import { download, upload } from '@api/remote';
 import { getString } from '@i18n/translations';
+import NativeFile from '@modules/native-file';
 import {
   CACHE_DIR_PATH,
   clearRestoreWorkingFiles,
@@ -30,6 +31,16 @@ import {
 } from '../fileSections';
 import { resolveBackupOptions } from '../options';
 
+const cleanupStagingCache = async () => {
+  try {
+    if (await NativeFile.exists(CACHE_DIR_PATH)) {
+      await NativeFile.unlink(CACHE_DIR_PATH);
+    }
+  } catch {
+    // Best-effort cache cleanup; next backup/restore overwrites it.
+  }
+};
+
 export const createSelfHostBackup = async (
   { host, backupFolder, options: requestedOptions }: SelfHostData,
   setMeta: TaskProgressUpdater,
@@ -42,43 +53,47 @@ export const createSelfHostBackup = async (
     progressText: getString('backupScreen.preparingData'),
   }));
 
-  const backupResult = await prepareBackupData(CACHE_DIR_PATH, options);
+  try {
+    const backupResult = await prepareBackupData(CACHE_DIR_PATH, options);
 
-  setMeta(meta => ({
-    ...meta,
-    progress: 1 / 3,
-    progressText: getString('backupScreen.uploadingData'),
-  }));
+    setMeta(meta => ({
+      ...meta,
+      progress: 1 / 3,
+      progressText: getString('backupScreen.uploadingData'),
+    }));
 
-  await sleep(200);
+    await sleep(200);
 
-  await upload(host, backupFolder, ZipBackupName.DATA, CACHE_DIR_PATH);
+    await upload(host, backupFolder, ZipBackupName.DATA, CACHE_DIR_PATH);
 
-  setMeta(meta => ({
-    ...meta,
-    progress: 2 / 3,
-    progressText: getString('backupScreen.uploadingSelectedFiles'),
-  }));
+    setMeta(meta => ({
+      ...meta,
+      progress: 2 / 3,
+      progressText: getString('backupScreen.uploadingSelectedFiles'),
+    }));
 
-  await sleep(200);
+    await sleep(200);
 
-  for (const section of getSelectedBackupFileSections(options)) {
-    await upload(
-      host,
-      backupFolder,
-      section.archiveName,
-      await getBackupSectionSource(section),
-    );
+    for (const section of getSelectedBackupFileSections(options)) {
+      await upload(
+        host,
+        backupFolder,
+        section.archiveName,
+        await getBackupSectionSource(section),
+      );
+    }
+
+    const completionText = getBackupCompletionText(backupResult);
+    setMeta(meta => ({
+      ...meta,
+      progress: 3 / 3,
+      isRunning: false,
+      progressText: completionText,
+      completionText,
+    }));
+  } finally {
+    await cleanupStagingCache();
   }
-
-  const completionText = getBackupCompletionText(backupResult);
-  setMeta(meta => ({
-    ...meta,
-    progress: 3 / 3,
-    isRunning: false,
-    progressText: completionText,
-    completionText,
-  }));
 };
 
 const restoreFromSelfHost = async (

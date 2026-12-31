@@ -6,6 +6,16 @@ import { getString } from '@i18n/translations';
 import type { TaskProgressUpdater } from '@services/backgroundTasks/contracts';
 import type { BackupOptions } from '../options';
 
+const cleanupPath = async (path: string) => {
+  try {
+    if (await NativeFile.exists(path)) {
+      await NativeFile.unlink(path);
+    }
+  } catch {
+    // Best-effort cache cleanup; next backup/restore overwrites it.
+  }
+};
+
 export const createBackup = async (
   {
     destinationUri,
@@ -13,8 +23,8 @@ export const createBackup = async (
   }: { destinationUri: string; options?: BackupOptions },
   setMeta?: TaskProgressUpdater,
 ) => {
+  const archivePath = CACHE_DIR_PATH + '.zip';
   try {
-    const archivePath = CACHE_DIR_PATH + '.zip';
     const backupResult = await packageBackupToArchive(
       archivePath,
       requestedOptions,
@@ -43,6 +53,9 @@ export const createBackup = async (
       isRunning: false,
     }));
     throw error;
+  } finally {
+    await cleanupPath(archivePath);
+    await cleanupPath(CACHE_DIR_PATH);
   }
 };
 

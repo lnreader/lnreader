@@ -2,6 +2,7 @@ import { DriveFile } from '@api/drive/types';
 import { sleep } from '@utils/sleep';
 import { exists, findFiles } from '@api/drive';
 import { getString } from '@i18n/translations';
+import NativeFile from '@modules/native-file';
 import {
   CACHE_DIR_PATH,
   clearRestoreWorkingFiles,
@@ -72,6 +73,16 @@ const uploadBackupSection = async (
   );
 };
 
+const cleanupStagingCache = async () => {
+  try {
+    if (await NativeFile.exists(CACHE_DIR_PATH)) {
+      await NativeFile.unlink(CACHE_DIR_PATH);
+    }
+  } catch {
+    // Best-effort cache cleanup; next backup/restore overwrites it.
+  }
+};
+
 export const createDriveBackup = async (
   data: DriveBackupData,
   setMeta: TaskProgressUpdater,
@@ -86,40 +97,44 @@ export const createDriveBackup = async (
     progressText: getString('backupScreen.preparingData'),
   }));
 
-  const backupResult = await prepareBackupData(CACHE_DIR_PATH, options);
+  try {
+    const backupResult = await prepareBackupData(CACHE_DIR_PATH, options);
 
-  setMeta(meta => ({
-    ...meta,
-    progress: 1 / 3,
-    progressText: getString('backupScreen.uploadingData'),
-  }));
+    setMeta(meta => ({
+      ...meta,
+      progress: 1 / 3,
+      progressText: getString('backupScreen.uploadingData'),
+    }));
 
-  await sleep(500);
+    await sleep(500);
 
-  await uploadBackupSection(CACHE_DIR_PATH, ZipBackupName.DATA, backupFolder);
+    await uploadBackupSection(CACHE_DIR_PATH, ZipBackupName.DATA, backupFolder);
 
-  setMeta(meta => ({
-    ...meta,
-    progress: 2 / 3,
-    progressText: getString('backupScreen.uploadingSelectedFiles'),
-  }));
+    setMeta(meta => ({
+      ...meta,
+      progress: 2 / 3,
+      progressText: getString('backupScreen.uploadingSelectedFiles'),
+    }));
 
-  for (const section of getSelectedBackupFileSections(options)) {
-    await uploadBackupSection(
-      await getBackupSectionSource(section),
-      section.archiveName,
-      backupFolder,
-    );
+    for (const section of getSelectedBackupFileSections(options)) {
+      await uploadBackupSection(
+        await getBackupSectionSource(section),
+        section.archiveName,
+        backupFolder,
+      );
+    }
+
+    const completionText = getBackupCompletionText(backupResult);
+    setMeta(meta => ({
+      ...meta,
+      progress: 3 / 3,
+      isRunning: false,
+      progressText: completionText,
+      completionText,
+    }));
+  } finally {
+    await cleanupStagingCache();
   }
-
-  const completionText = getBackupCompletionText(backupResult);
-  setMeta(meta => ({
-    ...meta,
-    progress: 3 / 3,
-    isRunning: false,
-    progressText: completionText,
-    completionText,
-  }));
 };
 
 const restoreFromDrive = async (
