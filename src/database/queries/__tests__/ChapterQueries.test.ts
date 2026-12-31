@@ -320,6 +320,69 @@ describe('ChapterQueries', () => {
     });
   });
 
+  describe('chaptersUnread after marking a selection', () => {
+    it('should update chaptersUnread for the touched novels and keep the update trigger', async () => {
+      const testDb = getTestDb();
+      const getChaptersUnread = (id: number) =>
+        testDb.sqlite.executeSync(
+          'SELECT chaptersUnread FROM Novel WHERE id = ?',
+          [id],
+        ).rows[0]?.chaptersUnread;
+
+      const novelA = await insertTestNovel(testDb, { inLibrary: true });
+      const novelB = await insertTestNovel(testDb, { inLibrary: true });
+      const untouched = await insertTestNovel(testDb, { inLibrary: true });
+      const a1 = await insertTestChapter(testDb, novelA, { unread: true });
+      const a2 = await insertTestChapter(testDb, novelA, { unread: true });
+      const b1 = await insertTestChapter(testDb, novelB, { unread: true });
+      await insertTestChapter(testDb, untouched, { unread: true });
+
+      await markChaptersRead([a1, a2, b1]);
+
+      expect(getChaptersUnread(novelA)).toBe(0);
+      expect(getChaptersUnread(novelB)).toBe(0);
+      expect(getChaptersUnread(untouched)).toBe(1);
+
+      await markChaptersUnread([a1, b1]);
+
+      expect(getChaptersUnread(novelA)).toBe(1);
+      expect(getChaptersUnread(novelB)).toBe(1);
+
+      await testDb.drizzleDb
+        .update(chapterSchema)
+        .set({ unread: true })
+        .where(eq(chapterSchema.id, a2))
+        .run();
+
+      expect(getChaptersUnread(novelA)).toBe(2);
+    });
+
+    it('should recount novels in every chunk of a large selection', async () => {
+      const testDb = getTestDb();
+      const large = await insertTestNovel(testDb, { inLibrary: true });
+      const lastChunkOnly = await insertTestNovel(testDb, { inLibrary: true });
+      const values = Array.from(
+        { length: 501 },
+        (_, i) => `(${large}, '/chapter/${i}', 'Chapter ${i}', 1)`,
+      ).join(',');
+      testDb.sqlite.executeSync(
+        `INSERT INTO Chapter (novelId, path, name, unread) VALUES ${values}`,
+      );
+      await insertTestChapter(testDb, lastChunkOnly, { unread: true });
+      const chapterIds = testDb.sqlite
+        .executeSync('SELECT id FROM Chapter ORDER BY id')
+        .rows.map(row => Number(row.id));
+
+      await markChaptersRead(chapterIds);
+
+      expect(
+        testDb.sqlite
+          .executeSync('SELECT chaptersUnread FROM Novel ORDER BY id')
+          .rows.map(row => row.chaptersUnread),
+      ).toEqual([0, 0]);
+    });
+  });
+
   describe('markAllChaptersRead', () => {
     it('should mark all chapters as read for a novel', async () => {
       const testDb = getTestDb();
