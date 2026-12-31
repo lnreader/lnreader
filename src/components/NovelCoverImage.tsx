@@ -41,6 +41,23 @@ export const isMissingNovelCover = (uri?: string | null) => {
   return !normalizedUri || normalizedUri === defaultCover;
 };
 
+// A missing local file stays missing until the cover URI itself changes
+// (custom covers append a cache-busting query), so remember failures across
+// remounts instead of retrying and flashing an empty tile each time.
+const failedLocalCoverUris = new Set<string>();
+
+export const markNovelCoverFailed = (uri?: string | null) => {
+  const normalizedUri = uri?.trim();
+  if (normalizedUri?.startsWith('file://')) {
+    failedLocalCoverUris.add(normalizedUri);
+  }
+};
+
+export const hasNovelCoverFailed = (uri?: string | null) => {
+  const normalizedUri = uri?.trim();
+  return Boolean(normalizedUri && failedLocalCoverUris.has(normalizedUri));
+};
+
 const minTileContrast = 1.35;
 const minIconContrast = 4.5;
 
@@ -105,7 +122,9 @@ const NovelCoverImage = ({
   const normalizedUri = uri?.trim();
   const [failedUri, setFailedUri] = useState<string>();
   const showPlaceholder =
-    isMissingNovelCover(normalizedUri) || failedUri === normalizedUri;
+    isMissingNovelCover(normalizedUri) ||
+    failedUri === normalizedUri ||
+    hasNovelCoverFailed(normalizedUri);
   const requiresReactNativeImage =
     Boolean(requestInit?.body) ||
     Boolean(requestInit?.method && requestInit.method.toUpperCase() !== 'GET');
@@ -149,6 +168,7 @@ const NovelCoverImage = ({
         accessible={accessible}
         onLayout={onLayout}
         onError={event => {
+          markNovelCoverFailed(normalizedUri);
           setFailedUri(normalizedUri);
           onError?.({ error: event.nativeEvent.error });
         }}
@@ -168,6 +188,7 @@ const NovelCoverImage = ({
       contentFit={contentFit}
       onLayout={onLayout}
       onError={event => {
+        markNovelCoverFailed(normalizedUri);
         setFailedUri(normalizedUri);
         onError?.(event);
       }}
