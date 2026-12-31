@@ -207,8 +207,10 @@ void parse_navele_recursive(const pugi::xml_node &parent,
             if (sharp != std::string::npos)
                 href = href.substr(0, sharp);
 
+            // The first entry for a file names it; later ones are its
+            // sub-sections.
             if (!href.empty() && !label.empty())
-                href_to_label[join(nav_folder, href)] = label;
+                href_to_label.emplace(join(nav_folder, href), label);
         }
 
         if (pugi::xml_node sublist = childByLocalName(li, "ol"))
@@ -216,6 +218,24 @@ void parse_navele_recursive(const pugi::xml_node &parent,
             parse_navele_recursive(sublist, href_to_label, nav_folder);
         }
     }
+}
+
+// True if the nav's epub:type (any prefix) lists the "toc" token.
+bool isTocNav(const pugi::xml_node &nav)
+{
+    for (pugi::xml_attribute attribute : nav.attributes())
+    {
+        if (getLocalName(attribute.name()) != "type")
+            continue;
+        std::istringstream tokens(attribute.value());
+        std::string token;
+        while (tokens >> token)
+        {
+            if (token == "toc")
+                return true;
+        }
+    }
+    return false;
 }
 
 void parse_nav_xhtml(const std::string &nav_path,
@@ -228,6 +248,18 @@ void parse_nav_xhtml(const std::string &nav_path,
 
     std::vector<pugi::xml_node> nav_nodes;
     collectDescendantsByLocalName(nav_doc, "nav", nav_nodes);
+
+    // Only the toc nav names chapters; landmarks and page-list may come
+    // before it. Fall back to every nav if none is marked as the toc.
+    std::vector<pugi::xml_node> toc_navs;
+    for (pugi::xml_node node : nav_nodes)
+    {
+        if (isTocNav(node))
+            toc_navs.push_back(node);
+    }
+    if (!toc_navs.empty())
+        nav_nodes.swap(toc_navs);
+
     for (pugi::xml_node node : nav_nodes)
     {
         pugi::xml_node ol = childByLocalName(node, "ol");
@@ -262,7 +294,7 @@ void parse_navpoint_recursive(const pugi::xml_node &navPoint,
             size_t sharp = src.find('#');
             if (sharp != std::string::npos)
                 src = src.substr(0, sharp);
-            result[join(ncx_folder, src)] = label;
+            result.emplace(join(ncx_folder, src), label);
         }
 
         parse_navpoint_recursive(point, result, ncx_folder);

@@ -1,6 +1,8 @@
 #include "../import/EpubParser.hpp"
 
 #include <algorithm>
+// Keep the checks below active in -DNDEBUG builds.
+#undef NDEBUG
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -25,6 +27,42 @@ bool containsPath(const std::vector<std::string>& paths,
                   const std::filesystem::path& expectedPath) {
   return std::find(paths.begin(), paths.end(), expectedPath.string()) !=
          paths.end();
+}
+
+EpubMetadata parseNavFixture(const std::filesystem::path& directory,
+                             const std::string& navs) {
+  writeFile(
+      directory / "META-INF/container.xml",
+      R"xml(<?xml version="1.0"?>
+<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles>
+</container>)xml");
+  writeFile(
+      directory / "OEBPS/content.opf",
+      R"xml(<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Nav fixture</dc:title>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="one" href="Text/one.xhtml" media-type="application/xhtml+xml"/>
+    <item id="two" href="Text/two.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="one"/>
+    <itemref idref="two"/>
+  </spine>
+</package>)xml");
+  writeFile(directory / "OEBPS/nav.xhtml",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\" "
+            "xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>" +
+                navs + "</body></html>");
+  writeFile(directory / "OEBPS/Text/one.xhtml",
+            "<html><body><p>One</p></body></html>");
+  writeFile(directory / "OEBPS/Text/two.xhtml",
+            "<html><body><p>Two</p></body></html>");
+  return parseEpub(directory.string());
 }
 
 } // namespace
@@ -76,6 +114,10 @@ int main(int argc, char** argv) {
     <ncx:navPoint>
       <ncx:navLabel><ncx:text>Chapter</ncx:text></ncx:navLabel>
       <ncx:content src="Text/chapter.xhtml"/>
+      <ncx:navPoint>
+        <ncx:navLabel><ncx:text>Chapter section</ncx:text></ncx:navLabel>
+        <ncx:content src="Text/chapter.xhtml#section"/>
+      </ncx:navPoint>
     </ncx:navPoint>
   </ncx:navMap>
 </ncx:ncx>)xml");
@@ -126,6 +168,57 @@ int main(int argc, char** argv) {
          std::string::npos);
   assert(regularChapter.find("<path d=\"M0 0h10v10z\"") !=
          std::string::npos);
+
+  // The toc nav names the chapters even when landmarks or page-list come
+  // first, and nested entries into the same file keep the chapter's title.
+  const std::string tocNav = R"xml(<nav epub:type="toc"><ol>
+  <li><a href="Text/one.xhtml">Chapter One</a>
+    <ol><li><a href="Text/one.xhtml#part">Part of One</a></li></ol></li>
+  <li><a href="Text/two.xhtml">Chapter Two</a></li>
+</ol></nav>)xml";
+  const std::string landmarksNav = R"xml(<nav epub:type="landmarks"><ol>
+  <li><a epub:type="bodymatter" href="Text/one.xhtml">Start of Content</a></li>
+</ol></nav>)xml";
+  const std::string pageListNav = R"xml(<nav epub:type="page-list"><ol>
+  <li><a href="Text/one.xhtml#page1">1</a></li>
+  <li><a href="Text/two.xhtml#page2">2</a></li>
+</ol></nav>)xml";
+  std::vector<std::string> navOrder = {landmarksNav, pageListNav, tocNav};
+  std::sort(navOrder.begin(), navOrder.end());
+  int orderIndex = 0;
+  do {
+    const EpubMetadata navMetadata = parseNavFixture(
+        fixtureDirectory / ("nav" + std::to_string(orderIndex++)),
+        navOrder[0] + navOrder[1] + navOrder[2]);
+    assert(navMetadata.chapters.size() == 2);
+    assert(navMetadata.chapters[0].name == "Chapter One");
+    assert(navMetadata.chapters[1].name == "Chapter Two");
+  } while (std::next_permutation(navOrder.begin(), navOrder.end()));
+  assert(orderIndex == 6);
+
+  // Any prefix bound to the OPS namespace, among other type tokens.
+  const EpubMetadata prefixedMetadata = parseNavFixture(
+      fixtureDirectory / "nav-prefixed",
+      landmarksNav +
+          R"xml(<nav xmlns:ops="http://www.idpf.org/2007/ops" ops:type="foo toc"><ol>
+  <li><a href="Text/one.xhtml">Chapter One</a></li>
+  <li><a href="Text/two.xhtml">Chapter Two</a></li>
+</ol></nav>)xml");
+  assert(prefixedMetadata.chapters.size() == 2);
+  assert(prefixedMetadata.chapters[0].name == "Chapter One");
+  assert(prefixedMetadata.chapters[1].name == "Chapter Two");
+
+  // Without a toc nav, every nav is still read.
+  const EpubMetadata untypedMetadata = parseNavFixture(
+      fixtureDirectory / "nav-untyped", R"xml(<nav><ol>
+  <li><a href="Text/one.xhtml">Chapter One</a></li>
+</ol></nav>
+<nav><ol>
+  <li><a href="Text/two.xhtml">Chapter Two</a></li>
+</ol></nav>)xml");
+  assert(untypedMetadata.chapters.size() == 2);
+  assert(untypedMetadata.chapters[0].name == "Chapter One");
+  assert(untypedMetadata.chapters[1].name == "Chapter Two");
 
   return 0;
 }
