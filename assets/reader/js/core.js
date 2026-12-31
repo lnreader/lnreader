@@ -1538,30 +1538,38 @@ var textOptions = (function () {
       html = textVide.textVide(rawHTML);
     }
 
-    if (
-      settings.removeExtraParagraphSpacing &&
-      /<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(html)
-    ) {
-      //the AND above↑ verifies if the targeted elements exist in the first place.
-      html = html
-        .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
-        .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
-        .replace(
-          /<br>\s*<br>[^]+/,
-          _ =>
-            `${
-              /\/p>/.test(_)
-                ? _.replace(
-                    /<br>\s*<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*<br>\s*<br>))\s*/g,
-                    '',
-                  )
-                : _
-            }`,
-        ) //if p found, delete all double br near p
-        .replace(
-          /<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*(?:<[^>]+>\s*)*<br>))\s*/g,
-          '',
-        );
+    if (settings.removeExtraParagraphSpacing) {
+      // Swapped and infinite-scroll chapters arrive as sanitize-html wrote
+      // them (`<br />`, raw U+00A0) instead of browser-serialized `innerHTML`
+      // (`<br>`, `&nbsp;`). Match those spellings without parsing HTML twice,
+      // which would drop a leading blank line in `<pre>` blocks, and skip
+      // `<style>` blocks because browsers do not decode entities in CSS.
+      const normalized = html.replace(
+        /(<style\b[^>]*>[\s\S]*?(?:<\/style\s*>|$))|<br\s*\/>|\u00a0/gi,
+        (match, styleBlock) =>
+          styleBlock || (match === '\u00a0' ? '&nbsp;' : '<br>'),
+      );
+      if (/<br>|(?:&nbsp;\s*|[\u200b]\s*)+<\/?p[> ]/.test(normalized)) {
+        html = normalized
+          .replace(/(?:&nbsp;\s*|[\u200b]\s*)+(?=<\/?p[> ])/g, '')
+          .replace(/<br>\s*<br>\s*(?:<br>\s*)+/g, '<br><br>') //force max 2 consecutive <br>, chaining regex
+          .replace(
+            /<br>\s*<br>[^]+/,
+            _ =>
+              `${
+                /\/p>/.test(_)
+                  ? _.replace(
+                      /<br>\s*<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*<br>\s*<br>))\s*/g,
+                      '',
+                    )
+                  : _
+              }`,
+          ) //if p found, delete all double br near p
+          .replace(
+            /<br>(?:(?=\s*<\/?p[> ])|(?<=<\/?p(?: [^>]+)?>\s*(?:<[^>]+>\s*)*<br>))\s*/g,
+            '',
+          );
+      }
     }
     return html;
   };

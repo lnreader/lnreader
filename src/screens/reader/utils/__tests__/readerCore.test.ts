@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { buildCustomJSScript } from '../readerShell';
+import { sanitizeChapterText } from '../sanitizeChapterText';
 
 /**
  * Loads the real reader page scripts into jsdom. jsdom has no layout engine,
@@ -55,10 +56,14 @@ const loadReader = async ({
   pageReader = false,
   customJS = '',
   bionicReading = false,
+  removeExtraParagraphSpacing = false,
+  initialHtml = '<p>First chapter</p>',
 }: {
   pageReader?: boolean;
   customJS?: string;
   bionicReading?: boolean;
+  removeExtraParagraphSpacing?: boolean;
+  initialHtml?: string;
 } = {}) => {
   const posted: Posted[] = [];
   const scrollCalls: number[] = [];
@@ -74,7 +79,7 @@ const loadReader = async ({
       <meta name="viewport" content="width=device-width">
     </head><body>
       <div class="transition-chapter">${chapter.name}</div>
-      <div id="LNReader-chapter"><p>First chapter</p></div>
+      <div id="LNReader-chapter">${initialHtml}</div>
       <div id="reader-ui"></div>
       <script>
         var initialPageReaderConfig = { nextChapterScreenVisible: false };
@@ -83,6 +88,7 @@ const loadReader = async ({
           chapterGeneralSettings: {
             pageReader,
             bionicReading,
+            removeExtraParagraphSpacing,
             TTSEnable: true,
             verticalSeekbar: true,
           },
@@ -498,6 +504,303 @@ describe('reader.setChapter', () => {
     expect(
       page.posted.filter(event => event.type === 'chapter-shown'),
     ).toHaveLength(25);
+    page.close();
+  });
+});
+
+describe('remove extra paragraph spacing', () => {
+  const sanitize = (source: string) =>
+    sanitizeChapterText('plugin', 'Novel', 'Chapter', source);
+
+  const spacedChapters = [
+    ['single br', '<p>One</p><br><p>Two</p>', '<p>One</p><p>Two</p>'],
+    ['double br', '<p>One</p><br><br><p>Two</p>', '<p>One</p><p>Two</p>'],
+    ['triple br', '<p>One</p><br><br><br><p>Two</p>', '<p>One</p><p>Two</p>'],
+    [
+      'nbsp paragraph',
+      '<p>One</p><p>&nbsp;</p><p>Two</p>',
+      '<p>One</p><p></p><p>Two</p>',
+    ],
+    ['bare nbsp', '<p>One</p>&nbsp;<p>Two</p>', '<p>One</p><p>Two</p>'],
+    [
+      'br paragraph',
+      '<p>One</p><p><br></p><p>Two</p>',
+      '<p>One</p><p></p><p>Two</p>',
+    ],
+    [
+      'zero-width paragraph',
+      '<p>One</p><p>\u200b</p><p>Two</p>',
+      '<p>One</p><p></p><p>Two</p>',
+    ],
+    ['bare zero-width', '<p>One</p>\u200b<p>Two</p>', '<p>One</p><p>Two</p>'],
+  ] as const;
+
+  it.each(spacedChapters)(
+    'removes %s spacing from a swapped chapter',
+    async (_, source, expected) => {
+      const page = await loadReader({ removeExtraParagraphSpacing: true });
+
+      await page.setChapter(2, 0, sanitize(source));
+
+      expect(page.chapterElement().innerHTML).toBe(expected);
+      page.close();
+    },
+  );
+
+  it.each(spacedChapters)(
+    'toggles %s spacing on, off, and back on in a swapped chapter',
+    async (_, source, expected) => {
+      const page = await loadReader();
+      const { reader } = page.window;
+
+      await page.setChapter(2, 0, sanitize(source));
+      const originalHtml = page.chapterElement().innerHTML;
+      expect(originalHtml).not.toBe(expected);
+
+      reader.generalSettings.val = {
+        ...reader.generalSettings.val,
+        removeExtraParagraphSpacing: true,
+      };
+      await settle(page.window);
+      expect(page.chapterElement().innerHTML).toBe(expected);
+
+      reader.generalSettings.val = {
+        ...reader.generalSettings.val,
+        removeExtraParagraphSpacing: false,
+      };
+      await settle(page.window);
+      expect(page.chapterElement().innerHTML).toBe(originalHtml);
+
+      reader.generalSettings.val = {
+        ...reader.generalSettings.val,
+        removeExtraParagraphSpacing: true,
+      };
+      await settle(page.window);
+      expect(page.chapterElement().innerHTML).toBe(expected);
+      page.close();
+    },
+  );
+
+  it('removes extra spacing from a chapter appended by infinite scrolling', async () => {
+    const page = await loadReader({ removeExtraParagraphSpacing: true });
+    const { continuousScroll, document } = page.window;
+    continuousScroll.status.val = 'loading';
+
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: makeChapter(2, 0),
+      html: sanitize('<p>One</p><br><br><p>&nbsp;</p><p>\u200b</p><p>Two</p>'),
+    });
+
+    expect(
+      document.querySelector('.LNReader-chapter-continued')?.innerHTML,
+    ).toBe('<p>One</p><p></p><p></p><p>Two</p>');
+    page.close();
+  });
+
+  it('toggles spacing across both the host chapter and infinite-scroll chapters', async () => {
+    const initial = '<p>Ch1 A</p><br><p>Ch1 B</p>';
+    const appended = '<p>Ch2 A</p><p>&nbsp;</p><p>Ch2 B</p>';
+    const page = await loadReader({ initialHtml: sanitize(initial) });
+    const { reader, continuousScroll, document } = page.window;
+
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 1,
+      chapter: makeChapter(2, 0),
+      html: sanitize(appended),
+    });
+
+    const continued = document.querySelector('.LNReader-chapter-continued')!;
+    expect(continued.innerHTML).toBe('<p>Ch2 A</p><p>&nbsp;</p><p>Ch2 B</p>');
+
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      removeExtraParagraphSpacing: true,
+    };
+    await settle(page.window);
+    expect(page.chapterElement().innerHTML).toBe('<p>Ch1 A</p><p>Ch1 B</p>');
+    expect(continued.innerHTML).toBe('<p>Ch2 A</p><p></p><p>Ch2 B</p>');
+
+    reader.generalSettings.val = {
+      ...reader.generalSettings.val,
+      removeExtraParagraphSpacing: false,
+    };
+    await settle(page.window);
+    expect(page.chapterElement().innerHTML).toBe(
+      '<p>Ch1 A</p><br><p>Ch1 B</p>',
+    );
+    expect(continued.innerHTML).toBe('<p>Ch2 A</p><p>&nbsp;</p><p>Ch2 B</p>');
+    page.close();
+  });
+
+  it('preserves leading blank lines in pre blocks without double-parsing', async () => {
+    const source = sanitize(
+      '<pre>\n\n  indented code\n</pre><p>One</p><br><p>Two</p>',
+    );
+
+    const pageOff = await loadReader({ removeExtraParagraphSpacing: false });
+    await pageOff.setChapter(2, 0, source);
+    expect(pageOff.chapterElement().querySelector('pre')?.textContent).toBe(
+      '\n  indented code\n',
+    );
+    pageOff.close();
+
+    const pageOn = await loadReader({ removeExtraParagraphSpacing: true });
+    await pageOn.setChapter(2, 0, source);
+    expect(pageOn.chapterElement().querySelector('pre')?.textContent).toBe(
+      '\n  indented code\n',
+    );
+    expect(pageOn.chapterElement().innerHTML).toBe(
+      '<pre>\n  indented code\n</pre><p>One</p><p>Two</p>',
+    );
+    pageOn.close();
+  });
+
+  it('leaves raw non-breaking spaces and tags inside style blocks unchanged', async () => {
+    const source = sanitize(
+      '<style>p::before { content: "\u00a0"; }</style><p>One</p><br><br><p>&nbsp;</p><style class="chapter-css">p::after { content: "\u00a0<br />"; }</style><p>Two</p>',
+    );
+    const expected =
+      '<style>p::before { content: "\u00a0"; }</style><p>One</p><p></p><style class="chapter-css">p::after { content: "\u00a0<br />"; }</style><p>Two</p>';
+
+    const assertStylePreserved = (root: Element) => {
+      const styles = root.querySelectorAll('style');
+      expect(styles).toHaveLength(2);
+      expect(styles[0].textContent).toBe('p::before { content: "\u00a0"; }');
+      expect(styles[1].textContent).toBe(
+        'p::after { content: "\u00a0<br />"; }',
+      );
+      expect(root.innerHTML).toBe(expected);
+    };
+
+    const initialPage = await loadReader({
+      removeExtraParagraphSpacing: true,
+      initialHtml: source,
+    });
+    assertStylePreserved(initialPage.chapterElement());
+    initialPage.close();
+
+    const swappedPage = await loadReader({ removeExtraParagraphSpacing: true });
+    await swappedPage.setChapter(2, 0, source);
+    assertStylePreserved(swappedPage.chapterElement());
+
+    const { continuousScroll, document } = swappedPage.window;
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html: source,
+    });
+    assertStylePreserved(
+      document.querySelector('.LNReader-chapter-continued')!,
+    );
+    swappedPage.close();
+  });
+
+  it('matches literal initial-load output across unchanged and mixed spacing cases', async () => {
+    const cases: [string, string][] = [
+      ['<p>One<br>Two</p>', '<p>One<br>Two</p>'],
+      ['<p>One<br><br>Two</p>', '<p>One<br><br>Two</p>'],
+      ['<p>Hello&nbsp;world</p>', '<p>Hello&nbsp;world</p>'],
+      ['<p>One</p><br>&nbsp;<br><p>Two</p>', '<p>One</p>&nbsp;<p>Two</p>'],
+      ['<p>One</p><br>&nbsp;indented', '<p>One</p>&nbsp;indented'],
+      [
+        'Line 1<br><br><br><br>&nbsp;&nbsp;Line 2',
+        'Line 1<br><br>&nbsp;&nbsp;Line 2',
+      ],
+      ['Line 1<br><br>Line 2', 'Line 1<br><br>Line 2'],
+      [
+        '<p class="lead">One</p><br><br><p class="body">Two</p>',
+        '<p class="lead">One</p><p class="body">Two</p>',
+      ],
+      [
+        '<p>One</p><p><span><br></span></p><p>Two</p>',
+        '<p>One</p><p><span></span></p><p>Two</p>',
+      ],
+      [
+        `<p>${'&nbsp;'.repeat(40)}Centered heading</p>`,
+        `<p>${'&nbsp;'.repeat(40)}Centered heading</p>`,
+      ],
+      [
+        '<p>هل هذا صحيح؟</p><br><p>&nbsp;</p><p>यह एक परीक्षण है।</p>',
+        '<p>هل هذا صحيح؟</p><p></p><p>यह एक परीक्षण है।</p>',
+      ],
+    ];
+
+    for (const [raw, expected] of cases) {
+      const sanitized = sanitize(raw);
+      const initialPage = await loadReader({
+        removeExtraParagraphSpacing: true,
+        initialHtml: sanitized,
+      });
+      const swappedPage = await loadReader({
+        removeExtraParagraphSpacing: true,
+      });
+      await swappedPage.setChapter(2, 0, sanitized);
+
+      expect(initialPage.chapterElement().innerHTML).toBe(expected);
+      expect(swappedPage.chapterElement().innerHTML).toBe(expected);
+
+      initialPage.close();
+      swappedPage.close();
+    }
+  });
+
+  it('works alongside bionic reading on swapped chapters', async () => {
+    const page = await loadReader({
+      bionicReading: true,
+      removeExtraParagraphSpacing: true,
+    });
+
+    await page.setChapter(
+      2,
+      0,
+      sanitize('<p>One</p><br><p>&nbsp;</p><p>Two</p>'),
+    );
+
+    expect(page.chapterElement().innerHTML).toBe(
+      '<p><b>On</b>e</p><p></p><p><b>Tw</b>o</p>',
+    );
+    page.close();
+  });
+
+  it('keeps Custom JS markup and CSS selectors consistent across initial load, Next, and Infinite Scroll', async () => {
+    const chapterSource = sanitize(
+      '<p>First paragraph</p><br><br><p>&nbsp;</p><p>Second paragraph</p>',
+    );
+    const page = await loadReader({
+      removeExtraParagraphSpacing: true,
+      initialHtml: chapterSource,
+      customJS:
+        'html = `<header class="custom-banner">${chapterName}</header>${html}`;',
+    });
+    const { continuousScroll, document } = page.window;
+
+    const assertNormalizedDom = (root: Element, expectedName: string) => {
+      expect(root.querySelector('.custom-banner')?.textContent).toBe(
+        expectedName,
+      );
+      expect(root.querySelectorAll('br')).toHaveLength(0);
+      expect(root.querySelectorAll('p + p')).toHaveLength(2);
+      expect(root.querySelectorAll('p:empty')).toHaveLength(1);
+    };
+
+    assertNormalizedDom(page.chapterElement(), 'Chapter 1');
+
+    await page.setChapter(2, 0, chapterSource);
+    assertNormalizedDom(page.chapterElement(), 'Chapter 2');
+
+    continuousScroll.status.val = 'loading';
+    continuousScroll.append({
+      afterChapterId: 2,
+      chapter: makeChapter(3, 0),
+      html: chapterSource,
+    });
+    assertNormalizedDom(
+      document.querySelector('.LNReader-chapter-continued')!,
+      'Chapter 3',
+    );
     page.close();
   });
 });
