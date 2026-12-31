@@ -404,7 +404,10 @@ export const refreshChapterList = async (
       .where(
         and(
           eq(chapterSchema.novelId, novelId),
-          inArray(chapterSchema.path, paths),
+          inArray(
+            chapterSchema.path,
+            sql`(SELECT value FROM json_each(${JSON.stringify(paths)}))`,
+          ),
         ),
       )
       .all();

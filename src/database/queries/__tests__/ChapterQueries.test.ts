@@ -1041,6 +1041,42 @@ describe('ChapterQueries', () => {
       ).toHaveLength(2);
     });
 
+    it('writes only the changed rows of a listing', async () => {
+      const { sqlite } = getTestDb();
+      const novelId = await insertTestNovel(getTestDb());
+      const listing = [
+        { path: '/chapter/1', name: 'Chapter 1' },
+        { path: '/chapter/2', name: 'Chapter 2' },
+      ];
+      await refreshChapterList(novelId, listing);
+
+      sqlite.executeSync('CREATE TABLE writes (path TEXT)');
+      sqlite.executeSync(
+        `CREATE TRIGGER log_chapter_write AFTER UPDATE ON Chapter
+         BEGIN INSERT INTO writes VALUES (NEW.path); END`,
+      );
+      sqlite.executeSync(
+        `CREATE TRIGGER log_novel_write AFTER UPDATE ON Novel
+         BEGIN INSERT INTO writes VALUES (NEW.path); END`,
+      );
+      const getWrites = () => sqlite.executeSync('SELECT * FROM writes').rows;
+      try {
+        await refreshChapterList(novelId, listing);
+        expect(getWrites()).toEqual([]);
+
+        const [first, second] = listing;
+        await refreshChapterList(novelId, [
+          first,
+          { ...second, scanlator: 'Group' },
+        ]);
+        expect(getWrites()).toEqual([{ path: '/chapter/2' }]);
+      } finally {
+        sqlite.executeSync('DROP TRIGGER log_chapter_write');
+        sqlite.executeSync('DROP TRIGGER log_novel_write');
+        sqlite.executeSync('DROP TABLE writes');
+      }
+    });
+
     it('rolls back a failed merge and saves the next refresh of the same novel', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb);
