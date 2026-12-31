@@ -2,6 +2,8 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as customCode from '@utils/customCode';
 import { act, render } from '@test-utils';
@@ -656,6 +658,89 @@ describe('WebViewReader page reload', () => {
       expect(seekbarClass(page.reader)).toBe(
         hidden || search ? 'hidden horizontal' : 'horizontal',
       );
+    },
+  );
+});
+
+describe('WebViewReader font', () => {
+  beforeEach(() => {
+    // jest-expo runs as iOS, whose page inlines its scripts and has none here.
+    jest.replaceProperty(Platform, 'OS', 'android');
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockStoredReaderSettings = undefined;
+  });
+
+  /** Runs the page with the reader's real scripts and returns its font in use. */
+  const openPage = () => {
+    const html = mockWebView.props!.source.html.replace(
+      /<script src="[^"]*\/([\w-]+\.js)"><\/script>/g,
+      (_, file) =>
+        ['van.js', 'core.js'].includes(file)
+          ? `<script>${readFileSync(join(process.cwd(), 'assets/reader/js', file), 'utf8')}</script>`
+          : '',
+    );
+    const errors: unknown[] = [];
+    const virtualConsole = new VirtualConsole();
+    virtualConsole.on('jsdomError', error => errors.push(error));
+    const { window } = new JSDOM(html, {
+      runScripts: 'dangerously',
+      virtualConsole,
+      beforeParse(page) {
+        Object.assign(page, {
+          ReactNativeWebView: { postMessage() {} },
+          ResizeObserver: class {
+            observe() {}
+          },
+        });
+        Object.defineProperty(page.document, 'fonts', { value: new Set() });
+      },
+    });
+    expect(errors).toEqual([]);
+    return {
+      window,
+      // jsdom runs a blank value into the declaration after it.
+      font: () =>
+        window
+          .getComputedStyle(window.document.documentElement)
+          .getPropertyValue('--readerSettings-fontFamily')
+          .split(';')[0]
+          .trim(),
+    };
+  };
+
+  // Original has to show at once in a chapter opened with another font, and
+  // reader changes must keep Custom CSS working (AGENTS.md).
+  it.each([
+    ['no font', '', ''],
+    [
+      'the Custom CSS font',
+      ':root { --readerSettings-fontFamily: serif; }',
+      'serif',
+    ],
+  ])(
+    'switches an open chapter from Lora to Original, leaving %s',
+    async (_, code, expected) => {
+      mockStoredReaderSettings = {
+        fontFamily: 'lora',
+        codeSnippetsCSS: [{ name: 'Font', lang: 'css', active: true, code }],
+      };
+      renderLoadedReader();
+      const { window, font } = openPage();
+      const opened = font();
+
+      window.eval(
+        "reader.readerSettings.val = { ...reader.readerSettings.val, fontFamily: '' }",
+      );
+      // VanJS applies a changed setting in a timer it queued just now.
+      await new Promise<void>(resolve => window.setTimeout(resolve));
+      const switched = font();
+      window.close();
+
+      expect(opened).toBe('lora');
+      expect(switched).toBe(expected);
     },
   );
 });
