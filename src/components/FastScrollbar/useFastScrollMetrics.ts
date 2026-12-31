@@ -12,6 +12,7 @@ export interface FastScrollListProps {
   sharedValues: { scrollOffset: SharedValue<number> };
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onScrollBeginDrag: () => void;
+  onContentSizeChange: (width: number, height: number) => void;
 }
 
 export interface FastScrollMetrics {
@@ -36,22 +37,38 @@ export const useFastScrollMetrics = (): FastScrollMetrics => {
   // each shared value write from JS is a hop to the UI thread.
   const lastSizes = useRef({ content: -1, viewport: -1, drags: 0 });
 
+  const updateContentLength = useCallback(
+    (height: number) => {
+      const last = lastSizes.current;
+      if (height !== last.content) {
+        last.content = height;
+        contentLength.set(height);
+      }
+    },
+    [contentLength],
+  );
+
   // The offset itself comes from the UI thread; writing it here as well would
   // let late JS events overwrite newer values.
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentSize, layoutMeasurement } = event.nativeEvent;
       const last = lastSizes.current;
-      if (contentSize && contentSize.height !== last.content) {
-        last.content = contentSize.height;
-        contentLength.set(contentSize.height);
+      if (contentSize) {
+        updateContentLength(contentSize.height);
       }
       if (layoutMeasurement && layoutMeasurement.height !== last.viewport) {
         last.viewport = layoutMeasurement.height;
         viewportLength.set(layoutMeasurement.height);
       }
     },
-    [contentLength, viewportLength],
+    [updateContentLength, viewportLength],
+  );
+
+  // The list can grow without scrolling, such as when a search is cleared.
+  const onContentSizeChange = useCallback(
+    (_width: number, height: number) => updateContentLength(height),
+    [updateContentLength],
   );
 
   const onScrollBeginDrag = useCallback(() => {
@@ -67,8 +84,15 @@ export const useFastScrollMetrics = (): FastScrollMetrics => {
       sharedValues: { scrollOffset },
       onScroll,
       onScrollBeginDrag,
+      onContentSizeChange,
     }),
-    [scrollViewRef, scrollOffset, onScroll, onScrollBeginDrag],
+    [
+      scrollViewRef,
+      scrollOffset,
+      onScroll,
+      onScrollBeginDrag,
+      onContentSizeChange,
+    ],
   );
 
   return useMemo(

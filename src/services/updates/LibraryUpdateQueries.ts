@@ -9,6 +9,7 @@ import { novelSchema, chapterSchema } from '@database/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
 import { insertChapters } from '@database/queries/ChapterQueries';
+import { updateNovelTotalPages } from '@database/queries/NovelQueries';
 import { updateNovelSchedule } from './novelSchedule';
 import { markNovelRefreshed } from './novelRefreshCooldown';
 import { suppressSiteCheckForPlugin } from '@plugins/helpers/challengeVerification';
@@ -58,19 +59,6 @@ const updateNovelMetadata = async (
         status: status || null,
         totalPages: totalPages || 0,
       })
-      .where(eq(novelSchema.id, novelId))
-      .run();
-  });
-};
-
-/**
- * Update only the total pages count for a novel.
- */
-const updateNovelTotalPages = async (novelId: number, totalPages: number) => {
-  await dbManager.write(async tx => {
-    await tx
-      .update(novelSchema)
-      .set({ totalPages })
       .where(eq(novelSchema.id, novelId))
       .run();
   });

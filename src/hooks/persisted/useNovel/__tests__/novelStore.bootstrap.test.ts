@@ -65,6 +65,7 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
   };
   const transformChapters = jest.fn(chs => chs);
 
+  const persistPageIndex = jest.fn();
   const persistLastRead = jest.fn();
   const clearLastRead = jest.fn();
 
@@ -77,6 +78,7 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
       chapterActionsDependencies: {} as never,
       chapterRequestCoordinator,
       transformChapters,
+      persistPageIndex,
       persistLastRead,
       clearLastRead,
     } as never,
@@ -88,6 +90,7 @@ const createHarness = (overrides: Partial<TestState> = {}) => {
     getState: () => state,
     bootstrapService,
     chapterRequestCoordinator,
+    persistPageIndex,
     persistLastRead,
     clearLastRead,
   };
@@ -270,6 +273,25 @@ describe('novelStore.bootstrap', () => {
     firstUnreadChapter: undefined,
     ...overrides,
   });
+
+  it.each(['bootstrapNovel', 'refreshNovel'] as const)(
+    'keeps the saved page when %s finds no chapters',
+    async action => {
+      const harness = createHarness({ pageIndex: 3 });
+      harness.bootstrapService.bootstrapNovelAsync.mockResolvedValue(
+        makeBootstrapSuccess(),
+      );
+      await harness.actions[action]();
+      expect(harness.persistPageIndex).not.toHaveBeenCalled();
+
+      const loaded = createHarness({ pageIndex: 3 });
+      loaded.bootstrapService.bootstrapNovelAsync.mockResolvedValue(
+        makeBootstrapSuccess({ chapters: [makeChapter(1)] }),
+      );
+      await loaded.actions[action]();
+      expect(loaded.persistPageIndex).toHaveBeenCalledWith(0);
+    },
+  );
 
   const mockDeferredBootstrap = (harness: ReturnType<typeof createHarness>) => {
     let resolvePromise!: (value: unknown) => void;

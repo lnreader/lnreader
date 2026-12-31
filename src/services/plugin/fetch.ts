@@ -73,6 +73,12 @@ export const fetchPage = async (
   return res;
 };
 
+/** Such a source lists every chapter with the novel and has no pages to fetch. */
+export const isUnpagedSource = (pluginId: string) => {
+  const plugin = getPlugin(pluginId);
+  return plugin !== undefined && !plugin.parsePage;
+};
+
 export const resolveUrl = (
   pluginId: string,
   path: string,

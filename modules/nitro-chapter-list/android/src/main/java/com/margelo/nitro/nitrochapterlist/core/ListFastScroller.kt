@@ -91,6 +91,13 @@ class ListFastScroller(private val recyclerView: ListRecyclerView) :
   private var needScrollbar = false
   private var state = STATE_HIDDEN
 
+  /** The thumb is held. RecyclerView's own scroll state stays idle meanwhile. */
+  val isDragging: Boolean
+    get() = state == STATE_DRAGGING
+
+  /** Called when a drag ends: released, cancelled, or the thumb was hidden. */
+  var onDragEnd: (() -> Unit)? = null
+
   private val showHideAnimator = ValueAnimator.ofFloat(0f, 1f)
   private var animationState = ANIMATION_STATE_OUT
   private val hideRunnable = Runnable { hide(HIDE_DURATION_MS) }
@@ -134,6 +141,7 @@ class ListFastScroller(private val recyclerView: ListRecyclerView) :
   }
 
   private fun setState(newState: Int) {
+    val dragEnded = isDragging && newState != STATE_DRAGGING
     if (newState == STATE_DRAGGING && state != STATE_DRAGGING) {
       applyThumbColor(pressedThumbColor)
       cancelHide()
@@ -143,13 +151,14 @@ class ListFastScroller(private val recyclerView: ListRecyclerView) :
     } else {
       show()
     }
-    if (state == STATE_DRAGGING && newState != STATE_DRAGGING) {
+    if (dragEnded) {
       applyThumbColor(thumbColor)
       resetHideDelay(HIDE_DELAY_AFTER_DRAGGING_MS)
     } else if (newState == STATE_VISIBLE) {
       resetHideDelay(HIDE_DELAY_AFTER_VISIBLE_MS)
     }
     state = newState
+    if (dragEnded) onDragEnd?.invoke()
   }
 
   private val isLayoutRtl: Boolean

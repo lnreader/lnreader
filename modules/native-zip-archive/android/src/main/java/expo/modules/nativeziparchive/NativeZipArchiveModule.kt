@@ -8,7 +8,6 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.Closeable
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.FileOutputStream
@@ -19,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -117,7 +117,7 @@ class NativeZipArchiveModule : Module() {
     if (uri.scheme == null || uri.scheme.equals("file", ignoreCase = true)) {
       val path = if (uri.scheme == null) sourcePath else uri.path ?: throw IOException("Invalid path")
       val file = RandomAccessFile(path, "r")
-      return closeOnFailure(file) { SeekableZip(file.channel, file) }
+      return closeOnFailure(file) { SeekableZip(file.fd, file) }
     }
     val resolver = appContext.reactContext?.contentResolver
       ?: throw IOException("React context is unavailable")
@@ -132,7 +132,7 @@ class NativeZipArchiveModule : Module() {
       if (!OsConstants.S_ISREG(Os.fstat(descriptor.fileDescriptor).st_mode)) {
         throw NotSeekableException(null)
       }
-      SeekableZip(FileInputStream(descriptor.fileDescriptor).channel, descriptor)
+      SeekableZip(descriptor.fileDescriptor, descriptor)
     }
   }
 
@@ -260,12 +260,37 @@ class NativeZipArchiveModule : Module() {
         }
         val handle = nextArchiveHandle.incrementAndGet()
         openArchives[handle] = archive
+        OpenArchives.add(handle, object : ArchiveReader {
+          override val descriptor = zip.descriptor
+
+          override fun locateReadable(path: String): ArchivedFile {
+            val entry = archiveFile(handle, path).second
+            if (entry.size > MAX_ARCHIVE_FILE_BYTES) {
+              throw ZipException("$path is larger than $MAX_ARCHIVE_FILE_BYTES bytes")
+            }
+            return locate(entry)
+          }
+
+          override fun sizeOf(path: String): Long? = archive.files[relativeEntryPath(path)]?.size
+
+          override fun locate(path: String): ArchivedFile? =
+            archive.files[relativeEntryPath(path)]?.let(::locate)
+
+          private fun locate(entry: SeekableZip.Entry) = ArchivedFile(
+            offset = zip.dataOffset(entry),
+            storedSize = entry.compressedSize,
+            size = entry.size,
+            isDeflated = entry.isDeflated,
+            crc = entry.crc,
+          )
+        })
         handle
       }
     }
 
     AsyncFunction("closeArchive") { handle: Int, promise: Promise ->
       runArchiveTask(promise, "CLOSE_ARCHIVE_FAILED") {
+        OpenArchives.remove(handle)
         openArchives.remove(handle)?.zip?.close()
         null
       }

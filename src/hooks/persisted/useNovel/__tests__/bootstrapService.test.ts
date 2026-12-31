@@ -115,7 +115,7 @@ const mockGetLastReadChapterSync =
   getLastReadChapterSync as jest.MockedFunction<typeof getLastReadChapterSync>;
 
 const setupDbFirstSuccess = () => {
-  mockGetCustomPages.mockReturnValue([]);
+  mockGetCustomPages.mockReturnValue([{ page: '1' }]);
   mockGetNovelById.mockReturnValue(mockNovel);
   mockGetNovelByPath.mockReturnValue(mockNovel);
   mockGetChapterCount.mockResolvedValue(mockChapters.length);
@@ -243,6 +243,36 @@ describe('bootstrapService', () => {
     });
 
     expect(result.ok).toBe(true);
+    expect(markNovelRefreshed).toHaveBeenCalledWith(PLUGIN_ID, NOVEL_PATH);
+  });
+
+  it('marks novel refreshed after refetching chapters for a stored novel with no chapters', async () => {
+    setupDbFirstSuccess();
+    mockGetCustomPages.mockReturnValueOnce([]);
+    mockGetNovelByPath
+      .mockReturnValueOnce(mockNovel)
+      .mockReturnValueOnce(mockNovel);
+    mockFetchNovel.mockResolvedValue({ ...mockNovel, chapters: [] } as never);
+    mockInsertChapters.mockResolvedValue(undefined as never);
+    const markNovelRefreshed = jest.fn();
+    const service = createBootstrapService({
+      markNovelRefreshed,
+    } as never);
+
+    const result = await service.bootstrapNovelAsync({
+      novel: undefined,
+      novelPath: NOVEL_PATH,
+      pluginId: PLUGIN_ID,
+      pageIndex: 0,
+      settingsSort,
+      settingsFilter,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(mockFetchNovel).toHaveBeenCalledWith(PLUGIN_ID, NOVEL_PATH);
+    expect(mockInsertChapters).toHaveBeenCalledWith(mockNovel.id, [], {
+      lastRead: undefined,
+    });
     expect(markNovelRefreshed).toHaveBeenCalledWith(PLUGIN_ID, NOVEL_PATH);
   });
 
