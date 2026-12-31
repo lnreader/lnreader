@@ -1,4 +1,4 @@
-import { inlineReaderAssets } from '../readerAssets';
+import { inlineReaderAssets, readerFontScript } from '../readerAssets';
 
 jest.mock('expo-file-system', () => ({
   Paths: { bundle: 'bundle' },
@@ -27,5 +27,17 @@ describe('inlineReaderAssets on iOS', () => {
     expect(inlineReaderAssets('<img src="file:///Library/app.db">')).toBe(
       '<img src="">',
     );
+  });
+});
+
+describe('readerFontScript on iOS', () => {
+  it('hands the page the font as a data URI', () => {
+    expect(readerFontScript('lora')).toBe(
+      'reader.fontUrls["lora"] = "data:font/ttf;base64,base64:bundle/ReaderAssets.bundle/fonts/lora.ttf";',
+    );
+  });
+
+  it('sends nothing for the default font', () => {
+    expect(readerFontScript('')).toBe('');
   });
 });

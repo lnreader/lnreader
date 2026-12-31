@@ -1,9 +1,12 @@
 import { SELF_HOST_BACKUP } from '@hooks/persisted/useSelfHost';
 import { WEBDAV_BACKUP_CONFIG } from '@hooks/persisted/useWebDavBackup';
 import { S3_BACKUP_CONFIG } from '@hooks/persisted/useS3Backup';
-import { OLD_TRACKED_NOVEL_PREFIX } from '@hooks/persisted/migrations/trackerMigration';
+import {
+  OLD_TRACKED_NOVEL_PREFIX,
+  TRACKED_NOVEL_MIGRATION,
+} from '@hooks/persisted/migrations/trackerMigration';
 import { LAST_UPDATE_TIME } from '@hooks/persisted/useUpdates';
-import { MMKVStorage } from '@utils/mmkv/mmkv';
+import { MMKVStorage, setMMKVValuesQuietly } from '@utils/mmkv/mmkv';
 import { version } from '../../../package.json';
 import {
   _restoreNovelsAndChapters,
@@ -37,6 +40,7 @@ import { BACKGROUND_TASKS_STORE_KEY } from '@services/backgroundTasks/constants'
 import type { TaskProgressUpdater } from '@services/backgroundTasks/contracts';
 import NativeFile from '@modules/native-file';
 import NativeZipArchive from '@modules/native-zip-archive';
+import type { RestoredNovelFile } from '@modules/native-backup-restore';
 import { getString } from '@i18n/translations';
 import type { RestoreResult } from './restoreResult';
 import type { BackupResult } from './backupResult';
@@ -48,6 +52,7 @@ import {
 import { INSTALLED_PLUGINS_KEY } from '@plugins/pluginManager';
 import type { PluginItem } from '@plugins/types';
 import { createFolderBackupSource, type BackupSource } from './backupSource';
+import { openNativeNovelRestore } from './nativeNovelRestore';
 
 const APP_STORAGE_URI = 'file://' + ROOT_STORAGE;
 
@@ -72,6 +77,13 @@ const MAX_BACKUP_MANIFEST_BYTES = 1024 * 1024;
 
 type PendingRestoreNovel = {
   backupNovel: BackupNovel;
+  hasStoredCover: boolean;
+};
+
+type RestoredBackupNovel = {
+  mapping: RestoredNovelMapping;
+  novelPath: string;
+  hasReadTime: boolean;
   hasStoredCover: boolean;
 };
 
@@ -136,6 +148,35 @@ const createReadAhead = <T, R>(
     stop: () => {
       stopped = true;
     },
+  };
+};
+
+const toRestoredBackupNovel = ({
+  pluginId,
+  path,
+  backupNovelId,
+  restoredNovelId,
+  hasStoredCover,
+  hasReadTime,
+  backupChapterIds,
+  restoredChapterIds,
+}: RestoredNovelFile): RestoredBackupNovel | undefined => {
+  if (pluginId === null || path === null || restoredNovelId === null) {
+    return undefined;
+  }
+  return {
+    mapping: {
+      pluginId,
+      backupNovelId: backupNovelId as number,
+      restoredNovelId,
+      chapters: (backupChapterIds ?? []).map((backupChapterId, index) => ({
+        backupChapterId,
+        restoredChapterId: restoredChapterIds![index],
+      })),
+    },
+    novelPath: path,
+    hasReadTime,
+    hasStoredCover,
   };
 };
 
@@ -366,6 +407,17 @@ const backupMMKVData = () => {
 };
 
 const restoreMMKVData = (data: any) => {
+  // The app keeps one of these flags for every novel ever opened, and only an
+  // open novel's page reads them.
+  const perNovelFlags: Record<string, string | boolean | number> = {};
+  for (const key of Object.keys(data)) {
+    if (key.startsWith(`${TRACKED_NOVEL_MIGRATION}_`)) {
+      perNovelFlags[key] = data[key];
+      delete data[key];
+    }
+  }
+  setMMKVValuesQuietly(perNovelFlags);
+
   for (const key in data) {
     if (
       !Object.prototype.hasOwnProperty.call(data, key) ||
@@ -655,64 +707,61 @@ export const restoreData = async (
       let pendingChapterCount = 0;
       let pendingSize = 0;
 
+      const nativeRestore = await openNativeNovelRestore(
+        source,
+        items.map(item => `${novelDirPath}/${item.name}`),
+        withChapterMappings,
+      );
+
       let coverCopies = Promise.resolve();
 
-      const restorePendingNovels = async () => {
-        const batch = pendingNovels;
-        pendingNovels = [];
-        pendingChapterCount = 0;
-        pendingSize = 0;
-        let results: RestoreNovelResult[];
-        try {
-          results = await _restoreNovelsAndChapters(
-            batch.map(({ backupNovel }) => backupNovel),
-            { withChapterMappings },
-          );
-        } catch {
-          failedCount += batch.length;
+      // Records novels once they are in the database and copies their covers.
+      const finishRestoredNovels = (restoredNovels: RestoredBackupNovel[]) => {
+        for (const { mapping, novelPath, hasReadTime } of restoredNovels) {
+          novelMappings.push(mapping);
+          novelIdMap.set(mapping.backupNovelId, mapping.restoredNovelId);
+          const lastReadKey = keyContract.lastRead({
+            pluginId: mapping.pluginId,
+            novelPath,
+          });
+          const existingEntry = restoredNovelsByLastReadKey.get(lastReadKey);
+          restoredNovelsByLastReadKey.set(lastReadKey, {
+            restoredNovelId: mapping.restoredNovelId,
+            hasReadTime: (existingEntry?.hasReadTime ?? false) || hasReadTime,
+          });
+        }
+
+        const coverPaths = ({
+          mapping: { pluginId, backupNovelId, restoredNovelId },
+        }: RestoredBackupNovel) => ({
+          path: `${coversDirPath}/${backupNovelId}`,
+          destination: `${NOVEL_STORAGE}/${pluginId}/${restoredNovelId}/cover.png`,
+        });
+        if (nativeRestore) {
+          const covers = restoredNovels
+            .filter(({ hasStoredCover }) => hasStoredCover)
+            .map(coverPaths);
+          const previousCovers = coverCopies;
+          coverCopies = (async () => {
+            await previousCovers;
+            const failedCovers = covers.length
+              ? await nativeRestore
+                  .takeCovers(covers)
+                  .catch(() => covers.length)
+              : 0;
+            novelCount += restoredNovels.length - failedCovers;
+            failedCount += failedCovers;
+          })();
           return;
         }
 
-        const restoredNovels: {
-          backupNovel: BackupNovel;
-          hasStoredCover: boolean;
-          novelMapping: RestoredNovelMapping;
-        }[] = [];
-        for (const [index, pending] of batch.entries()) {
-          const novelMapping = results[index].mapping;
-          if (!novelMapping) {
-            failedCount++;
-            continue;
-          }
-          novelMappings.push(novelMapping);
-          novelIdMap.set(pending.backupNovel.id, novelMapping.restoredNovelId);
-          const lastReadKey = keyContract.lastRead({
-            pluginId: pending.backupNovel.pluginId,
-            novelPath: pending.backupNovel.path,
-          });
-          const hasReadTime = pending.backupNovel.chapters.some(
-            ch => ch.readTime !== null && ch.readTime !== undefined,
-          );
-          const existingEntry = restoredNovelsByLastReadKey.get(lastReadKey);
-          restoredNovelsByLastReadKey.set(lastReadKey, {
-            restoredNovelId: novelMapping.restoredNovelId,
-            hasReadTime: (existingEntry?.hasReadTime ?? false) || hasReadTime,
-          });
-          restoredNovels.push({ ...pending, novelMapping });
-        }
-
-        const restoreCover = async ({
-          backupNovel,
-          hasStoredCover,
-          novelMapping,
-        }: (typeof restoredNovels)[number]) => {
+        const restoreCover = async (restored: RestoredBackupNovel) => {
           try {
-            if (hasStoredCover) {
-              const coverBackupPath = coversDirPath + '/' + backupNovel.id;
-              if (await source.exists(coverBackupPath)) {
-                const coverPath = `${NOVEL_STORAGE}/${backupNovel.pluginId}/${novelMapping.restoredNovelId}/cover.png`;
-                await NativeFile.mkdir(parentDirectory(coverPath));
-                await source.takeFile(coverBackupPath, coverPath);
+            if (restored.hasStoredCover) {
+              const { path, destination } = coverPaths(restored);
+              if (await source.exists(path)) {
+                await NativeFile.mkdir(parentDirectory(destination));
+                await source.takeFile(path, destination);
               }
             }
             novelCount++;
@@ -725,9 +774,9 @@ export const restoreData = async (
         // order, as the sequential restore did, so the last cover that exists
         // in the backup wins and no two copies write the same destination at
         // once. Different novels copy concurrently.
-        const coverGroups = new Map<number, typeof restoredNovels>();
+        const coverGroups = new Map<number, RestoredBackupNovel[]>();
         for (const restored of restoredNovels) {
-          const id = restored.novelMapping.restoredNovelId;
+          const id = restored.mapping.restoredNovelId;
           const group = coverGroups.get(id);
           if (group) {
             group.push(restored);
@@ -736,7 +785,7 @@ export const restoreData = async (
           }
         }
         const coverJobs = [...coverGroups.values()];
-        const restoreCoverGroup = async (group: typeof restoredNovels) => {
+        const restoreCoverGroup = async (group: RestoredBackupNovel[]) => {
           for (const restored of group) {
             await restoreCover(restored);
           }
@@ -761,6 +810,44 @@ export const restoreData = async (
         })();
       };
 
+      const restorePendingNovels = async () => {
+        const batch = pendingNovels;
+        pendingNovels = [];
+        pendingChapterCount = 0;
+        pendingSize = 0;
+        let results: RestoreNovelResult[];
+        try {
+          results = await _restoreNovelsAndChapters(
+            batch.map(({ backupNovel }) => backupNovel),
+            { withChapterMappings },
+          );
+        } catch {
+          failedCount += batch.length;
+          return;
+        }
+
+        const restoredNovels: RestoredBackupNovel[] = [];
+        for (const [
+          index,
+          { backupNovel, hasStoredCover },
+        ] of batch.entries()) {
+          const { mapping } = results[index];
+          if (!mapping) {
+            failedCount++;
+            continue;
+          }
+          restoredNovels.push({
+            mapping,
+            novelPath: backupNovel.path,
+            hasReadTime: backupNovel.chapters.some(
+              ch => ch.readTime !== null && ch.readTime !== undefined,
+            ),
+            hasStoredCover,
+          });
+        }
+        finishRestoredNovels(restoredNovels);
+      };
+
       let reportedCount = -1;
       const reportProgress = (completed: number) => {
         if (completed === reportedCount) {
@@ -776,9 +863,6 @@ export const restoreData = async (
         );
       };
 
-      if (items.length > 0) {
-        reportProgress(0);
-      }
       const loadNovel = async (item: {
         name: string;
       }): Promise<LoadedRestoreNovel> => {
@@ -807,37 +891,79 @@ export const restoreData = async (
         }
         return loaded;
       };
-      const readAhead = createReadAhead(
-        items,
-        loadNovel,
-        loaded => loaded.size,
-      );
-      try {
-        for (let index = 0; index < items.length; index++) {
-          const { parsed, pluginId, pending, size } = await readAhead.next();
-          if (parsed) {
-            pluginIds.add(pluginId as string);
+      if (nativeRestore) {
+        let completed = 0;
+        try {
+          if (items.length > 0) {
+            reportProgress(0);
           }
-          if (pending) {
-            pendingNovels.push(pending);
-            pendingChapterCount += pending.backupNovel.chapters.length;
-            pendingSize += size;
-          } else {
-            failedCount++;
+          for (;;) {
+            let files: RestoredNovelFile[];
+            try {
+              files = await nativeRestore.next();
+            } catch {
+              failedCount += items.length - completed;
+              break;
+            }
+            if (files.length === 0) {
+              break;
+            }
+            completed += files.length;
+            const restoredNovels: RestoredBackupNovel[] = [];
+            for (const file of files) {
+              if (file.pluginId !== null) {
+                pluginIds.add(file.pluginId);
+              }
+              const restored = toRestoredBackupNovel(file);
+              if (restored) {
+                restoredNovels.push(restored);
+              } else {
+                failedCount++;
+              }
+            }
+            finishRestoredNovels(restoredNovels);
+            reportProgress(completed);
           }
-          if (
-            pendingNovels.length >= RESTORE_BATCH_MAX_NOVELS ||
-            pendingChapterCount >= RESTORE_BATCH_MAX_CHAPTERS ||
-            pendingSize >= RESTORE_BATCH_MAX_BYTES
-          ) {
-            await restorePendingNovels();
-            reportProgress(index + 1);
-          }
+        } finally {
+          await coverCopies;
+          await nativeRestore.close();
         }
-        await restorePendingNovels();
-      } finally {
-        readAhead.stop();
-        await coverCopies;
+      } else {
+        if (items.length > 0) {
+          reportProgress(0);
+        }
+        const readAhead = createReadAhead(
+          items,
+          loadNovel,
+          loaded => loaded.size,
+        );
+        try {
+          for (let index = 0; index < items.length; index++) {
+            const { parsed, pluginId, pending, size } = await readAhead.next();
+            if (parsed) {
+              pluginIds.add(pluginId as string);
+            }
+            if (pending) {
+              pendingNovels.push(pending);
+              pendingChapterCount += pending.backupNovel.chapters.length;
+              pendingSize += size;
+            } else {
+              failedCount++;
+            }
+            if (
+              pendingNovels.length >= RESTORE_BATCH_MAX_NOVELS ||
+              pendingChapterCount >= RESTORE_BATCH_MAX_CHAPTERS ||
+              pendingSize >= RESTORE_BATCH_MAX_BYTES
+            ) {
+              await restorePendingNovels();
+              reportProgress(index + 1);
+            }
+          }
+          await restorePendingNovels();
+        } finally {
+          readAhead.stop();
+          await coverCopies;
+        }
       }
       if (items.length > 0) {
         reportProgress(items.length);

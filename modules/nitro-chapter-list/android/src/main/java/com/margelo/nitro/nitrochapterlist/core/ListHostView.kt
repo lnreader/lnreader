@@ -6,7 +6,9 @@ import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.uimanager.PixelUtil
+import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
@@ -79,10 +81,20 @@ abstract class ListHostView(
             layoutScrollPosted = true
             post(dispatchLayoutScroll)
           }
+          reportHeaderTop()
           onVisibleRangeChanged()
         }
+
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = reportHeaderTop()
       },
     )
+    // A jump within the header moves it in a layout pass that never calls onScrolled.
+    recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> reportHeaderTop() }
+    // Not posted: after a system cancel, the first the list hears of it can be the
+    // cancel Gesture Handler's root view makes up right before the next touch down.
+    // The new position has to be queued before that press measures its area.
+    // A jump that isn't laid out yet is reported by the layout listener above.
+    fastScroller.onDragEnd = { if (!recyclerView.isLayoutRequested) reportHeaderTop() }
     header.onContentHeightChanged = { onContentChanged() }
     initialized = true
   }
@@ -127,6 +139,36 @@ abstract class ListHostView(
       recyclerView.rowHeight = value
       onContentChanged()
     }
+
+  // --- Header position ---
+
+  /** Fabric state of this view, read by its shadow node (`LNChapterListViewShadowNode`). */
+  var stateWrapper: StateWrapper? = null
+    set(value) {
+      field = value
+      reportHeaderTop()
+    }
+
+  private var reportedHeaderTop = 0
+
+  /**
+   * Tells Fabric where the header is on screen, for `measure()` and Pressable's
+   * press area. A press on the header can't start while the list is moving or its
+   * thumb is held, so wait until that ends: one shadow tree commit per scroll
+   * instead of one per frame.
+   */
+  private fun reportHeaderTop() {
+    if (recyclerView.scrollState != RecyclerView.SCROLL_STATE_IDLE || fastScroller.isDragging) return
+    val wrapper = stateWrapper ?: return
+    val top = recyclerView.headerTop
+    if (top == reportedHeaderTop) return
+    reportedHeaderTop = top
+    wrapper.updateState(
+      WritableNativeMap().apply {
+        putDouble("headerTop", PixelUtil.toDIPFromPixel(top.toFloat()).toDouble())
+      },
+    )
+  }
 
   // --- Props ---
 

@@ -21,7 +21,9 @@ env:
 jobs:
   check-preview:
     name: Check Preview
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'LNReader/lnreader'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       should-build: ${{ steps.preview.outputs.should-build }}
 
@@ -37,28 +39,157 @@ jobs:
               return
             }
 
+            const WORKFLOW_FILE = 'build.yml'
+            const APK_JOB_NAME = 'APK'
+            const COMPARE_FILES_LIMIT = 300 // GitHub compare API truncates file lists at 300 entries
+            const PREVIEW_ARTIFACT_PATTERN = /^LNReader-[0-9a-f]{8}$/
+
+            const { owner, repo } = context.repo
             const shortSha = context.sha.slice(0, 8)
             const artifactName = `LNReader-${shortSha}`
             const { data: { artifacts } } = await github.rest.actions.listArtifactsForRepo(
               {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                name: artifactName,
+                owner,
+                repo,
                 per_page: 100,
               },
             )
             const previewExists = artifacts.some(
               artifact =>
                 !artifact.expired &&
+                artifact.name === artifactName &&
                 artifact.workflow_run?.head_sha === context.sha,
             )
 
-            core.notice(
-              previewExists
-                ? `A preview artifact already exists for ${shortSha}.`
-                : `No preview artifact exists for ${shortSha}; starting a build.`,
+            if (previewExists) {
+              core.notice(`A preview artifact already exists for ${shortSha}.`)
+              core.setOutput('should-build', 'false')
+              return
+            }
+
+            const activePreviewShas = new Set(
+              artifacts
+                .filter(
+                  artifact =>
+                    !artifact.expired &&
+                    PREVIEW_ARTIFACT_PATTERN.test(artifact.name) &&
+                    artifact.workflow_run?.head_sha,
+                )
+                .map(artifact => artifact.workflow_run.head_sha),
             )
-            core.setOutput('should-build', String(!previewExists))
+
+            if (activePreviewShas.size === 0) {
+              core.notice(
+                'No active (non-expired) preview artifacts exist; starting a build.',
+              )
+              core.setOutput('should-build', 'true')
+              return
+            }
+
+            const nonAppPatterns = [
+              /\.md$/i,
+              /^docs\//,
+              /^\.github\/(?!workflows\/build\.yml$)/,
+              /^test\//,
+              /(?:^|\/)__tests__\//,
+              /(?:^|\/)__mocks__\//,
+              /\.(?:test|spec)\.[cm]?[jt]sx?$/,
+              /^jest\.config\./,
+              /^\.oxlintrc\.json$/,
+              /^\.oxfmtrc\.json$/,
+              /^\.husky\//,
+              /^crowdin\.yml$/,
+              /^LICENSE$/,
+            ]
+            const isNonAppPath = filePath =>
+              nonAppPatterns.some(pattern => pattern.test(filePath))
+
+            try {
+              const branch = context.payload.repository?.default_branch || 'master'
+              let lastBuiltSha = null
+              let pagesChecked = 0
+              const maxPages = 5
+
+              for await (const { data: runs } of github.paginate.iterator(
+                github.rest.actions.listWorkflowRuns,
+                {
+                  owner,
+                  repo,
+                  workflow_id: WORKFLOW_FILE,
+                  branch,
+                  status: 'success',
+                  per_page: 100,
+                },
+              )) {
+                for (const run of runs) {
+                  if (!activePreviewShas.has(run.head_sha)) {
+                    continue
+                  }
+                  const { data: { jobs } } =
+                    await github.rest.actions.listJobsForWorkflowRun({
+                      owner,
+                      repo,
+                      run_id: run.id,
+                      per_page: 30,
+                    })
+                  const apkJob = jobs.find(job => job.name === APK_JOB_NAME)
+                  if (apkJob?.conclusion === 'success') {
+                    lastBuiltSha = run.head_sha
+                    break
+                  }
+                }
+                pagesChecked += 1
+                if (lastBuiltSha || pagesChecked >= maxPages) {
+                  break
+                }
+              }
+
+              if (lastBuiltSha === context.sha) {
+                core.notice(
+                  `Commit ${shortSha} already has an active preview build; skipping rebuild.`,
+                )
+                core.setOutput('should-build', 'false')
+                return
+              }
+
+              if (lastBuiltSha) {
+                const { data: comparison } =
+                  await github.rest.repos.compareCommitsWithBasehead({
+                    owner,
+                    repo,
+                    basehead: `${lastBuiltSha}...${context.sha}`,
+                  })
+
+                const files = comparison.files
+                if (
+                  comparison.status === 'ahead' &&
+                  Array.isArray(files) &&
+                  files.length > 0 &&
+                  files.length < COMPARE_FILES_LIMIT &&
+                  files.every(
+                    file =>
+                      isNonAppPath(file.filename) &&
+                      (!file.previous_filename ||
+                        isNonAppPath(file.previous_filename)),
+                  )
+                ) {
+                  core.notice(
+                    `Only non-app files changed since active preview (${lastBuiltSha.slice(0, 8)}); skipping build.`,
+                  )
+                  core.setOutput('should-build', 'false')
+                  return
+                }
+              }
+            } catch (error) {
+              core.warning(
+                `Could not compare against previous preview builds; proceeding with build. (${error.message})`,
+              )
+            }
+
+            core.notice(
+              `No matching preview build found for ${shortSha}; starting a build.`,
+            )
+            core.setOutput('should-build', 'true')
 
   build-android:
     name: APK
@@ -71,7 +202,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
 
       - name: Set Up pnpm
@@ -153,7 +284,6 @@ jobs:
           path: android/app/build/generated/sourcemaps/react/preRelease/index.android.bundle.map
           if-no-files-found: error
           retention-days: 14
-          compression-level: 0
       - name: Upload Preview APK
         id: upload-nightly
         uses: actions/upload-artifact@v4
@@ -222,7 +352,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
 
       - name: Set Up pnpm
@@ -246,6 +376,16 @@ jobs:
           pnpm generate:env:release \
             --build-type "GitHub Action" \
             --node-env "production"
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+          key: macos-cocoapods-${{ hashFiles('pnpm-lock.yaml', 'app.json') }}
+          restore-keys: |
+            macos-cocoapods-
 
       - name: Generate Native iOS Project
         run: |

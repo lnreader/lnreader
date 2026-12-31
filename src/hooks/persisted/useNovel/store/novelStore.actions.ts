@@ -125,7 +125,11 @@ export const createNovelStoreActions = ({
           return false;
         }
 
-        persistResolvedPageIndex(result.pageIndex);
+        // Without chapters the only page is a placeholder; saving its index
+        // would forget the page the reader left off on.
+        if (result.chapters.length > 0) {
+          persistResolvedPageIndex(result.pageIndex);
+        }
         const lastReadPatch = applyResolvedLastRead(result);
         set({
           loading: false,
@@ -254,7 +258,9 @@ export const createNovelStoreActions = ({
           return;
         }
 
-        persistResolvedPageIndex(refreshed.pageIndex);
+        if (refreshed.chapters.length > 0) {
+          persistResolvedPageIndex(refreshed.pageIndex);
+        }
         const lastReadPatch = applyResolvedLastRead(refreshed);
         set({
           novel: refreshed.novel,

@@ -1,18 +1,20 @@
 // db-manager.types.ts
-import type {
-  SQLiteTransaction,
-  TablesRelationalConfig,
-  Placeholder,
-} from 'drizzle-orm';
+import type { drizzleDb } from '@database/db';
+import type { Placeholder } from 'drizzle-orm';
 import { SQLitePreparedQuery } from 'drizzle-orm/sqlite-core';
 import type { Transaction } from '@op-engineering/op-sqlite';
 
-// Define the TransactionParameter type based on your DrizzleDb
-export type TransactionParameter = SQLiteTransaction<
-  'async',
-  { changes: number; lastInsertRowid: number } | void,
-  Record<string, unknown>,
-  TablesRelationalConfig
+type DrizzleTransaction = Parameters<
+  Parameters<typeof drizzleDb.transaction>[0]
+>[0];
+
+/**
+ * What `write` and `batch` hand to their callback: the shared database's query
+ * builders. It has no `rollback`, and a nested `transaction` would fail.
+ */
+export type QueryExecutor = Omit<
+  DrizzleTransaction,
+  'rollback' | 'transaction'
 >;
 
 /**
@@ -23,13 +25,19 @@ export interface IDbManager {
   /**
    * Efficiently executes a Drizzle query for multiple data rows using
    * op-sqlite executeBatch under the hood.
+   *
+   * `then` builds one more statement for the same transaction, so either both
+   * are saved or neither is. It is skipped when there are no rows.
    */
   batch<T extends Record<string, unknown>>(
     data: T[],
     fn: (
-      tx: TransactionParameter,
+      tx: QueryExecutor,
       ph: (arg: Extract<keyof T, string>) => Placeholder,
     ) => SQLitePreparedQuery<any>,
+    then?: (tx: Parameters<typeof fn>[0]) => {
+      toSQL(): { sql: string; params: unknown[] };
+    },
   ): Promise<void>;
 
   /**
@@ -283,12 +291,18 @@ export interface IDbManager {
   transaction: any;
 
   /**
-   * Performs write operations within a transaction.
-   * This method ensures atomicity for a block of operations that modify data.
-   *
-   * (No specific documentation beyond this general description as per request)
+   * Runs `fn` in one SQLite transaction that commits after `fn` resolves, rolls
+   * back if it throws, and rejects if the COMMIT itself fails. Throw to roll
+   * back, and await every statement so that its failure reaches the caller.
    */
-  write<T>(fn: (tx: TransactionParameter) => Promise<T>): Promise<T>;
+  write<T>(fn: (tx: QueryExecutor) => Promise<T>): Promise<T>;
+
+  /**
+   * Keeps the write queue's other writes waiting while `fn` runs. Use for
+   * native code that writes to the database over its own connection: SQLite
+   * allows one writer at a time, and the others would fail as busy.
+   */
+  runExclusive<T>(fn: () => Promise<T>): Promise<T>;
 
   /**
    * Runs raw SQL in one SQLite transaction that commits only after `fn`

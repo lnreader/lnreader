@@ -3,6 +3,8 @@ package expo.modules.nativeziparchive
 import java.io.Closeable
 import java.io.EOFException
 import java.io.File
+import java.io.FileDescriptor
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -23,7 +25,7 @@ import java.util.zip.ZipException
  * the provider returns, because reopening it by /proc/self/fd is denied.
  */
 internal class SeekableZip(
-  private val channel: FileChannel,
+  val descriptor: FileDescriptor,
   private val owner: Closeable,
 ) : Closeable {
   class Entry(
@@ -34,8 +36,11 @@ internal class SeekableZip(
     val size: Long,
     val crc: Long,
     val localHeaderOffset: Long,
-  )
+  ) {
+    val isDeflated get() = method == DEFLATED
+  }
 
+  private val channel: FileChannel = FileInputStream(descriptor).channel
   val entries: List<Entry> = readCentralDirectory()
 
   override fun close() = owner.close()
@@ -84,19 +89,21 @@ internal class SeekableZip(
     }
   }
 
-  private fun openData(entry: Entry): InputStream {
+  /** Where an entry's data starts in the archive. */
+  fun dataOffset(entry: Entry): Long {
+    if (entry.method != STORED && entry.method != DEFLATED) {
+      throw ZipException("Unsupported compression method ${entry.method} for ${entry.name}")
+    }
     val header = read(entry.localHeaderOffset, LOCAL_HEADER_SIZE)
     if (header.getInt(0) != LOCAL_HEADER_SIGNATURE) {
       throw ZipException("Invalid local header for ${entry.name}")
     }
-    val dataOffset = entry.localHeaderOffset + LOCAL_HEADER_SIZE +
-      header.u16(26) + header.u16(28)
-    val raw = RegionInputStream(dataOffset, entry.compressedSize)
-    return when (entry.method) {
-      STORED -> raw
-      DEFLATED -> EntryInflaterInputStream(raw)
-      else -> throw ZipException("Unsupported compression method ${entry.method} for ${entry.name}")
-    }
+    return entry.localHeaderOffset + LOCAL_HEADER_SIZE + header.u16(26) + header.u16(28)
+  }
+
+  private fun openData(entry: Entry): InputStream {
+    val raw = RegionInputStream(dataOffset(entry), entry.compressedSize)
+    return if (entry.isDeflated) EntryInflaterInputStream(raw) else raw
   }
 
   private fun read(position: Long, length: Int): ByteBuffer {
