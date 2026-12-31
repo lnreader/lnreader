@@ -12,7 +12,6 @@ export {
   configureAutomaticBackups,
   getAutomaticBackupIntervalSettingsUpdate,
   getDefaultAutomaticBackupMaxCount,
-  hasExistingAutomaticBackupSetup,
   resolveAutomaticBackupMaxCount,
 } from './automaticBackupSchedule';
 export { runHeadlessBackgroundTask } from './headlessTask';

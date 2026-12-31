@@ -8,7 +8,6 @@ import {
   configureAutomaticBackups,
   getAutomaticBackupIntervalSettingsUpdate,
   getDefaultAutomaticBackupMaxCount,
-  hasExistingAutomaticBackupSetup,
   resolveAutomaticBackupMaxCount,
 } from '../automaticBackupSchedule';
 
@@ -81,30 +80,48 @@ describe('automatic backup scheduling', () => {
     expect(AUTOMATIC_BACKUP_MAX_COUNTS).toEqual([1, 2, 3, 5, 10, 0]);
     expect(DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT).toBe(5);
     expect(UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT).toBe(0);
-    expect(resolveAutomaticBackupMaxCount()).toBe(5);
+    expect(
+      resolveAutomaticBackupMaxCount(
+        undefined,
+        DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT,
+      ),
+    ).toBe(5);
     expect(
       resolveAutomaticBackupMaxCount(
         undefined,
         UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT,
       ),
     ).toBe(0);
-    expect(resolveAutomaticBackupMaxCount(0)).toBe(0);
-    expect(resolveAutomaticBackupMaxCount(3)).toBe(3);
+    expect(
+      resolveAutomaticBackupMaxCount(0, DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT),
+    ).toBe(0);
+    expect(
+      resolveAutomaticBackupMaxCount(3, DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT),
+    ).toBe(3);
     expect(
       resolveAutomaticBackupMaxCount(5, UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT),
     ).toBe(5);
     expect(
       resolveAutomaticBackupMaxCount(3, UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT),
     ).toBe(3);
-    expect(resolveAutomaticBackupMaxCount(-1)).toBe(5);
+    expect(
+      resolveAutomaticBackupMaxCount(-1, DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT),
+    ).toBe(5);
     expect(
       resolveAutomaticBackupMaxCount(-1, UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT),
     ).toBe(0);
-    expect(resolveAutomaticBackupMaxCount(2.5)).toBe(5);
+    expect(
+      resolveAutomaticBackupMaxCount(2.5, DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT),
+    ).toBe(5);
     expect(
       resolveAutomaticBackupMaxCount(2.5, UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT),
     ).toBe(0);
-    expect(resolveAutomaticBackupMaxCount(Number.NaN)).toBe(5);
+    expect(
+      resolveAutomaticBackupMaxCount(
+        Number.NaN,
+        DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT,
+      ),
+    ).toBe(5);
     expect(
       resolveAutomaticBackupMaxCount(
         Number.NaN,
@@ -114,32 +131,26 @@ describe('automatic backup scheduling', () => {
   });
 
   it('defaults existing automatic backup setups to unlimited and new setups to 5', () => {
-    expect(hasExistingAutomaticBackupSetup()).toBe(false);
     expect(getDefaultAutomaticBackupMaxCount()).toBe(5);
-
-    expect(hasExistingAutomaticBackupSetup({})).toBe(false);
     expect(getDefaultAutomaticBackupMaxCount({})).toBe(5);
-
-    expect(
-      hasExistingAutomaticBackupSetup({ automaticBackupIntervalHours: 0 }),
-    ).toBe(false);
     expect(
       getDefaultAutomaticBackupMaxCount({ automaticBackupIntervalHours: 0 }),
     ).toBe(5);
-
     expect(
-      hasExistingAutomaticBackupSetup({ automaticBackupIntervalHours: 24 }),
-    ).toBe(true);
+      getDefaultAutomaticBackupMaxCount({
+        automaticBackupIntervalHours: 0,
+        lastAutomaticBackupAt: 0,
+      }),
+    ).toBe(5);
+    expect(
+      getDefaultAutomaticBackupMaxCount({
+        automaticBackupIntervalHours: 0,
+        lastAutomaticBackupAt: Number.NaN,
+      }),
+    ).toBe(5);
     expect(
       getDefaultAutomaticBackupMaxCount({ automaticBackupIntervalHours: 24 }),
     ).toBe(0);
-
-    expect(
-      hasExistingAutomaticBackupSetup({
-        automaticBackupIntervalHours: 0,
-        lastAutomaticBackupAt: 1700000000000,
-      }),
-    ).toBe(true);
     expect(
       getDefaultAutomaticBackupMaxCount({
         automaticBackupIntervalHours: 0,

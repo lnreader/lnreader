@@ -17,7 +17,7 @@ export const DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT: AutomaticBackupMaxCount = 5;
 export const UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT: AutomaticBackupMaxCount = 0;
 
 export type AutomaticBackupRetentionSettings = {
-  automaticBackupIntervalHours?: number;
+  automaticBackupIntervalHours?: AutomaticBackupInterval;
   automaticBackupMaxCount?: number;
   lastAutomaticBackupAt?: number;
 };
@@ -27,28 +27,24 @@ const isValidAutomaticBackupMaxCount = (
 ): maxCount is number =>
   typeof maxCount === 'number' && Number.isInteger(maxCount) && maxCount >= 0;
 
-export const hasExistingAutomaticBackupSetup = (
-  settings?: Pick<
-    AutomaticBackupRetentionSettings,
-    'automaticBackupIntervalHours' | 'lastAutomaticBackupAt'
-  >,
+const hasExistingAutomaticBackupSetup = (
+  settings?: AutomaticBackupRetentionSettings,
 ): boolean =>
   (settings?.automaticBackupIntervalHours ?? 0) > 0 ||
-  typeof settings?.lastAutomaticBackupAt === 'number';
+  (typeof settings?.lastAutomaticBackupAt === 'number' &&
+    Number.isFinite(settings.lastAutomaticBackupAt) &&
+    settings.lastAutomaticBackupAt > 0);
 
 export const getDefaultAutomaticBackupMaxCount = (
-  settings?: Pick<
-    AutomaticBackupRetentionSettings,
-    'automaticBackupIntervalHours' | 'lastAutomaticBackupAt'
-  >,
+  settings?: AutomaticBackupRetentionSettings,
 ): AutomaticBackupMaxCount =>
   hasExistingAutomaticBackupSetup(settings)
     ? UNLIMITED_AUTOMATIC_BACKUP_MAX_COUNT
     : DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT;
 
 export const resolveAutomaticBackupMaxCount = (
-  maxCount?: number,
-  defaultMaxCount: AutomaticBackupMaxCount = DEFAULT_AUTOMATIC_BACKUP_MAX_COUNT,
+  maxCount: number | undefined,
+  defaultMaxCount: AutomaticBackupMaxCount,
 ): number =>
   isValidAutomaticBackupMaxCount(maxCount) ? maxCount : defaultMaxCount;
 
