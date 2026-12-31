@@ -109,6 +109,20 @@ describe('updateLibrary', () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
+  it('waits only in the worker that takes the last source', async () => {
+    mockedGetLibraryNovels.mockResolvedValue([
+      novel(1, 'source-a', 'A One'),
+      novel(2, 'source-b', 'B One'),
+      novel(3, 'source-c', 'C One'),
+      novel(4, 'source-d', 'D One'),
+    ]);
+
+    await updateLibrary({}, jest.fn(), jest.fn());
+
+    expect(mockedUpdateNovel).toHaveBeenCalledTimes(4);
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
   it('updates at most three different sources while keeping each source sequential', async () => {
     const novels = [
       novel(1, 'source-a', 'A One'),

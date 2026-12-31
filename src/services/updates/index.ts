@@ -139,7 +139,6 @@ const updateLibrary = async (
       const sourceQueues = groupNovelsByPlugin(libraryNovels);
       const activeNovels = new Map<string, string>();
       let completedNovels = 0;
-      let nextSourceQueue = 0;
       let reportedNovels = -1;
 
       const publishProgress = () => {
@@ -159,6 +158,7 @@ const updateLibrary = async (
       };
 
       const updateSourceQueue = async (sourceQueue: DBNovelInfo[]) => {
+        let nextQueue: DBNovelInfo[] | undefined;
         for (const [index, novel] of sourceQueue.entries()) {
           activeNovels.set(novel.pluginId, novel.name);
           publishProgress();
@@ -172,9 +172,12 @@ const updateLibrary = async (
                 (error instanceof Error ? error.message : String(error)),
             );
           } finally {
-            const hasNextCheck =
-              index + 1 < sourceQueue.length ||
-              nextSourceQueue < sourceQueues.length;
+            const isLastInQueue = index === sourceQueue.length - 1;
+            if (isLastInQueue) {
+              // Take the next source before the wait, so only one worker waits for it.
+              nextQueue = sourceQueues.shift();
+            }
+            const hasNextCheck = !isLastInQueue || nextQueue !== undefined;
             if (hasNextCheck) {
               await sleep(1000);
             }
@@ -183,13 +186,13 @@ const updateLibrary = async (
             publishProgress();
           }
         }
+        return nextQueue;
       };
 
       const updateNextSource = async () => {
-        while (nextSourceQueue < sourceQueues.length) {
-          const sourceQueue = sourceQueues[nextSourceQueue];
-          nextSourceQueue += 1;
-          await updateSourceQueue(sourceQueue);
+        let sourceQueue = sourceQueues.shift();
+        while (sourceQueue) {
+          sourceQueue = await updateSourceQueue(sourceQueue);
         }
       };
 
