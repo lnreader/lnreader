@@ -111,7 +111,7 @@ const mockGetLastReadChapterSync =
   getLastReadChapterSync as jest.MockedFunction<typeof getLastReadChapterSync>;
 
 const setupDbFirstSuccess = () => {
-  mockGetCustomPages.mockReturnValue([]);
+  mockGetCustomPages.mockReturnValue([{ page: '1' }]);
   mockGetNovelById.mockReturnValue(mockNovel);
   mockGetNovelByPath.mockReturnValue(mockNovel);
   mockGetChapterCount.mockResolvedValue(mockChapters.length);

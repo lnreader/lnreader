@@ -59,6 +59,12 @@ export const insertChapters = async (
     page?: string;
     touchUpdatedTime?: boolean;
     preferNullReleaseTime?: boolean;
+    /**
+     * The last read chapter as saved outside the database. It is written with
+     * the chapters: once they are stored, the app trusts their reading state,
+     * so a separate write that never ran would lose the reader's place.
+     */
+    lastRead?: ChapterInfo;
   },
 ): Promise<void> => {
   if (!chapters?.length) {
@@ -134,7 +140,8 @@ export const insertChapters = async (
   // An empty incoming releaseTime keeps the stored one (best-effort dates).
   const releaseTimeSql = sql`COALESCE(NULLIF(excluded.releaseTime, ''), ${chapterSchema.releaseTime})`;
 
-  await dbManager.batch(rows, (tx, ph) =>
+  type Batch = Parameters<typeof dbManager.batch<(typeof rows)[number]>>;
+  const upsertChapter: Batch[1] = (tx, ph) =>
     tx
       .insert(chapterSchema)
       .values({
@@ -169,8 +176,29 @@ export const insertChapters = async (
           AND ${chapterSchema.scanlator} IS excluded.scanlator
         )`,
       })
-      .prepare(),
-  );
+      .prepare();
+
+  const lastRead = options?.lastRead;
+  const restoreLastRead: Batch[2] =
+    lastRead &&
+    (tx =>
+      tx
+        .update(chapterSchema)
+        .set({
+          bookmark: lastRead.bookmark,
+          unread: lastRead.unread,
+          readTime: lastRead.readTime,
+          progress: lastRead.progress ?? null,
+          timeSpent: lastRead.timeSpent,
+        })
+        .where(
+          and(
+            eq(chapterSchema.novelId, novelId),
+            eq(chapterSchema.path, lastRead.path),
+          ),
+        ));
+
+  await dbManager.batch(rows, upsertChapter, restoreLastRead);
 };
 
 export const markChapterRead = async (chapterId: number): Promise<void> => {

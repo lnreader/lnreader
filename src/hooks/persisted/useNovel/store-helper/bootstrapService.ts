@@ -20,12 +20,15 @@ import {
   getNovelById as defaultGetNovelById,
   getNovelByPath as defaultGetNovelByPath,
   insertNovelAndChapters as defaultInsertNovelAndChapters,
+  updateNovelTotalPages as defaultUpdateNovelTotalPages,
 } from '@database/queries/NovelQueries';
 import { ChapterInfo, NovelInfo } from '@database/types';
 import {
   fetchNovel as defaultFetchNovel,
   fetchPage as defaultFetchPage,
+  isUnpagedSource as defaultIsUnpagedSource,
 } from '@services/plugin/fetch';
+import { ChapterItem } from '@plugins/types';
 import { BatchInfo } from '../types';
 
 export interface ChapterLoadResult {
@@ -95,7 +98,9 @@ const defaultBootstrapServiceDependencies = {
   getPageChaptersBatched: defaultGetPageChaptersBatched,
   getNovelChaptersSync: defaultGetNovelChaptersSync,
   fetchPage: defaultFetchPage,
+  isUnpagedSource: defaultIsUnpagedSource,
   insertChapters: defaultInsertChapters,
+  updateNovelTotalPages: defaultUpdateNovelTotalPages,
   getPageChapters: defaultGetPageChapters,
   getFirstUnreadChapter: defaultGetFirstUnreadChapter,
   getChapterByPathSync: defaultGetChapterByPathSync,
@@ -112,6 +117,9 @@ export const createBootstrapService = (
     ...defaultBootstrapServiceDependencies,
     ...dependencies,
   };
+
+  const hasStoredChapters = (novelId: number) =>
+    deps.getCustomPages(novelId).length > 0;
 
   const calculatePages = (tmpNovel: NovelInfo): string[] => {
     let tmpPages: string[];
@@ -159,6 +167,11 @@ export const createBootstrapService = (
           lastReadChanged: hasLastReadChanged(currentLastRead, matched),
         };
       }
+      // The source can return an empty list by mistake, so having no chapters
+      // is no reason to forget the reader's place.
+      if (!hasStoredChapters(novelId)) {
+        return { lastRead: currentLastRead, lastReadChanged: false };
+      }
       const fallback = deps.getLastReadChapterSync(novelId);
       return {
         lastRead: fallback,
@@ -179,22 +192,49 @@ export const createBootstrapService = (
     };
   };
 
+  // Chapters fetched again start unread, while the last read one still has its
+  // reading state saved outside the database. Stored chapters keep their own.
+  const insertMissingChapters = (
+    novelId: number,
+    chapters: ChapterItem[],
+    lastRead: ChapterInfo | undefined,
+  ) =>
+    deps.insertChapters(novelId, chapters, {
+      lastRead:
+        lastRead?.path && !hasStoredChapters(novelId) ? lastRead : undefined,
+    });
+
   const resolveNovel = async (
+    storedNovel: NovelInfo | undefined,
     novelPath: string,
     pluginId: string,
+    lastRead: ChapterInfo | undefined,
   ): Promise<NovelInfo | undefined> => {
-    let tmpNovel = deps.getNovelByPath(novelPath, pluginId);
-    if (!tmpNovel) {
-      const sourceNovel = await deps.fetchNovel(pluginId, novelPath);
-      await deps.insertNovelAndChapters(pluginId, sourceNovel);
-      tmpNovel = deps.getNovelByPath(novelPath, pluginId);
-
-      if (!tmpNovel) {
-        return;
-      }
+    if (storedNovel && hasStoredChapters(storedNovel.id)) {
+      return storedNovel;
     }
 
-    return tmpNovel;
+    const sourceNovel = await deps.fetchNovel(pluginId, novelPath);
+    if (storedNovel) {
+      // A novel and its chapters are saved in separate transactions, so a
+      // failed save can leave the novel alone. Add only the chapters: the
+      // stored details may hold the reader's own edits. The page count goes
+      // first, because a novel that has chapters is not fetched again.
+      if (sourceNovel.totalPages) {
+        await deps.updateNovelTotalPages(
+          storedNovel.id,
+          sourceNovel.totalPages,
+        );
+      }
+      await insertMissingChapters(
+        storedNovel.id,
+        sourceNovel.chapters,
+        lastRead,
+      );
+    } else {
+      await deps.insertNovelAndChapters(pluginId, sourceNovel);
+    }
+    return deps.getNovelByPath(novelPath, pluginId);
   };
 
   const getChaptersForPage = async ({
@@ -206,6 +246,7 @@ export const createBootstrapService = (
     settingsSort,
     settingsFilter,
     excludedScanlators,
+    lastRead,
   }: {
     novel: NovelInfo;
     novelPath: string;
@@ -215,6 +256,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     excludedScanlators?: string[];
+    lastRead?: ChapterInfo;
   }): Promise<ChapterLoadResult> => {
     const page = pages[pageIndex] ?? pages[0] ?? '1';
     let newChapters: ChapterInfo[] = [];
@@ -235,7 +277,10 @@ export const createBootstrapService = (
           0,
           excludedScanlators,
         )) || [];
-    } else if (settingsFilter.length === 0) {
+    } else if (
+      (settingsFilter.length === 0 || !hasStoredChapters(novel.id)) &&
+      !deps.isUnpagedSource(pluginId)
+    ) {
       const sourcePage = await deps.fetchPage(pluginId, novelPath, page);
       const sourceChapters = sourcePage.chapters.map(ch => {
         return {
@@ -243,7 +288,7 @@ export const createBootstrapService = (
           page,
         };
       });
-      await deps.insertChapters(novel.id, sourceChapters);
+      await insertMissingChapters(novel.id, sourceChapters, lastRead);
       newChapters = await deps.getPageChapters(
         novel.id,
         settingsSort,
@@ -444,8 +489,16 @@ export const createBootstrapService = (
 
     const bootstrapPromise = (async () => {
       try {
-        const resolvedNovel =
-          novel ?? (await resolveNovel(novelPath, pluginId));
+        const storedNovel =
+          novel && hasStoredChapters(novel.id)
+            ? novel
+            : deps.getNovelByPath(novelPath, pluginId);
+        const resolvedNovel = await resolveNovel(
+          storedNovel,
+          novelPath,
+          pluginId,
+          lastRead,
+        );
         if (!resolvedNovel) {
           return {
             ok: false,
@@ -464,6 +517,7 @@ export const createBootstrapService = (
           settingsSort,
           settingsFilter,
           excludedScanlators,
+          lastRead: storedNovel && lastRead,
         });
 
         const scanlators = deps.getNovelScanlatorsSync(resolvedNovel.id);
@@ -536,7 +590,10 @@ export const createBootstrapService = (
               settingsFilter,
               excludedScanlators,
             );
-      if (chapterCount === 0 && settingsFilter.length === 0) {
+      if (
+        chapterCount === 0 &&
+        (settingsFilter.length === 0 || !hasStoredChapters(novel.id))
+      ) {
         return {
           ok: false,
           reason: 'missing-chapters',

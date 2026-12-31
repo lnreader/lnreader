@@ -23,6 +23,9 @@ export interface IDbManager {
   /**
    * Efficiently executes a Drizzle query for multiple data rows using
    * op-sqlite executeBatch under the hood.
+   *
+   * `then` builds one more statement for the same transaction, so either both
+   * are saved or neither is. It is skipped when there are no rows.
    */
   batch<T extends Record<string, unknown>>(
     data: T[],
@@ -30,6 +33,9 @@ export interface IDbManager {
       tx: TransactionParameter,
       ph: (arg: Extract<keyof T, string>) => Placeholder,
     ) => SQLitePreparedQuery<any>,
+    then?: (tx: Parameters<typeof fn>[0]) => {
+      toSQL(): { sql: string; params: unknown[] };
+    },
   ): Promise<void>;
 
   /**

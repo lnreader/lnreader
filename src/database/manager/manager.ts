@@ -98,6 +98,9 @@ class DbManager implements IDbManager {
       tx: TransactionParameter,
       ph: (arg: Extract<keyof T, string>) => Placeholder,
     ) => SQLitePreparedQuery<any>,
+    then?: (tx: Parameters<typeof fn>[0]) => {
+      toSQL(): { sql: string; params: unknown[] };
+    },
   ) {
     if (!data.length) {
       return;
@@ -113,6 +116,10 @@ class DbManager implements IDbManager {
       ) as Scalar[];
     });
     const commands: SQLBatchTuple[] = [[query.sql, params]];
+    if (then) {
+      const last = then(this.db as unknown as Parameters<typeof fn>[0]).toSQL();
+      commands.push([last.sql, last.params as Scalar[]]);
+    }
 
     await this.queue.enqueue({
       id: 'write',
