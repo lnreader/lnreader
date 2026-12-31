@@ -21,7 +21,7 @@ export default function useDownload() {
     });
   const downloadChapters = (
     novel: NovelInfo,
-    chapters: Pick<ChapterInfo, 'id' | 'name'>[],
+    chapters: Pick<ChapterInfo, 'id' | 'name' | 'page' | 'position'>[],
   ) =>
     backgroundTasks.enqueue({
       name: 'DOWNLOAD_CHAPTER',
@@ -29,10 +29,16 @@ export default function useDownload() {
         novelName: novel.name,
         novelId: novel.id,
         pluginId: novel.pluginId,
-        chapters: chapters.map(chapter => ({
-          chapterId: chapter.id,
-          chapterName: chapter.name,
-        })),
+        chapters: [...chapters]
+          .sort(
+            (a, b) =>
+              Number(a.page) - Number(b.page) ||
+              (a.position ?? 0) - (b.position ?? 0),
+          )
+          .map(chapter => ({
+            chapterId: chapter.id,
+            chapterName: chapter.name,
+          })),
       },
     });
   const resumeDownload = () => backgroundTasks.resumeAll();
