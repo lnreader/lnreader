@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import WebView, {
   WebViewMessageEvent,
   WebViewNavigation,
@@ -86,14 +86,37 @@ const buildExtractorScript = (req: HiddenWebviewRequest): string => {
   `;
 };
 
+// IntersectionObserver-virtualized SPAs unmount chapter content in a 1x1 WebView viewport.
+const MIN_HIDDEN_VIEWPORT_WIDTH = 390;
+const MIN_HIDDEN_VIEWPORT_HEIGHT = 844;
+
 const HiddenWebViewHost = () => {
   const [activeRequest, setActiveRequest] =
     useState<HiddenWebviewRequest | null>(null);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const webViewRef = useRef<WebView<object> | null>(null);
   const topFrameUrlRef = useRef<string | null>(null);
   /** An HTTP error held back until the page shows whether it is a site check. */
   const heldHttpErrorRef = useRef<{ id: number; error: Error } | null>(null);
   const defaultUserAgent = useMemo(() => getUserAgent(), []);
+  const containerStyle = useMemo(() => {
+    const safeWidth = Number.isFinite(windowWidth)
+      ? Math.round(windowWidth)
+      : 0;
+    const safeHeight = Number.isFinite(windowHeight)
+      ? Math.round(windowHeight)
+      : 0;
+    const width = Math.max(MIN_HIDDEN_VIEWPORT_WIDTH, safeWidth);
+    const height = Math.max(MIN_HIDDEN_VIEWPORT_HEIGHT, safeHeight);
+    return [
+      styles.hiddenContainer,
+      {
+        width,
+        height,
+        left: -(width + 100),
+      },
+    ];
+  }, [windowWidth, windowHeight]);
 
   useEffect(() => {
     return subscribeHiddenWebview(req => {
@@ -263,7 +286,12 @@ const HiddenWebViewHost = () => {
   }
 
   return (
-    <View style={styles.hiddenContainer} pointerEvents="none">
+    <View
+      style={containerStyle}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden={true}
+    >
       <WebView<object>
         key={activeRequest.id}
         ref={webViewRef}
@@ -289,12 +317,9 @@ export default HiddenWebViewHost;
 
 const styles = StyleSheet.create({
   hiddenContainer: {
-    height: 1,
-    left: -10,
     opacity: 0,
     overflow: 'hidden',
     position: 'absolute',
-    top: -10,
-    width: 1,
+    top: 0,
   },
 });
