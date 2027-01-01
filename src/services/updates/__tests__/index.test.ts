@@ -8,6 +8,7 @@ import { reportLibraryUpdateProgress, syncWidgets } from '@services/widgets';
 import { updateNovel } from '../LibraryUpdateQueries';
 import { updateLibrary } from '../index';
 import { showToast } from '@utils/showToast';
+import { sleep } from '@utils/sleep';
 import { startOfLocalDay, toLocalDay } from '../releaseSchedule';
 
 jest.mock('@database/queries/LibraryQueries', () => ({
@@ -65,6 +66,61 @@ describe('updateLibrary', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedGetMMKVObject.mockReturnValue({});
+  });
+
+  it('waits before checking the next novel when a source check fails', async () => {
+    mockedGetLibraryNovels.mockResolvedValue([
+      novel(1, 'source-a', 'A One'),
+      novel(2, 'source-a', 'A Two'),
+    ]);
+    mockedUpdateNovel
+      .mockRejectedValueOnce(new Error('Source refused'))
+      .mockResolvedValueOnce(undefined);
+    let releaseWait = () => {};
+    jest.mocked(sleep).mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          releaseWait = resolve;
+        }),
+    );
+
+    const update = updateLibrary({}, jest.fn(), jest.fn());
+    await flushPromises();
+
+    expect(showToast).toHaveBeenCalledWith('A One: Source refused');
+    expect(sleep).toHaveBeenCalledWith(1000);
+    expect(mockedUpdateNovel).toHaveBeenCalledTimes(1);
+
+    releaseWait();
+    await update;
+    expect(mockedUpdateNovel).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['succeeds', () => Promise.resolve()],
+    ['fails', () => Promise.reject(new Error('Source refused'))],
+  ])('finishes without a wait when the last check %s', async (_, check) => {
+    mockedGetLibraryNovels.mockResolvedValue([novel(1, 'source-a', 'A One')]);
+    mockedUpdateNovel.mockImplementationOnce(check);
+
+    await updateLibrary({}, jest.fn(), jest.fn());
+
+    expect(mockedUpdateNovel).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('waits only in the worker that takes the last source', async () => {
+    mockedGetLibraryNovels.mockResolvedValue([
+      novel(1, 'source-a', 'A One'),
+      novel(2, 'source-b', 'B One'),
+      novel(3, 'source-c', 'C One'),
+      novel(4, 'source-d', 'D One'),
+    ]);
+
+    await updateLibrary({}, jest.fn(), jest.fn());
+
+    expect(mockedUpdateNovel).toHaveBeenCalledTimes(4);
+    expect(sleep).toHaveBeenCalledTimes(1);
   });
 
   it('updates at most three different sources while keeping each source sequential', async () => {
