@@ -36,6 +36,49 @@ const listeners = new Set<Listener>();
 const pendingByOrigin = new Map<string, Promise<boolean>>();
 const declinedUntil = new Map<string, number>();
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const suppressedPlugins = new Map<string, number>();
+const interactivePlugins = new Map<string, number>();
+
+const decrementPluginCounter = (
+  counts: Map<string, number>,
+  pluginId: string,
+) => {
+  const count = (counts.get(pluginId) ?? 0) - 1;
+  if (count > 0) {
+    counts.set(pluginId, count);
+  } else {
+    counts.delete(pluginId);
+  }
+};
+
+export const isPluginSiteCheckSuppressed = (pluginId?: string): boolean =>
+  pluginId !== undefined &&
+  (suppressedPlugins.get(pluginId) ?? 0) > 0 &&
+  (interactivePlugins.get(pluginId) ?? 0) === 0;
+
+export const suppressSiteCheckForPlugin = (pluginId: string): (() => void) => {
+  suppressedPlugins.set(pluginId, (suppressedPlugins.get(pluginId) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    decrementPluginCounter(suppressedPlugins, pluginId);
+  };
+};
+
+export const withInteractiveSiteCheck = async <T>(
+  pluginId: string,
+  task: () => Promise<T>,
+): Promise<T> => {
+  interactivePlugins.set(pluginId, (interactivePlugins.get(pluginId) ?? 0) + 1);
+  try {
+    return await task();
+  } finally {
+    decrementPluginCounter(interactivePlugins, pluginId);
+  }
+};
 
 const toPublic = (entry: Entry | null): ChallengeVerificationRequest | null =>
   entry
@@ -142,10 +185,12 @@ const originOf = (url: string): string | undefined => {
 export const requestChallengeVerification = (
   url: string,
   userAgent?: string,
+  pluginId?: string,
 ): Promise<boolean> => {
   const origin = originOf(url);
   if (
     !origin ||
+    isPluginSiteCheckSuppressed(pluginId) ||
     !getSiteCheckPromptEnabled() ||
     listeners.size === 0 ||
     AppState.currentState !== 'active' ||
@@ -222,5 +267,7 @@ export const resetChallengeVerificationForTests = () => {
   listeners.clear();
   pendingByOrigin.clear();
   declinedUntil.clear();
+  suppressedPlugins.clear();
+  interactivePlugins.clear();
   nextId = 1;
 };

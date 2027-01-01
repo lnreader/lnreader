@@ -85,6 +85,7 @@ const SettingsLibraryScreen = ({ navigation }: LibrarySettingsScreenProps) => {
     defaultChapterSort,
     downloadNewChapters,
     refreshNovelMetadata,
+    refreshNovelOnOpen = false,
     setAppSettings,
     smartUpdateSkipCompleted = false,
     smartUpdateSkipUnstarted = false,
@@ -331,6 +332,17 @@ const SettingsLibraryScreen = ({ navigation }: LibrarySettingsScreenProps) => {
             value={updateLibraryOnLaunch}
             onPress={() =>
               setAppSettings({ updateLibraryOnLaunch: !updateLibraryOnLaunch })
+            }
+            theme={theme}
+          />
+          <SettingSwitch
+            label={getString('generalSettingsScreen.refreshNovelOnOpen')}
+            description={getString(
+              'generalSettingsScreen.refreshNovelOnOpenDesc',
+            )}
+            value={refreshNovelOnOpen}
+            onPress={() =>
+              setAppSettings({ refreshNovelOnOpen: !refreshNovelOnOpen })
             }
             theme={theme}
           />

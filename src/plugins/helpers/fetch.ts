@@ -3,11 +3,12 @@ import NativeFile from '@modules/native-file';
 import { parse as parseProto } from 'protobufjs';
 import {
   isChallengeResponse,
+  isPluginSiteCheckSuppressed,
   noteSiteCheckDidNotHelp,
   requestChallengeVerification,
 } from './challengeVerification';
 
-type FetchInit = {
+export type FetchInit = {
   headers?: Record<string, string> | Headers;
   method?: string;
   body?: FormData | string;
@@ -69,9 +70,13 @@ const headerValue = (
 const fetchPassingSiteCheck = async (
   url: string,
   init: FetchInit,
+  pluginId?: string,
 ): Promise<Response> => {
   const res = await fetch(url, init);
-  if (!(await isChallengeResponse(res))) {
+  if (
+    isPluginSiteCheckSuppressed(pluginId) ||
+    !(await isChallengeResponse(res))
+  ) {
     return res;
   }
   // The check is on the page the request ended on: after a redirect (to
@@ -80,6 +85,7 @@ const fetchPassingSiteCheck = async (
   const passed = await requestChallengeVerification(
     checked,
     headerValue(init.headers, 'User-Agent'),
+    pluginId,
   );
   if (!passed) {
     return res;
@@ -94,9 +100,10 @@ const fetchPassingSiteCheck = async (
 export const fetchApi = async (
   url: string,
   init?: FetchInit,
+  pluginId?: string,
 ): Promise<Response> => {
   init = makeInit(init);
-  return await fetchPassingSiteCheck(url, init);
+  return await fetchPassingSiteCheck(url, init, pluginId);
 };
 
 const FILE_READER_PREFIX_LENGTH = 'data:application/octet-stream;base64,'
@@ -128,10 +135,11 @@ export const fetchText = async (
   url: string,
   init?: FetchInit,
   encoding?: string,
+  pluginId?: string,
 ): Promise<string> => {
   init = makeInit(init);
   try {
-    const res = await fetchPassingSiteCheck(url, init);
+    const res = await fetchPassingSiteCheck(url, init, pluginId);
     if (!res.ok) {
       throw new Error();
     }

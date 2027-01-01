@@ -21,6 +21,10 @@ jest.mock('@hooks/persisted', () => ({
     defaultChapterSort: 'positionAsc',
     downloadNewChapters: false,
     refreshNovelMetadata: false,
+    refreshNovelOnOpen: false,
+  }),
+  useLibrarySettings: () => ({
+    downloadedOnlyMode: false,
   }),
   useTheme: () => ({
     primary: '#111',

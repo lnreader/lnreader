@@ -458,6 +458,8 @@ export interface StringMap {
   'generalSettingsScreen.novelSort': 'string';
   'generalSettingsScreen.refreshMetadata': 'string';
   'generalSettingsScreen.refreshMetadataDescription': 'string';
+  'generalSettingsScreen.refreshNovelOnOpen': 'string';
+  'generalSettingsScreen.refreshNovelOnOpenDesc': 'string';
   'generalSettingsScreen.smartUpdate': 'string';
   'generalSettingsScreen.smartUpdateSkipCompleted': 'string';
   'generalSettingsScreen.smartUpdateSkipNotDue': 'string';

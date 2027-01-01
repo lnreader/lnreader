@@ -23,7 +23,14 @@ import {
 } from './helpers/storage';
 import { NovelStatus, Plugin, PluginItem } from './types';
 import { defaultCover } from './helpers/constants';
-import { downloadFile, fetchApi, fetchProto, fetchText } from './helpers/fetch';
+import {
+  downloadFile,
+  fetchApi,
+  FetchInit,
+  fetchProto,
+  fetchText,
+} from './helpers/fetch';
+import { withInteractiveSiteCheck } from './helpers/challengeVerification';
 import {
   fetchViaWebviewForSite,
   HiddenWebviewFetchOptions,
@@ -75,15 +82,17 @@ const initPlugin = (pluginId: string, rawCode: string) => {
       }
       if (packageName === '@libs/fetch') {
         return {
-          fetchApi,
-          fetchText,
+          fetchApi: (url: string, init?: FetchInit) =>
+            fetchApi(url, init, pluginId),
+          fetchText: (url: string, init?: FetchInit, encoding?: string) =>
+            fetchText(url, init, encoding, pluginId),
           fetchProto,
           fetchViaWebview: (
             url: string,
             options?: HiddenWebviewFetchOptions,
           ) => {
             const site = plugins[pluginId]?.site;
-            return fetchViaWebviewForSite(url, site, options);
+            return fetchViaWebviewForSite(url, site, options, pluginId);
           },
         };
       }
@@ -113,6 +122,19 @@ const initPlugin = (pluginId: string, rawCode: string) => {
       if (!hasUserAgent) {
         plugin.imageRequestInit.headers['User-Agent'] = getUserAgent();
       }
+    }
+
+    if (typeof plugin.popularNovels === 'function') {
+      const originalPopularNovels = plugin.popularNovels.bind(plugin);
+      plugin.popularNovels = (...args) =>
+        withInteractiveSiteCheck(pluginId, () =>
+          originalPopularNovels(...args),
+        );
+    }
+    if (typeof plugin.searchNovels === 'function') {
+      const originalSearchNovels = plugin.searchNovels.bind(plugin);
+      plugin.searchNovels = (...args) =>
+        withInteractiveSiteCheck(pluginId, () => originalSearchNovels(...args));
     }
 
     return plugin;

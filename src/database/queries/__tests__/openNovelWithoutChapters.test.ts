@@ -21,6 +21,14 @@ import type { ChapterItem } from '@plugins/types';
 jest.mock('@hooks/persisted/useSettings', () => ({
   getLibraryDefaultCategoryId: () => undefined,
 }));
+jest.mock('@services/updates/novelRefreshCooldown', () => ({
+  markNovelRefreshed: jest.fn(),
+}));
+jest.mock('@plugins/helpers/challengeVerification', () => ({
+  isPluginSiteCheckSuppressed: () => false,
+  withInteractiveSiteCheck: <T>(_pluginId: string, run: () => Promise<T>) =>
+    run(),
+}));
 jest.mock('@services/plugin/fetch', () =>
   jest.requireActual('@services/plugin/fetch'),
 );
