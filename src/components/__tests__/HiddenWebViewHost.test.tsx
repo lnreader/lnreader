@@ -14,18 +14,6 @@ type MockWebViewProps = {
 
 const mockWebView: { props?: MockWebViewProps } = {};
 
-const mockUseWindowDimensions = jest.fn(() => ({
-  width: 750,
-  height: 1334,
-  scale: 2,
-  fontScale: 1,
-}));
-
-jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
-  __esModule: true,
-  default: () => mockUseWindowDimensions(),
-}));
-
 const mockTheme = {
   primary: '#6750a4',
   onPrimary: '#ffffff',
@@ -148,21 +136,9 @@ const getHiddenContainer = () => {
 describe('HiddenWebViewHost', () => {
   beforeEach(() => {
     mockWebView.props = undefined;
-    mockUseWindowDimensions.mockReturnValue({
-      width: 750,
-      height: 1334,
-      scale: 2,
-      fontScale: 1,
-    });
   });
 
-  it('clamps small window dimensions to the 390x844 mobile viewport and hides from touch and accessibility', async () => {
-    mockUseWindowDimensions.mockReturnValue({
-      width: 320,
-      height: 568,
-      scale: 2,
-      fontScale: 1,
-    });
+  it('renders a fixed 390x844 off-screen mobile viewport hidden from touch and accessibility', async () => {
     render(<HiddenWebViewHost />);
 
     const url = 'https://fenrirealm.com/series/test/1';
@@ -174,6 +150,7 @@ describe('HiddenWebViewHost', () => {
     expect(flatStyle).toMatchObject({
       position: 'absolute',
       opacity: 0,
+      overflow: 'hidden',
       width: 390,
       height: 844,
       left: -490,
@@ -192,56 +169,6 @@ describe('HiddenWebViewHost', () => {
       '<html><body><p>Hello</p></body></html>',
     );
     await expect(pending).resolves.toMatchObject({ ok: true, title: 'Test' });
-  });
-
-  it('falls back to the 390x844 floor when window dimensions are non-finite', async () => {
-    mockUseWindowDimensions.mockReturnValue({
-      width: Number.NaN,
-      height: Number.POSITIVE_INFINITY,
-      scale: 1,
-      fontScale: 1,
-    });
-    render(<HiddenWebViewHost />);
-
-    const url = 'https://fenrirealm.com/series/test/non-finite';
-    const { pending, requestId } = openRequestWithId(url);
-    const container = getHiddenContainer();
-    const flatStyle = StyleSheet.flatten(container!.props.style);
-
-    expect(flatStyle).toMatchObject({
-      width: 390,
-      height: 844,
-      left: -490,
-      top: 0,
-    });
-
-    postResult(requestId, url, 'Test', '<html><body><p>OK</p></body></html>');
-    await expect(pending).resolves.toMatchObject({ ok: true });
-  });
-
-  it('scales to larger window dimensions', async () => {
-    mockUseWindowDimensions.mockReturnValue({
-      width: 750,
-      height: 1334,
-      scale: 2,
-      fontScale: 1,
-    });
-    render(<HiddenWebViewHost />);
-
-    const url = 'https://fenrirealm.com/series/test/large';
-    const { pending, requestId } = openRequestWithId(url);
-    const container = getHiddenContainer();
-    const flatStyle = StyleSheet.flatten(container!.props.style);
-
-    expect(flatStyle).toMatchObject({
-      width: 750,
-      height: 1334,
-      left: -850,
-      top: 0,
-    });
-
-    postResult(requestId, url, 'Large', '<html><body><p>OK</p></body></html>');
-    await expect(pending).resolves.toMatchObject({ ok: true, title: 'Large' });
   });
 
   it('resolves the pending request and unmounts the WebView on result message', async () => {

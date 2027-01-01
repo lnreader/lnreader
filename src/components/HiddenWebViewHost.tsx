@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import WebView, {
   WebViewMessageEvent,
   WebViewNavigation,
@@ -87,36 +87,20 @@ const buildExtractorScript = (req: HiddenWebviewRequest): string => {
 };
 
 // IntersectionObserver-virtualized SPAs unmount chapter content in a 1x1 WebView viewport.
-const MIN_HIDDEN_VIEWPORT_WIDTH = 390;
-const MIN_HIDDEN_VIEWPORT_HEIGHT = 844;
+// Keep a fixed mobile viewport so HiddenWebViewHost does not subscribe to window dimension
+// changes while idle or allocate oversized tablet/landscape off-screen WebView surfaces.
+const HIDDEN_VIEWPORT_WIDTH = 390;
+const HIDDEN_VIEWPORT_HEIGHT = 844;
+const HIDDEN_OFFSCREEN_OFFSET = HIDDEN_VIEWPORT_WIDTH + 100;
 
 const HiddenWebViewHost = () => {
   const [activeRequest, setActiveRequest] =
     useState<HiddenWebviewRequest | null>(null);
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const webViewRef = useRef<WebView<object> | null>(null);
   const topFrameUrlRef = useRef<string | null>(null);
   /** An HTTP error held back until the page shows whether it is a site check. */
   const heldHttpErrorRef = useRef<{ id: number; error: Error } | null>(null);
   const defaultUserAgent = useMemo(() => getUserAgent(), []);
-  const containerStyle = useMemo(() => {
-    const safeWidth = Number.isFinite(windowWidth)
-      ? Math.round(windowWidth)
-      : 0;
-    const safeHeight = Number.isFinite(windowHeight)
-      ? Math.round(windowHeight)
-      : 0;
-    const width = Math.max(MIN_HIDDEN_VIEWPORT_WIDTH, safeWidth);
-    const height = Math.max(MIN_HIDDEN_VIEWPORT_HEIGHT, safeHeight);
-    return [
-      styles.hiddenContainer,
-      {
-        width,
-        height,
-        left: -(width + 100),
-      },
-    ];
-  }, [windowWidth, windowHeight]);
 
   useEffect(() => {
     return subscribeHiddenWebview(req => {
@@ -287,7 +271,7 @@ const HiddenWebViewHost = () => {
 
   return (
     <View
-      style={containerStyle}
+      style={styles.hiddenContainer}
       pointerEvents="none"
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden={true}
@@ -317,9 +301,12 @@ export default HiddenWebViewHost;
 
 const styles = StyleSheet.create({
   hiddenContainer: {
+    height: HIDDEN_VIEWPORT_HEIGHT,
+    left: -HIDDEN_OFFSCREEN_OFFSET,
     opacity: 0,
     overflow: 'hidden',
     position: 'absolute',
     top: 0,
+    width: HIDDEN_VIEWPORT_WIDTH,
   },
 });
