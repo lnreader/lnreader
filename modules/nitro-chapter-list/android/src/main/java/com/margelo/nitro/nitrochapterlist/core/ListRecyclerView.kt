@@ -100,6 +100,10 @@ class ListRecyclerView(
     return metrics.scrollOffset(position, linearLayoutManager.getDecoratedTop(first), paddingTop)
   }
 
+  /** Top of the header, from the top of the list; see [ListMetrics.headerTop]. */
+  val headerTop: Int
+    get() = metrics.headerTop(computeVerticalScrollOffset(), paddingTop)
+
   /** First and last (partly) visible row indices, or -1 when none (the header doesn't count). */
   fun firstVisibleRow(): Int = metrics.rowIndex(linearLayoutManager.findFirstVisibleItemPosition())
 

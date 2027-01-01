@@ -40,6 +40,14 @@ class ListMetrics(var rowHeight: Int, private val headerHeightSource: () -> Int)
     paddingTop + itemStart(adapterPosition) - childTop
 
   /**
+   * Top of the header, from the top of the list, when scrolled to [offset] px.
+   * Out of view it stays right above the list, so scrolling through the rows
+   * doesn't change it.
+   */
+  fun headerTop(offset: Int, paddingTop: Int): Int =
+    if (headerCount == 0) 0 else (paddingTop - offset).coerceAtLeast(-headerHeight)
+
+  /**
    * Where `scrollToPositionWithOffset` must go to sit at [offset] px:
    * `[adapterPosition, offsetWithinItem]`, where the item's top ends up
    * `offsetWithinItem` px above the viewport's top.

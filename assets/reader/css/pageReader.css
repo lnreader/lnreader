@@ -8,6 +8,16 @@ body.page-reader {
   padding-bottom: 0;
 }
 
+/* Keeps a chapter's own `body` rules from pushing text under the footer.
+   `:where()` leaves Custom CSS for the chapter in charge. */
+:where(body.page-reader) > #LNReader-chapter {
+  min-height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 body.page-reader > #LNReader-chapter {
   height: calc(100% - var(--pageReader-footerHeight, 0px));
   column-width: calc(100vw - var(--readerSettings-padding) * 2);

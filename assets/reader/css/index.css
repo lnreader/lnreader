@@ -82,8 +82,12 @@ body {
   }
 }
 
+/* A chapter's own `body` rules apply here. A fixed height would let its text
+   run into the next chapter, and clipping would blank the pages of paged mode. */
 #LNReader-chapter,
 .LNReader-chapter-continued {
+  height: auto;
+  overflow: visible;
   padding-left: var(--readerSettings-padding);
   padding-right: var(--readerSettings-padding);
 }

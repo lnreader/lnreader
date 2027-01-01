@@ -1,4 +1,4 @@
-import { Ref } from 'react';
+import { Ref, useState } from 'react';
 import {
   ScrollView,
   View,
@@ -36,6 +36,10 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
   } = useChapterGeneralSettings();
 
   const { height: screenHeight } = useWindowDimensions();
+
+  // the inputs below are uncontrolled (defaultValue); a new key remounts them
+  // so they show the reset values
+  const [autoScrollInputsKey, setAutoScrollInputsKey] = useState(0);
 
   const areAutoScrollSettingsDefault =
     autoScrollInterval === 10 && autoScrollOffset === null;
@@ -192,6 +196,7 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
           <>
             <View style={styles.inputContainer}>
               <TextInput
+                key={`autoScrollInterval-${autoScrollInputsKey}`}
                 label={getString('readerSettings.autoScrollInterval')}
                 mode="outlined"
                 keyboardType="numeric"
@@ -209,6 +214,7 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
             </View>
             <View style={styles.inputContainer}>
               <TextInput
+                key={`autoScrollOffset-${autoScrollInputsKey}`}
                 label={getString('readerSettings.autoScrollOffset')}
                 mode="outlined"
                 keyboardType="numeric"
@@ -233,8 +239,13 @@ const NavigationTab = ({ scrollRef }: NavigationTabProps) => {
                   style={styles.button}
                   title={getString('common.reset')}
                   onPress={() => {
-                    setChapterGeneralSettings({ autoScrollInterval: 10 });
-                    setChapterGeneralSettings({ autoScrollOffset: null });
+                    // one update: two calls would each spread the same old
+                    // settings, and the second would restore the interval
+                    setChapterGeneralSettings({
+                      autoScrollInterval: 10,
+                      autoScrollOffset: null,
+                    });
+                    setAutoScrollInputsKey(k => k + 1);
                   }}
                 />
               </View>

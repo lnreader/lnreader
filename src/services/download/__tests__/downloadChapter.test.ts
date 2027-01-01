@@ -20,7 +20,21 @@ jest.mock('@database/queries/NovelQueries', () => ({
   getNovelById: () => ({ id: 1, pluginId: 'source' }),
 }));
 
-jest.mock('@database/db', () => ({ dbManager: { write: jest.fn() } }));
+const mockSaveDownloaded = jest.fn(async () => {});
+
+jest.mock('@database/db', () => {
+  const statement = {
+    update: () => statement,
+    set: () => statement,
+    where: () => statement,
+    run: () => mockSaveDownloaded(),
+  };
+  return {
+    dbManager: {
+      write: (fn: (tx: typeof statement) => Promise<void>) => fn(statement),
+    },
+  };
+});
 jest.mock('@hooks/persisted/useSettings', () => ({
   getChapterDownloadCooldownMs: jest.fn(() => 0),
 }));
@@ -73,6 +87,22 @@ describe('download warnings', () => {
     expect(NativeFile.writeFile).toHaveBeenCalledWith(
       expect.stringMatching(/\/4\/index\.html$/),
       expect.stringContaining('Chapter text'),
+    );
+  });
+
+  // Source: a download may count as done only once isDownloaded is stored.
+  it('counts a chapter whose downloaded flag cannot be saved as failed', async () => {
+    mockSaveDownloaded.mockRejectedValueOnce(
+      new Error('database or disk is full'),
+    );
+
+    await expect(
+      downloadChapters(batch, jest.fn(), {
+        postWarning: jest.fn(),
+        updateCheckpoint: jest.fn(),
+      }),
+    ).rejects.toThrow(
+      '1 of 4 chapters failed: Chapter 1: database or disk is full',
     );
   });
 
