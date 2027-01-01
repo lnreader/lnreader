@@ -86,6 +86,13 @@ const buildExtractorScript = (req: HiddenWebviewRequest): string => {
   `;
 };
 
+// IntersectionObserver-virtualized SPAs unmount chapter content in a 1x1 WebView viewport.
+// Keep a fixed mobile viewport so HiddenWebViewHost does not subscribe to window dimension
+// changes while idle or allocate oversized tablet/landscape off-screen WebView surfaces.
+const HIDDEN_VIEWPORT_WIDTH = 390;
+const HIDDEN_VIEWPORT_HEIGHT = 844;
+const HIDDEN_OFFSCREEN_OFFSET = HIDDEN_VIEWPORT_WIDTH + 100;
+
 const HiddenWebViewHost = () => {
   const [activeRequest, setActiveRequest] =
     useState<HiddenWebviewRequest | null>(null);
@@ -263,7 +270,12 @@ const HiddenWebViewHost = () => {
   }
 
   return (
-    <View style={styles.hiddenContainer} pointerEvents="none">
+    <View
+      style={styles.hiddenContainer}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden={true}
+    >
       <WebView<object>
         key={activeRequest.id}
         ref={webViewRef}
@@ -289,12 +301,12 @@ export default HiddenWebViewHost;
 
 const styles = StyleSheet.create({
   hiddenContainer: {
-    height: 1,
-    left: -10,
+    height: HIDDEN_VIEWPORT_HEIGHT,
+    left: -HIDDEN_OFFSCREEN_OFFSET,
     opacity: 0,
     overflow: 'hidden',
     position: 'absolute',
-    top: -10,
-    width: 1,
+    top: 0,
+    width: HIDDEN_VIEWPORT_WIDTH,
   },
 });
