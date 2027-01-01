@@ -4,7 +4,7 @@
     "discord": "ديس كورد",
     "github": "Arabic",
     "helpTranslate": "المساعدة في الترجَمة",
-    "plugins": "Plugins",
+    "plugins": "الإضافات",
     "version": "آلإصدار",
     "whatsNew": "ما الجديد"
   },
@@ -13,7 +13,7 @@
     "cachedNovelsDeletedToast": "تم حذف الروايات المخزنة مؤقتًا",
     "chapterInsertFailed": "فشل إدراج الفصل",
     "clearCachedNovels": "مسح الروايات المخزنة مؤقتا",
-    "clearCachedNovelsDesc": "Delete cached novels that aren't in your library",
+    "clearCachedNovelsDesc": "احذف الروايات المخزنة مؤقتًا و التي ليست موجودة في مكتبتك",
     "clearDatabaseWarning": "هل أنت متيقِّن؟ سيتم فقدان الفصول المقروءة والمُنزّلة، بالإضافة إلى تقدم الروايات غير المُدرجة في المكتبة.",
     "clearUpdatesMessage": "تمت إزالة التحديثات.",
     "clearUpdatesTab": "مسح علامة تبويب التحديثات",
