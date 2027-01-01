@@ -600,4 +600,42 @@ describe('useNovelRefresh', () => {
     expect(reloadNovel).toHaveBeenCalledWith({ silent: true });
     expect(refetchLibrary).toHaveBeenCalledTimes(1);
   });
+
+  it('upgrades downloadNewChapters when manual refresh coalesces onto a non-library background update', async () => {
+    let resolveUpdate!: () => void;
+    mockUpdateNovel.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() =>
+      useNovelRefresh({
+        novel: { ...novel, id: 103, inLibrary: false },
+        downloadNewChapters: true,
+        refreshNovelMetadata: false,
+        refreshNovelOnOpen: true,
+        enqueue,
+        reloadNovel,
+      }),
+    );
+
+    const sharedOptions = mockUpdateNovel.mock.calls[0][3];
+    expect(sharedOptions.downloadNewChapters).toBe(false);
+
+    act(() => {
+      void result.current.refresh();
+    });
+
+    expect(mockUpdateNovel).toHaveBeenCalledTimes(1);
+    expect(sharedOptions.manual).toBe(true);
+    expect(sharedOptions.skipSiteCheck).toBe(false);
+    expect(sharedOptions.downloadNewChapters).toBe(true);
+
+    await act(async () => {
+      resolveUpdate();
+      await flushPromises();
+    });
+  });
 });

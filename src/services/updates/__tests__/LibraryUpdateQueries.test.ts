@@ -278,4 +278,76 @@ describe('LibraryUpdateQueries.updateNovel', () => {
     expect(mockMarkNovelRefreshed).toHaveBeenCalledTimes(1);
     expect(mockMarkNovelRefreshed).toHaveBeenCalledWith('plugin-a', '/novel');
   });
+
+  it('enqueues deferred downloads if options.downloadNewChapters flips to true mid-flight', async () => {
+    const enqueue = jest.fn();
+    const newChapter = {
+      name: 'Ch 6',
+      path: '/ch/6',
+      releaseTime: '2026-01-01',
+    };
+    mockFetchNovel.mockResolvedValue({
+      id: undefined,
+      name: 'Novel',
+      path: '/novel',
+      chapters: [newChapter],
+    });
+    // First select returns no existing chapters; second select returns inserted row.
+    mockAll
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([{ id: 60, path: '/ch/6', name: 'Ch 6' }]);
+
+    const options: UpdateNovelOptions = {
+      manual: false,
+      downloadNewChapters: false,
+      enqueue,
+    };
+    let resolveSchedule!: () => void;
+    mockUpdateNovelSchedule.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveSchedule = resolve;
+        }),
+    );
+
+    const pending = updateNovel('plugin-a', '/novel', 1, options);
+
+    await new Promise(resolve => setImmediate(resolve));
+    expect(enqueue).not.toHaveBeenCalled();
+
+    options.manual = true;
+    options.downloadNewChapters = true;
+    resolveSchedule();
+    await pending;
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(enqueue).toHaveBeenCalledWith({
+      name: 'DOWNLOAD_CHAPTER',
+      data: {
+        novelName: 'Novel',
+        novelId: 1,
+        pluginId: 'plugin-a',
+        chapters: [{ chapterId: 60, chapterName: 'Ch 6' }],
+      },
+    });
+  });
+
+  it('does not enqueue downloads when options.downloadNewChapters stays false', async () => {
+    const enqueue = jest.fn();
+    mockFetchNovel.mockResolvedValue({
+      id: undefined,
+      name: 'Novel',
+      path: '/novel',
+      chapters: [{ name: 'Ch 6', path: '/ch/6', releaseTime: '2026-01-01' }],
+    });
+    mockAll.mockReturnValue([]);
+
+    await updateNovel('plugin-a', '/novel', 1, {
+      manual: false,
+      downloadNewChapters: false,
+      enqueue,
+    });
+
+    expect(enqueue).not.toHaveBeenCalled();
+  });
 });

@@ -83,6 +83,9 @@ export const useNovelRefresh = ({
         if (manual) {
           existing.options.manual = true;
           existing.options.skipSiteCheck = false;
+          if (downloadNewChapters) {
+            existing.options.downloadNewChapters = true;
+          }
         }
         return existing;
       }

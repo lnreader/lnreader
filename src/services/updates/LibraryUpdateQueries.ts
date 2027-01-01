@@ -64,6 +64,54 @@ const updateNovelMetadata = async (
   });
 };
 
+interface DeferredDownloads {
+  paths: string[];
+  namesByPath: Map<string, string>;
+}
+
+const enqueueChaptersByPaths = async (
+  pluginId: string,
+  novelName: string,
+  novelId: number,
+  paths: string[],
+  chapterNameByPath: Map<string, string>,
+  enqueue: BackgroundTaskEnqueuer,
+) => {
+  if (!paths.length) {
+    return;
+  }
+  const insertedNewChapters = await dbManager
+    .select({
+      id: chapterSchema.id,
+      path: chapterSchema.path,
+      name: chapterSchema.name,
+    })
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        inArray(chapterSchema.path, paths),
+      ),
+    )
+    .all();
+
+  if (insertedNewChapters.length) {
+    enqueue({
+      name: 'DOWNLOAD_CHAPTER',
+      data: {
+        novelName,
+        novelId,
+        pluginId,
+        chapters: insertedNewChapters.map(insertedChapter => ({
+          chapterId: insertedChapter.id,
+          chapterName:
+            chapterNameByPath.get(insertedChapter.path) || insertedChapter.name,
+        })),
+      },
+    });
+  }
+};
+
 /**
  * Update or insert chapters for a novel.
  * Distinguishes between new chapters (triggers download) and existing chapters (updates metadata).
@@ -77,6 +125,7 @@ const updateNovelChapters = async (
   downloadNewChapters?: boolean,
   page?: string,
   enqueue?: BackgroundTaskEnqueuer,
+  deferredDownloads?: DeferredDownloads,
 ): Promise<number> => {
   if (!chapters.length) {
     return 0;
@@ -108,44 +157,30 @@ const updateNovelChapters = async (
     touchUpdatedTime: true,
   });
 
-  if (downloadNewChapters && newPaths.length && enqueue) {
-    const insertedNewChapters = await dbManager
-      .select({
-        id: chapterSchema.id,
-        path: chapterSchema.path,
-        name: chapterSchema.name,
-      })
-      .from(chapterSchema)
-      .where(
-        and(
-          eq(chapterSchema.novelId, novelId),
-          inArray(chapterSchema.path, newPaths),
-        ),
-      )
-      .all();
-
+  if (newPaths.length && enqueue) {
     const chapterNameByPath = new Map(
       chapters.map((chapter, index) => [
         chapter.path,
         chapter.name || `Chapter ${index + 1}`,
       ]),
     );
-
-    if (insertedNewChapters.length) {
-      enqueue({
-        name: 'DOWNLOAD_CHAPTER',
-        data: {
-          novelName,
-          novelId,
-          pluginId,
-          chapters: insertedNewChapters.map(insertedChapter => ({
-            chapterId: insertedChapter.id,
-            chapterName:
-              chapterNameByPath.get(insertedChapter.path) ||
-              insertedChapter.name,
-          })),
-        },
-      });
+    if (downloadNewChapters) {
+      await enqueueChaptersByPaths(
+        pluginId,
+        novelName,
+        novelId,
+        newPaths,
+        chapterNameByPath,
+        enqueue,
+      );
+    } else if (deferredDownloads) {
+      for (const path of newPaths) {
+        deferredDownloads.paths.push(path);
+        const name = chapterNameByPath.get(path);
+        if (name) {
+          deferredDownloads.namesByPath.set(path, name);
+        }
+      }
     }
   }
 
@@ -190,13 +225,13 @@ const updateNovel = async (
   if (pluginId === LOCAL_PLUGIN_ID) {
     return;
   }
-  const { downloadNewChapters, refreshNovelMetadata, enqueue } = options;
+  // Read options.manual, options.skipSiteCheck, and options.downloadNewChapters
+  // dynamically so a coalesced manual refresh upgrades the in-flight update.
+  const { refreshNovelMetadata, enqueue } = options;
 
   const releaseSiteCheck = options.skipSiteCheck
     ? suppressSiteCheckForPlugin(pluginId)
     : undefined;
-  // Read options.skipSiteCheck dynamically so a coalesced manual refresh
-  // clears suppression for subsequent page fetches.
   const getFetchOptions = () =>
     options.skipSiteCheck ? { skipSiteCheck: true } : undefined;
 
@@ -205,6 +240,10 @@ const updateNovel = async (
     const { totalPages: oldTotalPages, totalChapters: oldTotalChapters } =
       await getStoredNovelCounts(novelId);
     let newChapters = 0;
+    const deferredDownloads: DeferredDownloads = {
+      paths: [],
+      namesByPath: new Map(),
+    };
 
     if (refreshNovelMetadata) {
       await updateNovelMetadata(pluginId, novelId, novel);
@@ -216,9 +255,10 @@ const updateNovel = async (
       novel.name,
       novelId,
       novel.chapters || [],
-      downloadNewChapters,
+      options.downloadNewChapters,
       undefined,
       enqueue,
+      deferredDownloads,
     );
 
     // For paged novels: re-fetch the last known page and fetch any new pages
@@ -240,9 +280,10 @@ const updateNovel = async (
               novel.name,
               novelId,
               sourcePage.chapters || [],
-              downloadNewChapters,
+              options.downloadNewChapters,
               String(oldTotalPages),
               enqueue,
+              deferredDownloads,
             );
           } catch {
             hasPageFetchError = true;
@@ -263,9 +304,10 @@ const updateNovel = async (
               novel.name,
               novelId,
               sourcePage.chapters || [],
-              downloadNewChapters,
+              options.downloadNewChapters,
               String(page),
               enqueue,
+              deferredDownloads,
             );
           } catch {
             hasPageFetchError = true;
@@ -288,6 +330,20 @@ const updateNovel = async (
         foundRelease: false,
         manual: true,
       });
+    }
+    if (
+      options.downloadNewChapters &&
+      deferredDownloads.paths.length &&
+      enqueue
+    ) {
+      await enqueueChaptersByPaths(
+        pluginId,
+        novel.name,
+        novelId,
+        deferredDownloads.paths,
+        deferredDownloads.namesByPath,
+        enqueue,
+      );
     }
     if (!hasPageFetchError) {
       markNovelRefreshed(pluginId, novelPath);
