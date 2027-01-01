@@ -6,9 +6,9 @@ import { downloadFile } from '@plugins/helpers/fetch';
 import type { BackgroundTaskEnqueuer } from '@services/backgroundTasks/contracts';
 import { dbManager } from '@database/db';
 import { novelSchema, chapterSchema } from '@database/schema';
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
-import { insertChapters } from '@database/queries/ChapterQueries';
+import { refreshChapterList } from '@database/queries/ChapterQueries';
 import { updateNovelTotalPages } from '@database/queries/NovelQueries';
 import { updateNovelSchedule } from './novelSchedule';
 
@@ -80,31 +80,7 @@ const updateNovelChapters = async (
     return 0;
   }
 
-  const incomingPaths = Array.from(
-    new Set(chapters.map(chapter => chapter.path)),
-  );
-  const existingChapters = incomingPaths.length
-    ? await dbManager
-        .select({ path: chapterSchema.path })
-        .from(chapterSchema)
-        .where(
-          and(
-            eq(chapterSchema.novelId, novelId),
-            inArray(chapterSchema.path, incomingPaths),
-          ),
-        )
-        .all()
-    : [];
-
-  const existingPathSet = new Set(
-    existingChapters.map(chapter => chapter.path),
-  );
-  const newPaths = incomingPaths.filter(path => !existingPathSet.has(path));
-
-  await insertChapters(novelId, chapters, {
-    page,
-    touchUpdatedTime: true,
-  });
+  const newPaths = await refreshChapterList(novelId, chapters, page);
 
   if (downloadNewChapters && newPaths.length && enqueue) {
     const insertedNewChapters = await dbManager
@@ -117,7 +93,10 @@ const updateNovelChapters = async (
       .where(
         and(
           eq(chapterSchema.novelId, novelId),
-          inArray(chapterSchema.path, newPaths),
+          inArray(
+            chapterSchema.path,
+            sql`(SELECT value FROM json_each(${JSON.stringify(newPaths)}))`,
+          ),
         ),
       )
       .all();

@@ -34,7 +34,10 @@ import {
 } from '@database/constants';
 import { chapterFilterToSQL, chapterOrderToSQL } from '@database/utils/parser';
 import { castInt } from '@database/manager/manager';
-import { createNovelTriggerQueryUpdate } from '@database/queryStrings/triggers';
+import {
+  createNovelTriggerQueryUpdate,
+  updateNovelChapterStatsById,
+} from '@database/queryStrings/triggers';
 
 const CHAPTER_ID_BATCH_SIZE = 500;
 const chunkChapterIds = (chapterIds: number[]) =>
@@ -49,31 +52,24 @@ const chunkChapterIds = (chapterIds: number[]) =>
 
 // #region Mutations
 
-/**
- * Insert or update chapters using Drizzle ORM
- */
-export const insertChapters = async (
+type InsertChaptersOptions = {
+  page?: string;
+  touchUpdatedTime?: boolean;
+  preferNullReleaseTime?: boolean;
+  /**
+   * The last read chapter as saved outside the database. It is written with
+   * the chapters: once they are stored, the app trusts their reading state,
+   * so a separate write that never ran would lose the reader's place.
+   */
+  lastRead?: ChapterInfo;
+};
+
+const toChapterRows = (
   novelId: number,
-  chapters?: ChapterItem[],
-  options?: {
-    page?: string;
-    touchUpdatedTime?: boolean;
-    preferNullReleaseTime?: boolean;
-    /**
-     * The last read chapter as saved outside the database. It is written with
-     * the chapters: once they are stored, the app trusts their reading state,
-     * so a separate write that never ran would lose the reader's place.
-     */
-    lastRead?: ChapterInfo;
-  },
-): Promise<void> => {
-  if (!chapters?.length) {
-    return;
-  }
-
-  const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
-
-  const rows = chapters.map((c, index) => {
+  chapters: ChapterItem[],
+  options?: InsertChaptersOptions,
+) =>
+  chapters.map((c, index) => {
     let scanlatorStr: string | null = null;
     if (c.scanlator) {
       scanlatorStr = Array.isArray(c.scanlator)
@@ -94,11 +90,168 @@ export const insertChapters = async (
     };
   });
 
+type ChapterWriteRow = ReturnType<typeof toChapterRows>[number];
+
+const chapterWrites = new Map<number, Promise<unknown>>();
+
+// The legacy save has several database tasks. Keep their order with a
+// refresh of the same novel, even when that refresh can use one transaction.
+const writeChapterList = async <T>(
+  novelId: number,
+  save: () => Promise<T>,
+): Promise<T> => {
+  const pending = (chapterWrites.get(novelId) ?? Promise.resolve()).then(
+    save,
+    save,
+  );
+  chapterWrites.set(novelId, pending);
+  try {
+    return await pending;
+  } finally {
+    if (chapterWrites.get(novelId) === pending) {
+      chapterWrites.delete(novelId);
+    }
+  }
+};
+
+// Only values with the same interpretation in a SQLite binding and JSON
+// take the merge path. The existing prepared-row path handles other inputs.
+const isComparableText = (value: unknown) =>
+  typeof value === 'string' && !/[\u0000\uD800-\uDFFF]/u.test(value);
+
+// One source listing as rows, so that the comparison and the write name its
+// columns the same way. The parameter is the JSON of the chapter rows.
+const chapterListing = `(
+  SELECT value ->> 'path' AS path, value ->> 'name' AS name,
+    value ->> 'releaseTime' AS releaseTime,
+    value ->> 'chapterNumber' AS chapterNumber, value ->> 'page' AS page,
+    value ->> 'position' AS position, value ->> 'scanlator' AS scanlator
+  FROM jsonb_each(?)
+) AS listing`;
+
+/** Apply one source listing and identify new paths in the same transaction. */
+const mergeChapterList = async (
+  novelId: number,
+  rows: ChapterWriteRow[],
+): Promise<string[] | null> => {
+  if (!Number.isSafeInteger(novelId) || rows.length < 2) {
+    return null;
+  }
+
+  if (
+    rows.some(
+      row =>
+        !isComparableText(row.path) ||
+        !isComparableText(row.name) ||
+        (row.releaseTime !== null && !isComparableText(row.releaseTime)) ||
+        !Number.isSafeInteger(row.chapterNumber) ||
+        !isComparableText(row.page) ||
+        (row.scanlator !== null && !isComparableText(row.scanlator)),
+    ) ||
+    new Set(rows.map(row => row.path)).size !== rows.length
+  ) {
+    return null;
+  }
+
+  let payload: string;
+  try {
+    payload = JSON.stringify(rows);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return null;
+    }
+    throw error;
+  }
+  return dbManager.writeRaw(async tx => {
+    const deltaResult = await tx.execute(
+      `SELECT listing.position, stored.id, stored.name IS NOT listing.name AS renamed
+       FROM ${chapterListing}
+       LEFT JOIN Chapter AS stored
+         ON stored.novelId = ? AND stored.path = listing.path
+       WHERE stored.id IS NULL OR NOT (
+         stored.name IS listing.name
+         AND stored.releaseTime IS COALESCE(NULLIF(listing.releaseTime, ''), stored.releaseTime)
+         AND stored.chapterNumber IS listing.chapterNumber
+         AND stored.page IS listing.page
+         AND stored.position IS listing.position
+         AND stored.scanlator IS listing.scanlator
+       )
+       ORDER BY listing.position`,
+      [payload, novelId],
+    );
+    const delta = deltaResult.rows.map(({ position, id, renamed }) => {
+      const chapter = typeof position === 'number' ? rows[position] : undefined;
+      if (
+        !chapter ||
+        (id !== null && typeof id !== 'number') ||
+        (renamed !== 0 && renamed !== 1)
+      ) {
+        throw new Error('Invalid chapter comparison result');
+      }
+      return { chapter, id, renamed };
+    });
+    if (!delta.length) {
+      return [];
+    }
+
+    const renamedIds = delta.flatMap(({ id, renamed }) =>
+      id !== null && renamed === 1 ? [id] : [],
+    );
+    // The trigger recounts the novel once per row, so replace it with one
+    // recount here, as withoutChapterUpdateTrigger does for its own transaction.
+    const recountOnce = renamedIds.length > 1;
+    if (recountOnce) {
+      await tx.execute('DROP TRIGGER IF EXISTS update_novel_stats_on_update');
+    }
+    for (const ids of chunkChapterIds(renamedIds)) {
+      await tx.execute(
+        `UPDATE Chapter SET updatedTime = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        ids,
+      );
+    }
+    if (recountOnce) {
+      await tx.execute(updateNovelChapterStatsById, [novelId]);
+      await tx.execute(createNovelTriggerQueryUpdate);
+    }
+
+    await tx.execute(
+      `INSERT INTO Chapter
+         (novelId, path, name, releaseTime, chapterNumber, page, position, scanlator, updatedTime)
+       SELECT ?, path, name, releaseTime, chapterNumber, page, position, scanlator,
+         strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       FROM ${chapterListing} WHERE true
+       ORDER BY position
+       ON CONFLICT (novelId, path) DO UPDATE SET
+         page = excluded.page, position = excluded.position, name = excluded.name,
+         releaseTime = COALESCE(NULLIF(excluded.releaseTime, ''), Chapter.releaseTime),
+         chapterNumber = excluded.chapterNumber, scanlator = excluded.scanlator`,
+      [
+        novelId,
+        delta.length === rows.length
+          ? payload
+          : JSON.stringify(delta.map(change => change.chapter)),
+      ],
+    );
+    return delta
+      .filter(change => change.id === null)
+      .map(change => change.chapter.path);
+  });
+};
+
+const saveChapterRows = async (
+  novelId: number,
+  rows: ChapterWriteRow[],
+  touchUpdatedTime = false,
+  lastRead?: ChapterInfo,
+): Promise<void> => {
+  const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
+
   // Existing chapters only reach the Updates tab when renamed (e.g. a plugin
   // drops its "🔒" locked marker once the chapter becomes free). Metadata
   // changes (release time, position, page, number) never touch updatedTime.
   let renamedPaths: string[] = [];
-  if (options?.touchUpdatedTime) {
+  if (touchUpdatedTime) {
     const storedNames = new Map(
       (
         await dbManager
@@ -117,23 +270,31 @@ export const insertChapters = async (
 
   // Mark renames before the upsert: if the process dies in between, the next
   // update still sees the old name and marks it again.
-  if (renamedPaths.length) {
-    await dbManager.write(async tx => {
+  if (renamedPaths.length > 1) {
+    await withoutChapterUpdateTrigger(async tx => {
       for (let i = 0; i < renamedPaths.length; i += CHAPTER_ID_BATCH_SIZE) {
-        await tx
-          .update(chapterSchema)
-          .set({ updatedTime: nowSql })
-          .where(
-            and(
-              eq(chapterSchema.novelId, novelId),
-              inArray(
-                chapterSchema.path,
-                renamedPaths.slice(i, i + CHAPTER_ID_BATCH_SIZE),
-              ),
-            ),
-          )
-          .run();
+        const paths = renamedPaths.slice(i, i + CHAPTER_ID_BATCH_SIZE);
+        await tx.execute(
+          `UPDATE Chapter
+           SET updatedTime = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           WHERE novelId = ? AND path IN (${paths.map(() => '?').join(', ')})`,
+          [novelId, ...paths],
+        );
       }
+      await tx.execute(updateNovelChapterStatsById, [novelId]);
+    });
+  } else if (renamedPaths.length) {
+    await dbManager.write(async tx => {
+      await tx
+        .update(chapterSchema)
+        .set({ updatedTime: nowSql })
+        .where(
+          and(
+            eq(chapterSchema.novelId, novelId),
+            eq(chapterSchema.path, renamedPaths[0]),
+          ),
+        )
+        .run();
     });
   }
 
@@ -153,7 +314,7 @@ export const insertChapters = async (
         page: ph('page'),
         position: ph('position'),
         scanlator: ph('scanlator'),
-        ...(options?.touchUpdatedTime ? { updatedTime: nowSql } : {}),
+        ...(touchUpdatedTime ? { updatedTime: nowSql } : {}),
       })
       .onConflictDoUpdate({
         target: [chapterSchema.novelId, chapterSchema.path],
@@ -178,7 +339,6 @@ export const insertChapters = async (
       })
       .prepare();
 
-  const lastRead = options?.lastRead;
   const restoreLastRead: Batch[2] =
     lastRead &&
     (tx =>
@@ -199,6 +359,63 @@ export const insertChapters = async (
         ));
 
   await dbManager.batch(rows, upsertChapter, restoreLastRead);
+};
+
+/** Insert or update chapters from an import or reader page. */
+export const insertChapters = async (
+  novelId: number,
+  chapters?: ChapterItem[],
+  options?: InsertChaptersOptions,
+): Promise<void> => {
+  if (!chapters?.length) {
+    return;
+  }
+  const rows = toChapterRows(novelId, chapters, options);
+  await writeChapterList(novelId, () =>
+    saveChapterRows(
+      novelId,
+      rows,
+      options?.touchUpdatedTime,
+      options?.lastRead,
+    ),
+  );
+};
+
+/** Refresh a listing and return the paths that should get a new download. */
+export const refreshChapterList = async (
+  novelId: number,
+  chapters: ChapterItem[],
+  page?: string,
+): Promise<string[]> => {
+  if (!chapters.length) {
+    return [];
+  }
+  const rows = toChapterRows(novelId, chapters, { page });
+  return writeChapterList(novelId, async () => {
+    const merged = await mergeChapterList(novelId, rows);
+    if (merged !== null) {
+      return merged;
+    }
+
+    const paths = [...new Set(rows.map(row => row.path))];
+    const stored = await dbManager
+      .select({ path: chapterSchema.path })
+      .from(chapterSchema)
+      .where(
+        and(
+          eq(chapterSchema.novelId, novelId),
+          inArray(
+            chapterSchema.path,
+            sql`(SELECT value FROM json_each(${JSON.stringify(paths)}))`,
+          ),
+        ),
+      )
+      .all();
+    const storedPaths = new Set(stored.map(row => row.path));
+    const newPaths = paths.filter(path => !storedPaths.has(path));
+    await saveChapterRows(novelId, rows, true);
+    return newPaths;
+  });
 };
 
 export const markChapterRead = async (chapterId: number): Promise<void> => {
@@ -1223,7 +1440,7 @@ export const getDetailedUpdatesQuery = (
         updateDate ? eq(localUpdateDate, updateDate) : undefined,
       ),
     )
-    .orderBy(desc(chapterSchema.updatedTime))
+    .orderBy(desc(chapterSchema.updatedTime), desc(chapterSchema.id))
     .limit(limit ?? -1);
 
 export const getGroupedUpdateChaptersQuery = (
@@ -1251,7 +1468,7 @@ export const getGroupedUpdateChaptersQuery = (
         AND ${updateDate} IS json_extract(requested.value, '$[1]')`,
         ),
       )
-      .orderBy(desc(chapterSchema.updatedTime))
+      .orderBy(desc(chapterSchema.updatedTime), desc(chapterSchema.id))
   );
 };
 

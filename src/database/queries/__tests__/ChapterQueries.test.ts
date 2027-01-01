@@ -9,6 +9,7 @@ import { setupTestDatabase, getTestDb, teardownTestDatabase } from './setup';
 import { insertTestNovel, insertTestChapter, clearAllTables } from './testData';
 import { chapterSchema } from '@database/schema';
 import { eq } from 'drizzle-orm';
+import { updateNovelSchedule } from '@services/updates/novelSchedule';
 import NativeFile from '@modules/native-file';
 import dayjs from 'dayjs';
 
@@ -48,6 +49,7 @@ import {
   bookmarkChapter,
   bookmarkChapters,
   insertChapters,
+  refreshChapterList,
   deleteChapter,
   deleteChapters,
   deleteDownloads,
@@ -760,6 +762,366 @@ describe('ChapterQueries', () => {
         expect(updated['/chapter/2']).not.toBeNull();
         expect(updated['/chapter/3']).not.toBeNull();
       });
+
+      it('schedules from the completed rename batch when a refresh overlaps', async () => {
+        const testDb = getTestDb();
+        const novelId = await insertTestNovel(testDb, { fetchInterval: -7 });
+        for (const path of ['/chapter/1', '/chapter/2']) {
+          await insertTestChapter(testDb, novelId, { path, name: 'Locked' });
+        }
+        const lastUpdate = new Date();
+        lastUpdate.setDate(lastUpdate.getDate() - 6);
+        testDb.sqlite.executeSync(
+          'UPDATE Novel SET lastUpdatedAt = ? WHERE id = ?',
+          [lastUpdate.toISOString(), novelId],
+        );
+
+        let marksApplied!: () => void;
+        let resumeBatch!: () => void;
+        let scheduleQueued!: () => void;
+        const marked = new Promise<void>(resolve => {
+          marksApplied = resolve;
+        });
+        const resume = new Promise<void>(resolve => {
+          resumeBatch = resolve;
+        });
+        const queued = new Promise<void>(resolve => {
+          scheduleQueued = resolve;
+        });
+        const transaction = testDb.sqlite.transaction.bind(testDb.sqlite);
+        const write = testDb.dbManager.write.bind(testDb.dbManager);
+        const batch = jest
+          .spyOn(testDb.sqlite, 'transaction')
+          .mockImplementationOnce(run =>
+            transaction(tx =>
+              run({
+                ...tx,
+                execute: async (query, params) => {
+                  const result = await tx.execute(query, params);
+                  if (query.startsWith('UPDATE Chapter')) {
+                    marksApplied();
+                    await resume;
+                  }
+                  return result;
+                },
+              }),
+            ),
+          );
+        const schedule = jest
+          .spyOn(testDb.dbManager, 'write')
+          .mockImplementationOnce(fn => {
+            const result = write(fn);
+            scheduleQueued();
+            return result;
+          });
+        try {
+          const rename = insertChapters(
+            novelId,
+            [
+              { path: '/chapter/1', name: 'Unlocked 1' },
+              { path: '/chapter/2', name: 'Unlocked 2' },
+            ],
+            touch,
+          );
+          await marked;
+          const refresh = updateNovelSchedule(novelId, { manual: true });
+          await queued;
+          resumeBatch();
+          await Promise.all([rename, refresh]);
+
+          const novel = testDb.sqlite.executeSync(
+            'SELECT lastUpdatedAt, nextUpdate FROM Novel WHERE id = ?',
+            [novelId],
+          ).rows[0];
+          if (typeof novel.lastUpdatedAt !== 'string') {
+            throw new Error('The rename batch must set lastUpdatedAt');
+          }
+          const next = new Date(novel.lastUpdatedAt);
+          next.setHours(0, 0, 0, 0);
+          next.setDate(next.getDate() + 7);
+          expect(novel.nextUpdate).toBe(next.toISOString());
+        } finally {
+          resumeBatch();
+          batch.mockRestore();
+          schedule.mockRestore();
+        }
+      });
+
+      it('recounts the novel once for several rename batches', async () => {
+        const { sqlite } = getTestDb();
+        const novelId = await insertTestNovel(getTestDb());
+        const chapters = Array.from({ length: 501 }, (_, index) => ({
+          path: `/chapter/${index}`,
+          name: `Locked ${index}`,
+        }));
+        await insertChapters(novelId, chapters, touch);
+
+        sqlite.executeSync('CREATE TABLE recounts (novelId INTEGER)');
+        sqlite.executeSync(
+          `CREATE TRIGGER log_recount AFTER UPDATE OF lastUpdatedAt ON Novel
+           BEGIN INSERT INTO recounts VALUES (NEW.id); END`,
+        );
+        try {
+          await insertChapters(
+            novelId,
+            chapters.map(({ path }) => ({ path, name: `Unlocked ${path}` })),
+            touch,
+          );
+          expect(sqlite.executeSync('SELECT * FROM recounts').rows).toEqual([
+            { novelId },
+          ]);
+        } finally {
+          sqlite.executeSync('DROP TRIGGER log_recount');
+          sqlite.executeSync('DROP TABLE recounts');
+        }
+      });
+
+      it('rolls back a failed rename batch and preserves reader state after retry', async () => {
+        const testDb = getTestDb();
+        const novelId = await insertTestNovel(testDb, { inLibrary: true });
+        const readId = await insertTestChapter(testDb, novelId, {
+          path: '/chapter/1',
+          name: 'Locked 1',
+          unread: false,
+          bookmark: true,
+          progress: 40,
+          isDownloaded: true,
+          readTime: ISO,
+        });
+        const unreadId = await insertTestChapter(testDb, novelId, {
+          path: '/chapter/2',
+          name: 'Locked 2',
+          unread: true,
+        });
+        const getNovelStats = () =>
+          testDb.sqlite.executeSync(
+            'SELECT chaptersUnread, chaptersDownloaded, lastReadAt, lastUpdatedAt FROM Novel WHERE id = ?',
+            [novelId],
+          ).rows[0];
+        const renamed = [
+          { path: '/chapter/1', name: 'Unlocked 1' },
+          { path: '/chapter/2', name: 'Unlocked 2' },
+        ];
+
+        testDb.sqlite.executeSync(
+          `CREATE TRIGGER fail_rename_stats BEFORE UPDATE OF lastUpdatedAt ON Novel
+           BEGIN SELECT RAISE(ABORT, 'forced failure'); END`,
+        );
+        try {
+          await expect(
+            insertChapters(novelId, renamed, touch),
+          ).rejects.toThrow();
+        } finally {
+          testDb.sqlite.executeSync('DROP TRIGGER fail_rename_stats');
+        }
+        expect(await getChapter(readId)).toMatchObject({
+          name: 'Locked 1',
+          updatedTime: null,
+        });
+
+        await insertChapters(novelId, renamed, touch);
+
+        expect(await getChapter(readId)).toMatchObject({
+          name: 'Unlocked 1',
+          unread: false,
+          bookmark: true,
+          progress: 40,
+          isDownloaded: true,
+          readTime: ISO,
+          updatedTime: expect.any(String),
+        });
+        expect(await getChapter(unreadId)).toMatchObject({
+          name: 'Unlocked 2',
+          unread: true,
+          updatedTime: expect.any(String),
+        });
+        expect(getNovelStats()).toEqual({
+          chaptersUnread: 1,
+          chaptersDownloaded: 1,
+          lastReadAt: ISO,
+          lastUpdatedAt: expect.any(String),
+        });
+
+        await markChapterRead(unreadId);
+        expect(getNovelStats()).toMatchObject({ chaptersUnread: 0 });
+      });
+    });
+  });
+
+  describe('refreshChapterList', () => {
+    it('saves the newer listing after an earlier legacy save reaches its batch', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb);
+      const listing = [
+        { path: '/chapter/1', name: 'Chapter 1', releaseTime: '2025-02-01' },
+        { path: '/chapter/2', name: 'Chapter 2' },
+      ];
+      await insertChapters(novelId, listing);
+
+      let reachBatch = () => {};
+      const reachedBatch = new Promise<void>(resolve => {
+        reachBatch = resolve;
+      });
+      let resume = () => {};
+      const held = new Promise<void>(resolve => {
+        resume = resolve;
+      });
+      const batch = testDb.dbManager.batch.bind(testDb.dbManager);
+      const hold = jest
+        .spyOn(testDb.dbManager, 'batch')
+        .mockImplementationOnce(async (rows, prepare) => {
+          reachBatch();
+          await held;
+          return batch(rows, prepare);
+        });
+
+      const older = refreshChapterList(novelId, [
+        { ...listing[0], releaseTime: '2025-01-01' },
+      ]);
+      try {
+        await Promise.race([reachedBatch, older]);
+        const newer = refreshChapterList(novelId, listing);
+        await Promise.race([
+          newer,
+          new Promise<void>(resolve => setTimeout(resolve, 50)),
+        ]);
+        resume();
+        await expect(Promise.all([older, newer])).resolves.toEqual([[], []]);
+      } finally {
+        resume();
+        hold.mockRestore();
+      }
+
+      expect(await getNovelChapters(novelId)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: '/chapter/1',
+            releaseTime: '2025-02-01',
+            updatedTime: null,
+          }),
+        ]),
+      );
+    });
+
+    it('reports new paths once and puts the latest batch inserts first in Updates', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb);
+      const existing = [
+        { path: '/chapter/1', name: 'Chapter 1' },
+        { path: '/chapter/2', name: 'Chapter 2' },
+      ];
+      await insertChapters(novelId, existing);
+      const added = Array.from({ length: 400 }, (_, index) => ({
+        path: `/chapter/${index + 3}`,
+        name: `Chapter ${index + 3}`,
+      }));
+      const listing = [
+        ...existing.map(chapter => ({
+          ...chapter,
+          name: chapter.name + ' revised',
+        })),
+        ...added,
+      ];
+
+      await expect(refreshChapterList(novelId, listing)).resolves.toEqual(
+        added.map(chapter => chapter.path),
+      );
+      await expect(refreshChapterList(novelId, listing)).resolves.toEqual([]);
+
+      const detailed = await getDetailedUpdatesFromDb(novelId);
+      const [{ updateDate: date }] = await getUpdatedOverviewFromDb();
+      const grouped = await getGroupedUpdateChaptersQuery([
+        [novelId, date],
+      ]).all();
+      const latest = ['/chapter/402', '/chapter/401', '/chapter/400'];
+      expect(detailed.slice(0, 3).map(chapter => chapter.path)).toEqual(latest);
+      expect(grouped.slice(0, 3).map(chapter => chapter.path)).toEqual(latest);
+      expect(
+        detailed.filter(chapter => chapter.name.endsWith(' revised')),
+      ).toHaveLength(2);
+    });
+
+    it('writes only the changed rows of a listing', async () => {
+      const { sqlite } = getTestDb();
+      const novelId = await insertTestNovel(getTestDb());
+      const listing = [
+        { path: '/chapter/1', name: 'Chapter 1' },
+        { path: '/chapter/2', name: 'Chapter 2' },
+      ];
+      await refreshChapterList(novelId, listing);
+
+      sqlite.executeSync('CREATE TABLE writes (path TEXT)');
+      sqlite.executeSync(
+        `CREATE TRIGGER log_chapter_write AFTER UPDATE ON Chapter
+         BEGIN INSERT INTO writes VALUES (NEW.path); END`,
+      );
+      sqlite.executeSync(
+        `CREATE TRIGGER log_novel_write AFTER UPDATE ON Novel
+         BEGIN INSERT INTO writes VALUES (NEW.path); END`,
+      );
+      const getWrites = () => sqlite.executeSync('SELECT * FROM writes').rows;
+      try {
+        await refreshChapterList(novelId, listing);
+        expect(getWrites()).toEqual([]);
+
+        const [first, second] = listing;
+        await refreshChapterList(novelId, [
+          first,
+          { ...second, scanlator: 'Group' },
+        ]);
+        expect(getWrites()).toEqual([{ path: '/chapter/2' }]);
+      } finally {
+        sqlite.executeSync('DROP TRIGGER log_chapter_write');
+        sqlite.executeSync('DROP TRIGGER log_novel_write');
+        sqlite.executeSync('DROP TABLE writes');
+      }
+    });
+
+    it('rolls back a failed merge and saves the next refresh of the same novel', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb);
+      const listing = [
+        { path: '/chapter/1', name: 'Chapter 1' },
+        { path: '/chapter/2', name: 'Chapter 2' },
+      ];
+      await insertChapters(novelId, listing);
+      testDb.sqlite.executeSync(
+        `CREATE TRIGGER fail_chapter_merge BEFORE UPDATE OF name ON Chapter
+         WHEN NEW.name = 'Failed chapter'
+         BEGIN SELECT RAISE(ABORT, 'forced merge failure'); END`,
+      );
+
+      try {
+        const [failure, next] = await Promise.allSettled([
+          refreshChapterList(novelId, [
+            { ...listing[0], name: 'Failed chapter' },
+            { ...listing[1], name: 'Also fails' },
+          ]),
+          refreshChapterList(novelId, [
+            { ...listing[0], releaseTime: '2025-02-01' },
+            listing[1],
+          ]),
+        ]);
+        expect(failure).toMatchObject({ status: 'rejected' });
+        expect(next).toEqual({ status: 'fulfilled', value: [] });
+        expect(await getNovelChapters(novelId)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              path: '/chapter/1',
+              name: 'Chapter 1',
+              releaseTime: '2025-02-01',
+              updatedTime: null,
+            }),
+            expect.objectContaining({
+              path: '/chapter/2',
+              name: 'Chapter 2',
+              updatedTime: null,
+            }),
+          ]),
+        );
+      } finally {
+        testDb.sqlite.executeSync('DROP TRIGGER fail_chapter_merge');
+      }
     });
   });
 

@@ -46,6 +46,7 @@ import {
   getCachedNovels,
   deleteCachedNovels,
   updateNovelInfo,
+  updateNovelTotalPages,
   pickCustomNovelCover,
   updateNovelCategoryById,
   updateNovelCategories,
@@ -1249,6 +1250,28 @@ describe('NovelQueries', () => {
       const novel = await getNovelById(novelId);
       expect(novel?.name).toBe('New Name');
       expect(novel?.author).toBe('New Author');
+    });
+  });
+
+  describe('updateNovelTotalPages', () => {
+    it('writes the page count only when it changes', async () => {
+      const { sqlite } = getTestDb();
+      const novelId = await insertTestNovel(getTestDb(), { totalPages: 2 });
+      sqlite.executeSync('CREATE TABLE writes (totalPages INTEGER)');
+      sqlite.executeSync(
+        `CREATE TRIGGER log_novel_write AFTER UPDATE ON Novel
+         BEGIN INSERT INTO writes VALUES (NEW.totalPages); END`,
+      );
+      try {
+        await updateNovelTotalPages(novelId, 2);
+        await updateNovelTotalPages(novelId, 3);
+        expect(sqlite.executeSync('SELECT * FROM writes').rows).toEqual([
+          { totalPages: 3 },
+        ]);
+      } finally {
+        sqlite.executeSync('DROP TRIGGER log_novel_write');
+        sqlite.executeSync('DROP TABLE writes');
+      }
     });
   });
 

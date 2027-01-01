@@ -18,46 +18,48 @@ export const updateNovelSchedule = async (
   novelId: number,
   { foundRelease = false, manual = false } = {},
 ) => {
-  const novel = await dbManager
-    .select({
-      fetchInterval: novelSchema.fetchInterval,
-      nextUpdate: novelSchema.nextUpdate,
-      lastUpdatedAt: novelSchema.lastUpdatedAt,
-      isLocal: novelSchema.isLocal,
-    })
-    .from(novelSchema)
-    .where(eq(novelSchema.id, novelId))
-    .get();
-  if (!novel || novel.isLocal) {
-    return;
-  }
-
-  const today = toLocalDay(new Date());
-  const state = {
-    fetchInterval: novel.fetchInterval ?? 0,
-    nextUpdate: novel.nextUpdate,
-    lastUpdatedAt: novel.lastUpdatedAt,
-  };
-  if (!shouldRecomputeSchedule(state, today, { foundRelease, manual })) {
-    return;
-  }
-
-  const chapters = await dbManager
-    .select({
-      releaseTime: chapterSchema.releaseTime,
-      updatedTime: chapterSchema.updatedTime,
-    })
-    .from(chapterSchema)
-    .where(eq(chapterSchema.novelId, novelId))
-    .all();
-  const { fetchInterval, nextUpdate } = computeNovelSchedule(
-    state,
-    chapters,
-    today,
-    foundRelease,
-  );
-
+  // A rename batch writes chapter timestamps before updating the novel.
+  // Read and save the schedule together on the same write queue.
   await dbManager.write(async tx => {
+    const novel = await tx
+      .select({
+        fetchInterval: novelSchema.fetchInterval,
+        nextUpdate: novelSchema.nextUpdate,
+        lastUpdatedAt: novelSchema.lastUpdatedAt,
+        isLocal: novelSchema.isLocal,
+      })
+      .from(novelSchema)
+      .where(eq(novelSchema.id, novelId))
+      .get();
+    if (!novel || novel.isLocal) {
+      return;
+    }
+
+    const today = toLocalDay(new Date());
+    const state = {
+      fetchInterval: novel.fetchInterval ?? 0,
+      nextUpdate: novel.nextUpdate,
+      lastUpdatedAt: novel.lastUpdatedAt,
+    };
+    if (!shouldRecomputeSchedule(state, today, { foundRelease, manual })) {
+      return;
+    }
+
+    const chapters = await tx
+      .select({
+        releaseTime: chapterSchema.releaseTime,
+        updatedTime: chapterSchema.updatedTime,
+      })
+      .from(chapterSchema)
+      .where(eq(chapterSchema.novelId, novelId))
+      .all();
+    const { fetchInterval, nextUpdate } = computeNovelSchedule(
+      state,
+      chapters,
+      today,
+      foundRelease,
+    );
+
     await tx
       .update(novelSchema)
       .set({
