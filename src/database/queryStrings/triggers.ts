@@ -19,9 +19,7 @@ BEGIN
 END;
 
 `;
-export const createNovelTriggerQueryUpdate = `CREATE TRIGGER IF NOT EXISTS update_novel_stats_on_update 
-AFTER UPDATE OF isDownloaded, unread, readTime, updatedTime ON Chapter
-BEGIN
+const updateNovelChapterStats = (novelId: 'NEW.novelId' | '?') => `
     UPDATE Novel
     SET 
         chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1),
@@ -34,7 +32,13 @@ BEGIN
             ORDER BY julianday(updatedTime) DESC
             LIMIT 1
         )
-    WHERE id = NEW.novelId;
+    WHERE id = ${novelId};`;
+
+export const updateNovelChapterStatsById = updateNovelChapterStats('?');
+
+export const createNovelTriggerQueryUpdate = `CREATE TRIGGER IF NOT EXISTS update_novel_stats_on_update
+AFTER UPDATE OF isDownloaded, unread, readTime, updatedTime ON Chapter
+BEGIN${updateNovelChapterStats('NEW.novelId')}
 END;
 `;
 export const createNovelTriggerQueryDelete = `CREATE TRIGGER IF NOT EXISTS update_novel_stats_on_delete 

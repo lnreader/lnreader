@@ -34,7 +34,10 @@ import {
 } from '@database/constants';
 import { chapterFilterToSQL, chapterOrderToSQL } from '@database/utils/parser';
 import { castInt } from '@database/manager/manager';
-import { createNovelTriggerQueryUpdate } from '@database/queryStrings/triggers';
+import {
+  createNovelTriggerQueryUpdate,
+  updateNovelChapterStatsById,
+} from '@database/queryStrings/triggers';
 
 const CHAPTER_ID_BATCH_SIZE = 500;
 const chunkChapterIds = (chapterIds: number[]) =>
@@ -117,23 +120,31 @@ export const insertChapters = async (
 
   // Mark renames before the upsert: if the process dies in between, the next
   // update still sees the old name and marks it again.
-  if (renamedPaths.length) {
-    await dbManager.write(async tx => {
+  if (renamedPaths.length > 1) {
+    await withoutChapterUpdateTrigger(async tx => {
       for (let i = 0; i < renamedPaths.length; i += CHAPTER_ID_BATCH_SIZE) {
-        await tx
-          .update(chapterSchema)
-          .set({ updatedTime: nowSql })
-          .where(
-            and(
-              eq(chapterSchema.novelId, novelId),
-              inArray(
-                chapterSchema.path,
-                renamedPaths.slice(i, i + CHAPTER_ID_BATCH_SIZE),
-              ),
-            ),
-          )
-          .run();
+        const paths = renamedPaths.slice(i, i + CHAPTER_ID_BATCH_SIZE);
+        await tx.execute(
+          `UPDATE Chapter
+           SET updatedTime = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           WHERE novelId = ? AND path IN (${paths.map(() => '?').join(', ')})`,
+          [novelId, ...paths],
+        );
       }
+      await tx.execute(updateNovelChapterStatsById, [novelId]);
+    });
+  } else if (renamedPaths.length) {
+    await dbManager.write(async tx => {
+      await tx
+        .update(chapterSchema)
+        .set({ updatedTime: nowSql })
+        .where(
+          and(
+            eq(chapterSchema.novelId, novelId),
+            eq(chapterSchema.path, renamedPaths[0]),
+          ),
+        )
+        .run();
     });
   }
 
