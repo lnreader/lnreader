@@ -18,7 +18,12 @@ import {
   notInArray,
 } from 'drizzle-orm';
 import { showToast } from '@utils/showToast';
-import { ChapterInfo, DownloadedChapter, Update } from '../types';
+import {
+  ChapterInfo,
+  ChapterStorageRef,
+  DownloadedChapter,
+  Update,
+} from '../types';
 import { ChapterItem } from '@plugins/types';
 
 import { getString } from '@i18n/translations';
@@ -1142,6 +1147,54 @@ export const getDownloadedChapterIds = async (
     )
     .all();
   return rows.map(row => row.id);
+};
+
+/**
+ * Stable identity plus the current numeric folder ids for downloaded chapter
+ * files. Backup restore replaces those ids, so callers snapshot this before
+ * restoring and reconcile files afterwards.
+ */
+export const getChapterStorageRefs = async (
+  onlyDownloaded = false,
+): Promise<ChapterStorageRef[]> => {
+  const rows = await dbManager
+    .select({
+      pluginId: novelSchema.pluginId,
+      novelPath: novelSchema.path,
+      novelId: chapterSchema.novelId,
+      chapterId: chapterSchema.id,
+      path: chapterSchema.path,
+      isDownloaded: chapterSchema.isDownloaded,
+    })
+    .from(chapterSchema)
+    .innerJoin(novelSchema, eq(novelSchema.id, chapterSchema.novelId))
+    .where(onlyDownloaded ? eq(chapterSchema.isDownloaded, true) : undefined)
+    .all();
+
+  return rows.map(row => ({
+    ...row,
+    isDownloaded: Boolean(row.isDownloaded),
+  }));
+};
+
+export const setChaptersDownloaded = async (
+  chapterIds: number[],
+  isDownloaded: boolean,
+): Promise<void> => {
+  const ids = [...new Set(chapterIds)];
+  if (!ids.length) {
+    return;
+  }
+
+  await dbManager.write(async tx => {
+    for (const batch of chunkChapterIds(ids)) {
+      await tx
+        .update(chapterSchema)
+        .set({ isDownloaded })
+        .where(inArray(chapterSchema.id, batch))
+        .run();
+    }
+  });
 };
 
 export const getNovelDownloadedChapters = async (

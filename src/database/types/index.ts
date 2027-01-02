@@ -136,6 +136,15 @@ export interface RestoredNovelMapping {
   }[];
 }
 
+export interface ChapterStorageRef {
+  pluginId: string;
+  novelPath: string;
+  novelId: number;
+  chapterId: number;
+  path: string;
+  isDownloaded: boolean;
+}
+
 export interface BackupCategory extends Category {
   novelIds: number[];
   pinnedNovelIds?: number[];

@@ -28,6 +28,7 @@ import {
   restoreLegacyFiles,
   restoreNovelFiles,
 } from '../fileSections';
+import { reconcileRestoredDownloadedFiles } from '../downloadRestore';
 import { resolveBackupOptions } from '../options';
 
 export const createSelfHostBackup = async (
@@ -146,6 +147,9 @@ const restoreFromSelfHost = async (
       );
     }
   }
+  await reconcileRestoredDownloadedFiles(
+    restoreResult.downloadedRefsBeforeRestore,
+  );
   const missingPluginIds = await finalizeRestoredPlugins(restoreResult);
   const completionText = getRestoreCompletionText(
     restoreResult,

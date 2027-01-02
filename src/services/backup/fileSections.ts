@@ -87,7 +87,10 @@ export const getNovelFilesRestorePath = (cacheDirPath: string) =>
 export const getLegacyFilesRestorePath = (cacheDirPath: string) =>
   `${cacheDirPath}/RestoredLegacyFiles`;
 
-const moveDirectoryContents = async (source: string, destination: string) => {
+export const moveDirectoryContents = async (
+  source: string,
+  destination: string,
+) => {
   if (!(await NativeFile.exists(source))) {
     return;
   }
