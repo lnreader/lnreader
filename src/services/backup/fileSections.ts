@@ -135,7 +135,7 @@ export const rewriteDownloadedChapterUrls = async (
     if ((await NativeFile.fileSize(temporaryPath)) <= 0) {
       throw new Error('Rewritten chapter file is empty');
     }
-    await NativeFile.moveFile(temporaryPath, indexPath);
+    await NativeFile.replaceFile(temporaryPath, indexPath);
     return true;
   } catch {
     await NativeFile.unlink(temporaryPath).catch(() => {});

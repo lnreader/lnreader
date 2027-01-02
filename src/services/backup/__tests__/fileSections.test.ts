@@ -92,9 +92,41 @@ describe('restoreNovelFiles', () => {
       temporaryPath,
       rewrittenHtml,
     );
-    expect(NativeFile.moveFile).toHaveBeenCalledWith(
+    expect(NativeFile.replaceFile).toHaveBeenCalledWith(
       temporaryPath,
       indexPath,
+    );
+  });
+
+  it('does not fall back to a truncating move when atomic replace fails', async () => {
+    jest.clearAllMocks();
+    const oldDirectory = '/storage/Novels/source/1/10';
+    const newDirectory = '/storage/Novels/source/1/99';
+    const indexPath = `${newDirectory}/index.html`;
+    const temporaryPath = `${indexPath}.rewrite-tmp`;
+    const rewrittenHtml = `<img src="file://${newDirectory}/0.b64.png">`;
+
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValue(`<img src="file://${oldDirectory}/0.b64.png">`);
+    jest.mocked(NativeFile.fileSize).mockResolvedValue(rewrittenHtml.length);
+    jest
+      .mocked(NativeFile.replaceFile)
+      .mockRejectedValueOnce(new Error('rename failed'));
+    jest.mocked(NativeFile.unlink).mockResolvedValue(undefined);
+
+    const result = await rewriteDownloadedChapterUrls(
+      newDirectory,
+      oldDirectory,
+      newDirectory,
+    );
+
+    expect(result).toBe(false);
+    expect(NativeFile.unlink).toHaveBeenCalledWith(temporaryPath);
+    expect(NativeFile.moveFile).not.toHaveBeenCalled();
+    expect(NativeFile.writeFile).toHaveBeenCalledWith(
+      temporaryPath,
+      rewrittenHtml,
     );
   });
 });

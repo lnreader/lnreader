@@ -39,6 +39,7 @@ jest.mock('@modules/native-file', () => ({
       Promise.resolve({ uri: '/mock/export', name: 'export' }),
     ),
     moveFile: jest.fn(),
+    replaceFile: jest.fn(),
     exists: jest.fn(() => true),
     mkdir: jest.fn(),
     unlink: jest.fn(),

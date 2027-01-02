@@ -111,6 +111,10 @@ describe('reconcileRestoredDownloadedFiles', () => {
       `${newIndex}.rewrite-tmp`,
       `<img src="file://${newDirectory}/0.b64.png" alt="page">`,
     );
+    expect(NativeFile.replaceFile).toHaveBeenCalledWith(
+      `${newIndex}.rewrite-tmp`,
+      newIndex,
+    );
     expect(setChaptersDownloaded).toHaveBeenCalledWith([99], true);
   });
 

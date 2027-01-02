@@ -35,6 +35,7 @@ type NativeFileModule = {
     replace: boolean,
   ): Promise<FileCopyResult>;
   moveFile(filepath: string, destPath: string): Promise<void>;
+  replaceFile(sourcePath: string, destPath: string): Promise<void>;
   exists(filepath: string): Promise<boolean>;
   mkdir(filepath: string): Promise<void>;
   unlink(filepath: string): Promise<void>;

@@ -79,6 +79,7 @@ jest.mock('@modules/native-file', () => ({
     mkdir: jest.fn(),
     unlink: jest.fn(),
     copyFile: jest.fn(),
+    replaceFile: jest.fn(),
     readFile: jest.fn().mockReturnValue(''),
     writeFile: jest.fn(),
   },
