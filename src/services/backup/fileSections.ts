@@ -105,6 +105,36 @@ export const moveDirectoryContents = async (
   }
 };
 
+/**
+ * Downloaded HTML stores absolute file:// URLs containing the chapter's old
+ * numeric folder. Moving that folder without rewriting those URLs leaves image
+ * tags pointing at the now-empty source directory.
+ */
+export const rewriteDownloadedChapterUrls = async (
+  chapterDirectory: string,
+  oldChapterDirectory: string,
+  newChapterDirectory: string,
+): Promise<void> => {
+  if (oldChapterDirectory === newChapterDirectory) {
+    return;
+  }
+
+  const indexPath = `${chapterDirectory}/index.html`;
+  try {
+    const html = await NativeFile.readFile(indexPath);
+    const oldUrlPrefix = `file://${oldChapterDirectory}`;
+    if (!html.includes(oldUrlPrefix)) {
+      return;
+    }
+    await NativeFile.writeFile(
+      indexPath,
+      html.split(oldUrlPrefix).join(`file://${newChapterDirectory}`),
+    );
+  } catch {
+    // URL rewriting is best-effort; the moved HTML/text is still usable.
+  }
+};
+
 export const restoreNovelFiles = async (
   stagingPath: string,
   novelMappings: RestoredNovelMapping[],
@@ -135,9 +165,12 @@ export const restoreNovelFiles = async (
 
       const restoredChapterId = chapterIds.get(item.name);
       if (restoredChapterId !== undefined) {
-        await moveDirectoryContents(
-          item.path,
-          `${destinationNovelPath}/${restoredChapterId}`,
+        const restoredChapterDirectory = `${destinationNovelPath}/${restoredChapterId}`;
+        await moveDirectoryContents(item.path, restoredChapterDirectory);
+        await rewriteDownloadedChapterUrls(
+          restoredChapterDirectory,
+          `${NOVEL_STORAGE}/${mapping.pluginId}/${mapping.backupNovelId}/${item.name}`,
+          restoredChapterDirectory,
         );
       }
     }

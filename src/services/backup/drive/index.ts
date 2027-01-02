@@ -197,7 +197,7 @@ const restoreFromDrive = async (
     }
   }
   await reconcileRestoredDownloadedFiles(
-    restoreResult.downloadedRefsBeforeRestore,
+    restoreResult.downloadedChaptersBeforeRestore,
   );
   const missingPluginIds = await finalizeRestoredPlugins(restoreResult);
   const completionText = getRestoreCompletionText(

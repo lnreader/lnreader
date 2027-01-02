@@ -6,10 +6,7 @@ import {
 } from '@plugins/pluginManager';
 import { PLUGIN_STORAGE } from '@utils/Storages';
 import type { ResolvedBackupManifest } from './types';
-import type {
-  ChapterStorageRef,
-  RestoredNovelMapping,
-} from '@database/types';
+import type { DownloadedChapter, RestoredNovelMapping } from '@database/types';
 
 export type RestoreResult = {
   novelCount: number;
@@ -20,7 +17,7 @@ export type RestoreResult = {
   failedSectionCount: number;
   pluginIds: string[];
   novelMappings: RestoredNovelMapping[];
-  downloadedRefsBeforeRestore: ChapterStorageRef[];
+  downloadedChaptersBeforeRestore: DownloadedChapter[];
   manifest: ResolvedBackupManifest;
 };
 

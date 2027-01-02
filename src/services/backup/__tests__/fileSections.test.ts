@@ -1,5 +1,8 @@
 import NativeFile from '@modules/native-file';
-import { restoreNovelFiles } from '../fileSections';
+import {
+  restoreNovelFiles,
+  rewriteDownloadedChapterUrls,
+} from '../fileSections';
 
 jest.mock('@utils/Storages', () => ({
   NOVEL_STORAGE: '/storage/Novels',
@@ -66,5 +69,24 @@ describe('restoreNovelFiles', () => {
       expect.any(String),
     );
     expect(NativeFile.unlink).toHaveBeenCalledWith('/staging');
+  });
+
+  it('rewrites absolute image URLs from the old chapter folder to the restored folder', async () => {
+    const oldDirectory = '/storage/Novels/source/1/10';
+    const newDirectory = '/storage/Novels/source/1/99';
+    jest
+      .mocked(NativeFile.readFile)
+      .mockResolvedValue(`<img src="file://${oldDirectory}/0.b64.png">`);
+
+    await rewriteDownloadedChapterUrls(
+      newDirectory,
+      oldDirectory,
+      newDirectory,
+    );
+
+    expect(NativeFile.writeFile).toHaveBeenCalledWith(
+      `${newDirectory}/index.html`,
+      `<img src="file://${newDirectory}/0.b64.png">`,
+    );
   });
 });

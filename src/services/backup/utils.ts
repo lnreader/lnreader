@@ -16,7 +16,7 @@ import {
 import {
   getAllNovelChapters,
   getChapterByPath,
-  getChapterStorageRefs,
+  getDownloadedChapters,
   getLastReadChapter,
 } from '@database/queries/ChapterQueries';
 import { keyContract } from '@hooks/persisted/useNovel/store-helper/keyContract';
@@ -29,7 +29,7 @@ import {
 import {
   BackupCategory,
   BackupNovel,
-  type ChapterStorageRef,
+  type DownloadedChapter,
   type RestoredNovelMapping,
 } from '@database/types';
 import {
@@ -659,10 +659,13 @@ export const restoreData = async (
   const source =
     typeof backup === 'string' ? createFolderBackupSource(backup) : backup;
   const manifest = await getBackupManifest(source);
-  let downloadedRefsBeforeRestore: ChapterStorageRef[] = [];
+  let downloadedChaptersBeforeRestore: DownloadedChapter[] = [];
   if (manifest.sections.library) {
     try {
-      downloadedRefsBeforeRestore = await getChapterStorageRefs(true);
+      downloadedChaptersBeforeRestore = await getDownloadedChapters(
+        undefined,
+        true,
+      );
     } catch {
       // File preservation is best-effort; library restore still proceeds.
     }
@@ -1116,7 +1119,7 @@ export const restoreData = async (
     failedSectionCount,
     pluginIds: [...pluginIds],
     novelMappings,
-    downloadedRefsBeforeRestore,
+    downloadedChaptersBeforeRestore,
     manifest,
   };
 };

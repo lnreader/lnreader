@@ -43,6 +43,7 @@ import {
   getDownloadedChapterIds,
   getChapterStorageRefs,
   setChaptersDownloaded,
+  restoreMissingDownloadedChapters,
   getUpdatedOverviewFromDb,
   getDetailedUpdatesFromDb,
   getGroupedUpdateChaptersQuery,
@@ -1901,7 +1902,7 @@ describe('ChapterQueries', () => {
       ).toBe(false);
     });
 
-    it('updates downloaded flags for reconciled chapter ids', async () => {
+    it('updates downloaded flags and novel aggregate counts once per novel', async () => {
       const testDb = getTestDb();
       const novelId = await insertTestNovel(testDb, { inLibrary: true });
       const chapterId = await insertTestChapter(testDb, novelId, {
@@ -1911,6 +1912,45 @@ describe('ChapterQueries', () => {
       await setChaptersDownloaded([chapterId, chapterId], true);
 
       expect(await getDownloadedChapterIds(novelId)).toEqual([chapterId]);
+      const novelRows = testDb.sqlite.executeSync(
+        'SELECT chaptersDownloaded FROM Novel WHERE id = ?',
+        [novelId],
+      ).rows as { chaptersDownloaded: number }[];
+      expect(novelRows[0]?.chaptersDownloaded).toBe(1);
+    });
+
+    it('reinserts downloaded chapters that are absent from the backup rows', async () => {
+      const testDb = getTestDb();
+      const novelId = await insertTestNovel(testDb, {
+        path: '/preserve-novel',
+        pluginId: 'preserve-plugin',
+      });
+      const chapterId = await insertTestChapter(testDb, novelId, {
+        path: '/chapters/25',
+        name: 'Chapter 25',
+        chapterNumber: 25,
+        isDownloaded: true,
+      });
+      const snapshot = await getDownloadedChapters();
+      expect(snapshot.some(chapter => chapter.id === chapterId)).toBe(true);
+
+      await testDb.drizzleDb
+        .delete(chapterSchema)
+        .where(eq(chapterSchema.id, chapterId));
+      expect(await getChapterByPath(novelId, '/chapters/25')).toBeUndefined();
+
+      await expect(restoreMissingDownloadedChapters(snapshot)).resolves.toBe(1);
+
+      const restored = await getChapterByPath(novelId, '/chapters/25');
+      expect(restored).toMatchObject({
+        novelId,
+        name: 'Chapter 25',
+        chapterNumber: 25,
+        isDownloaded: false,
+      });
+      expect(restored?.id).not.toBe(chapterId);
+
+      await expect(restoreMissingDownloadedChapters(snapshot)).resolves.toBe(0);
     });
   });
 

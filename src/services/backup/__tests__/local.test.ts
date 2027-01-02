@@ -146,7 +146,7 @@ const restoreResultFor = (
   failedSectionCount: 0,
   pluginIds: ['restored'],
   novelMappings: [],
-  downloadedRefsBeforeRestore: [],
+  downloadedChaptersBeforeRestore: [],
   manifest: { appVersion: '2.1.0', formatVersion: 2, sections },
 });
 

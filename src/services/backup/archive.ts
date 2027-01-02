@@ -182,7 +182,7 @@ export const restoreFromArchiveFile = async (
       }
 
       await reconcileRestoredDownloadedFiles(
-        restoreResult.downloadedRefsBeforeRestore,
+        restoreResult.downloadedChaptersBeforeRestore,
       );
 
       const missingPluginIds = await finalizeRestoredPlugins(restoreResult);
