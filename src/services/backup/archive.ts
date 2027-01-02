@@ -30,6 +30,7 @@ import {
   restoreLegacyFiles,
   restoreNovelFiles,
 } from './fileSections';
+import { reconcileRestoredDownloadedFiles } from './downloadRestore';
 import { resolveBackupOptions, type BackupOptions } from './options';
 
 export const packageBackupToArchive = async (
@@ -179,6 +180,10 @@ export const restoreFromArchiveFile = async (
           );
         }
       }
+
+      await reconcileRestoredDownloadedFiles(
+        restoreResult.downloadedChaptersBeforeRestore,
+      );
 
       const missingPluginIds = await finalizeRestoredPlugins(restoreResult);
       const completionText = getRestoreCompletionText(

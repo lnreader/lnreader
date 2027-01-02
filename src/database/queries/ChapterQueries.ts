@@ -18,13 +18,22 @@ import {
   notInArray,
 } from 'drizzle-orm';
 import { showToast } from '@utils/showToast';
-import { ChapterInfo, DownloadedChapter, Update } from '../types';
+import {
+  ChapterInfo,
+  ChapterStorageRef,
+  DownloadedChapter,
+  Update,
+} from '../types';
 import { ChapterItem } from '@plugins/types';
 
 import { getString } from '@i18n/translations';
 import { NOVEL_STORAGE } from '@utils/Storages';
 import { dbManager } from '@database/db';
-import { chapterSchema, novelSchema } from '@database/schema';
+import {
+  chapterSchema,
+  novelSchema,
+  type ChapterInsert,
+} from '@database/schema';
 import NativeFile from '@modules/native-file';
 import type { Transaction } from '@op-engineering/op-sqlite';
 import {
@@ -1101,7 +1110,10 @@ export const getDownloadsOverview = async () => {
     .all();
 };
 
-export const getDownloadedChapters = async (novelIds?: readonly number[]) =>
+export const getDownloadedChapters = async (
+  novelIds?: readonly number[],
+  includeLocal = false,
+) =>
   dbManager
     .select({
       ...getColumns(chapterSchema),
@@ -1115,7 +1127,7 @@ export const getDownloadedChapters = async (novelIds?: readonly number[]) =>
     .where(
       and(
         downloadedChapterFilter,
-        notLocalNovel,
+        includeLocal ? undefined : notLocalNovel,
         novelIds
           ? inArray(
               chapterSchema.novelId,
@@ -1142,6 +1154,154 @@ export const getDownloadedChapterIds = async (
     )
     .all();
   return rows.map(row => row.id);
+};
+
+/**
+ * Stable identity plus the current numeric folder ids for downloaded chapter
+ * files. Backup restore replaces those ids, so callers snapshot this before
+ * restoring and reconcile files afterwards.
+ */
+export const getChapterStorageRefs = async (
+  onlyDownloaded = false,
+): Promise<ChapterStorageRef[]> => {
+  const rows = await dbManager
+    .select({
+      pluginId: novelSchema.pluginId,
+      novelPath: novelSchema.path,
+      novelId: chapterSchema.novelId,
+      chapterId: chapterSchema.id,
+      path: chapterSchema.path,
+      isDownloaded: chapterSchema.isDownloaded,
+    })
+    .from(chapterSchema)
+    .innerJoin(novelSchema, eq(novelSchema.id, chapterSchema.novelId))
+    .where(onlyDownloaded ? eq(chapterSchema.isDownloaded, true) : undefined)
+    .all();
+
+  return rows.map(row => ({
+    ...row,
+    isDownloaded: Boolean(row.isDownloaded),
+  }));
+};
+
+export const setChaptersDownloaded = async (
+  chapterIds: number[],
+  isDownloaded: boolean,
+): Promise<void> => {
+  const ids = [...new Set(chapterIds)];
+  if (!ids.length) {
+    return;
+  }
+
+  await withoutChapterUpdateTrigger(async tx => {
+    for (const batch of chunkChapterIds(ids)) {
+      await tx.execute(
+        `UPDATE Chapter SET isDownloaded = ? WHERE id IN (${placeholders(batch)})`,
+        [isDownloaded ? 1 : 0, ...batch],
+      );
+    }
+
+    const novelRows = await tx.execute(
+      `SELECT DISTINCT novelId FROM Chapter WHERE id IN (${placeholders(ids)})`,
+      ids,
+    );
+    for (const row of novelRows.rows as { novelId: number }[]) {
+      await tx.execute(
+        `UPDATE Novel
+         SET chaptersDownloaded = (
+           SELECT COUNT(*) FROM Chapter
+           WHERE novelId = Novel.id AND isDownloaded = 1
+         )
+         WHERE id = ?`,
+        [row.novelId],
+      );
+    }
+  });
+};
+
+/**
+ * Reinserts downloaded chapters that existed before an overwrite restore but
+ * are absent from the backup. The backup restore only knows rows in its JSON,
+ * so chapters downloaded after the backup otherwise lose their database row
+ * while their files remain on disk.
+ */
+export const restoreMissingDownloadedChapters = async (
+  chapters: DownloadedChapter[],
+): Promise<number> => {
+  if (!chapters.length) {
+    return 0;
+  }
+
+  const novels = await dbManager
+    .select({
+      id: novelSchema.id,
+      path: novelSchema.path,
+      pluginId: novelSchema.pluginId,
+    })
+    .from(novelSchema)
+    .all();
+  const novelIdByKey = new Map(
+    novels.map(novel => [`${novel.pluginId}\u0000${novel.path}`, novel.id]),
+  );
+  const chapterColumns = Object.keys(getColumns(chapterSchema));
+  const affectedNovelIds = new Set<number>();
+  let restoredCount = 0;
+
+  await dbManager.write(async tx => {
+    for (const chapter of chapters) {
+      const chapterValues = chapter as unknown as Record<string, unknown>;
+      const novelId = novelIdByKey.get(
+        `${chapter.pluginId}\u0000${chapter.novelPath}`,
+      );
+      if (novelId === undefined) {
+        continue;
+      }
+
+      const existing = await tx
+        .select({ id: chapterSchema.id })
+        .from(chapterSchema)
+        .where(
+          and(
+            eq(chapterSchema.novelId, novelId),
+            eq(chapterSchema.path, chapter.path),
+          ),
+        )
+        .get();
+      if (existing) {
+        continue;
+      }
+
+      const values = {
+        novelId,
+        isDownloaded: false,
+      } as ChapterInsert;
+      const mutableValues = values as unknown as Record<string, unknown>;
+      for (const column of chapterColumns) {
+        if (column === 'id' || column === 'novelId') {
+          continue;
+        }
+        mutableValues[column] = chapterValues[column];
+      }
+      mutableValues.isDownloaded = false;
+
+      await tx.insert(chapterSchema).values(values).run();
+      affectedNovelIds.add(novelId);
+      restoredCount++;
+    }
+
+    for (const novelId of affectedNovelIds) {
+      await tx.run(sql`
+        UPDATE Novel
+        SET lastReadAt = (
+          SELECT MAX(readTime) FROM Chapter
+          WHERE novelId = Novel.id
+        )
+        WHERE id = ${novelId}
+      `);
+    }
+  });
+
+  return restoredCount;
 };
 
 export const getNovelDownloadedChapters = async (

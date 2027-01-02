@@ -237,6 +237,21 @@ public class NativeFileModule: Module {
       }
     }
 
+    AsyncFunction("replaceFile") { (sourcePath: String, destPath: String) in
+      let fileManager = FileManager.default
+      let sourceURL = resolveFileURL(sourcePath)
+      let destinationURL = resolveFileURL(destPath)
+      do {
+        if fileManager.fileExists(atPath: destinationURL.path) {
+          _ = try fileManager.replaceItemAt(destinationURL, withItemAt: sourceURL)
+        } else {
+          try fileManager.moveItem(at: sourceURL, to: destinationURL)
+        }
+      } catch {
+        throw fileError("EIO", "Failed to replace '\(destPath)': \(error.localizedDescription)")
+      }
+    }
+
     AsyncFunction("exists") { (path: String) -> Bool in
       FileManager.default.fileExists(atPath: resolveFileURL(path).path)
     }

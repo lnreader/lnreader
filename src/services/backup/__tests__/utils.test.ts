@@ -53,6 +53,7 @@ jest.mock('@database/queries/NovelQueries', () => ({
 jest.mock('@database/queries/ChapterQueries', () => ({
   getAllNovelChapters: jest.fn(),
   getChapterByPath: jest.fn(),
+  getDownloadedChapters: jest.fn(async () => []),
   getLastReadChapter: jest.fn(),
 }));
 

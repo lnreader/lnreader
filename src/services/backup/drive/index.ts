@@ -35,6 +35,7 @@ import {
   restoreLegacyFiles,
   restoreNovelFiles,
 } from '../fileSections';
+import { reconcileRestoredDownloadedFiles } from '../downloadRestore';
 import { resolveBackupOptions } from '../options';
 
 const uploadBackupSection = async (
@@ -195,6 +196,9 @@ const restoreFromDrive = async (
       );
     }
   }
+  await reconcileRestoredDownloadedFiles(
+    restoreResult.downloadedChaptersBeforeRestore,
+  );
   const missingPluginIds = await finalizeRestoredPlugins(restoreResult);
   const completionText = getRestoreCompletionText(
     restoreResult,

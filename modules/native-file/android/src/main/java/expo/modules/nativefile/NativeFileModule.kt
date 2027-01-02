@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
+import android.system.Os
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.network.CookieJarContainer
@@ -572,6 +573,35 @@ class NativeFileModule : Module() {
                     promise.resolve(null)
                 } catch (e: Exception) {
                     rejectFileOperation(promise, "move", filepath, e)
+                }
+            }
+        }
+
+        AsyncFunction("replaceFile") { sourcePath: String, destPath: String, promise: Promise ->
+            coroutineScope.launch {
+                try {
+                    val source = localFileOrNull(sourcePath)
+                    val destination = localFileOrNull(destPath)
+                    if (source == null || destination == null) {
+                        throw IOException("Atomic replace only supports local file paths")
+                    }
+                    if (!source.isFile) {
+                        throw IOException("Source file does not exist: '$sourcePath'")
+                    }
+
+                    val sourceSize = source.length()
+                    destination.parentFile?.mkdirs()
+                    // rename(2) atomically replaces an existing file on the same filesystem.
+                    // Do not fall back to copyFileContent here: opening the destination with
+                    // FileOutputStream truncates the only complete copy before the replacement
+                    // has finished.
+                    Os.rename(source.absolutePath, destination.absolutePath)
+                    if (!destination.isFile || destination.length() != sourceSize) {
+                        throw IOException("Replaced file failed size validation: '$destPath'")
+                    }
+                    promise.resolve(null)
+                } catch (e: Exception) {
+                    rejectFileOperation(promise, "replace", destPath, e)
                 }
             }
         }
