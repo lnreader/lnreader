@@ -114,24 +114,32 @@ export const rewriteDownloadedChapterUrls = async (
   chapterDirectory: string,
   oldChapterDirectory: string,
   newChapterDirectory: string,
-): Promise<void> => {
+): Promise<boolean> => {
   if (oldChapterDirectory === newChapterDirectory) {
-    return;
+    return true;
   }
 
   const indexPath = `${chapterDirectory}/index.html`;
+  const temporaryPath = `${indexPath}.rewrite-tmp`;
   try {
     const html = await NativeFile.readFile(indexPath);
     const oldUrlPrefix = `file://${oldChapterDirectory}`;
     if (!html.includes(oldUrlPrefix)) {
-      return;
+      return true;
     }
-    await NativeFile.writeFile(
-      indexPath,
-      html.split(oldUrlPrefix).join(`file://${newChapterDirectory}`),
-    );
+
+    const updatedHtml = html
+      .split(oldUrlPrefix)
+      .join(`file://${newChapterDirectory}`);
+    await NativeFile.writeFile(temporaryPath, updatedHtml);
+    if ((await NativeFile.fileSize(temporaryPath)) <= 0) {
+      throw new Error('Rewritten chapter file is empty');
+    }
+    await NativeFile.moveFile(temporaryPath, indexPath);
+    return true;
   } catch {
-    // URL rewriting is best-effort; the moved HTML/text is still usable.
+    await NativeFile.unlink(temporaryPath).catch(() => {});
+    return false;
   }
 };
 

@@ -1925,11 +1925,13 @@ describe('ChapterQueries', () => {
         path: '/preserve-novel',
         pluginId: 'preserve-plugin',
       });
+      const readTime = '2027-01-01T12:00:00.000Z';
       const chapterId = await insertTestChapter(testDb, novelId, {
         path: '/chapters/25',
         name: 'Chapter 25',
         chapterNumber: 25,
         isDownloaded: true,
+        readTime,
       });
       const snapshot = await getDownloadedChapters();
       expect(snapshot.some(chapter => chapter.id === chapterId)).toBe(true);
@@ -1949,6 +1951,11 @@ describe('ChapterQueries', () => {
         isDownloaded: false,
       });
       expect(restored?.id).not.toBe(chapterId);
+      const novelRows = testDb.sqlite.executeSync(
+        'SELECT lastReadAt FROM Novel WHERE id = ?',
+        [novelId],
+      ).rows as { lastReadAt: string | null }[];
+      expect(novelRows[0]?.lastReadAt).toBe(readTime);
 
       await expect(restoreMissingDownloadedChapters(snapshot)).resolves.toBe(0);
     });

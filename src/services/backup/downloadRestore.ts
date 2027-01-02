@@ -74,13 +74,13 @@ export const reconcileRestoredDownloadedFiles = async (
         await moveDirectoryContents(previousDirectory, currentDirectory);
       }
 
-      await rewriteDownloadedChapterUrls(
+      const rewroteUrls = await rewriteDownloadedChapterUrls(
         currentDirectory,
         previousDirectory,
         currentDirectory,
       );
 
-      if (!(await NativeFile.exists(currentIndex))) {
+      if (!rewroteUrls || !(await NativeFile.exists(currentIndex))) {
         continue;
       }
 

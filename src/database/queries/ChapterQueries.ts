@@ -1244,6 +1244,7 @@ export const restoreMissingDownloadedChapters = async (
     novels.map(novel => [`${novel.pluginId}\u0000${novel.path}`, novel.id]),
   );
   const chapterColumns = Object.keys(getColumns(chapterSchema));
+  const affectedNovelIds = new Set<number>();
   let restoredCount = 0;
 
   await dbManager.write(async tx => {
@@ -1284,7 +1285,19 @@ export const restoreMissingDownloadedChapters = async (
       mutableValues.isDownloaded = false;
 
       await tx.insert(chapterSchema).values(values).run();
+      affectedNovelIds.add(novelId);
       restoredCount++;
+    }
+
+    for (const novelId of affectedNovelIds) {
+      await tx.run(sql`
+        UPDATE Novel
+        SET lastReadAt = (
+          SELECT MAX(readTime) FROM Chapter
+          WHERE novelId = Novel.id
+        )
+        WHERE id = ${novelId}
+      `);
     }
   });
 

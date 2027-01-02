@@ -74,9 +74,13 @@ describe('restoreNovelFiles', () => {
   it('rewrites absolute image URLs from the old chapter folder to the restored folder', async () => {
     const oldDirectory = '/storage/Novels/source/1/10';
     const newDirectory = '/storage/Novels/source/1/99';
+    const indexPath = `${newDirectory}/index.html`;
+    const temporaryPath = `${indexPath}.rewrite-tmp`;
+    const rewrittenHtml = `<img src="file://${newDirectory}/0.b64.png">`;
     jest
       .mocked(NativeFile.readFile)
       .mockResolvedValue(`<img src="file://${oldDirectory}/0.b64.png">`);
+    jest.mocked(NativeFile.fileSize).mockResolvedValue(rewrittenHtml.length);
 
     await rewriteDownloadedChapterUrls(
       newDirectory,
@@ -85,8 +89,12 @@ describe('restoreNovelFiles', () => {
     );
 
     expect(NativeFile.writeFile).toHaveBeenCalledWith(
-      `${newDirectory}/index.html`,
-      `<img src="file://${newDirectory}/0.b64.png">`,
+      temporaryPath,
+      rewrittenHtml,
+    );
+    expect(NativeFile.moveFile).toHaveBeenCalledWith(
+      temporaryPath,
+      indexPath,
     );
   });
 });

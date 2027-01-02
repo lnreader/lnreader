@@ -60,6 +60,7 @@ describe('reconcileRestoredDownloadedFiles', () => {
     jest.mocked(setChaptersDownloaded).mockResolvedValue(undefined);
     jest.mocked(NativeFile.mkdir).mockResolvedValue(undefined);
     jest.mocked(NativeFile.moveFile).mockResolvedValue(undefined);
+    jest.mocked(NativeFile.fileSize).mockResolvedValue(1);
     jest.mocked(NativeFile.readFile).mockResolvedValue('');
     jest.mocked(NativeFile.writeFile).mockResolvedValue(undefined);
   });
@@ -86,7 +87,10 @@ describe('reconcileRestoredDownloadedFiles', () => {
     jest
       .mocked(NativeFile.moveFile)
       .mockImplementation(async (source, destination) => {
-        if (source === oldIndex && destination === newIndex) {
+        if (
+          (source === oldIndex && destination === newIndex) ||
+          (source === `${newIndex}.rewrite-tmp` && destination === newIndex)
+        ) {
           movedFiles.add(newIndex);
         }
       });
@@ -104,7 +108,7 @@ describe('reconcileRestoredDownloadedFiles', () => {
     ]);
     expect(NativeFile.moveFile).toHaveBeenCalledWith(oldIndex, newIndex);
     expect(NativeFile.writeFile).toHaveBeenCalledWith(
-      newIndex,
+      `${newIndex}.rewrite-tmp`,
       `<img src="file://${newDirectory}/0.b64.png" alt="page">`,
     );
     expect(setChaptersDownloaded).toHaveBeenCalledWith([99], true);
